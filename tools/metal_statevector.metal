@@ -56,3 +56,17 @@ kernel void rotate_quad(device float2 *state [[buffer(0)]],
     state[c] = phase(fma(p.s1, u, p.c1 * s), p.phases[2]);
     state[d] = phase(fma(p.s1, v, p.c1 * t), p.phases[3]);
 }
+
+kernel void rotate_x(device float2 *state [[buffer(0)]],
+                     constant Parameters &p [[buffer(1)]], uint i [[thread_position_in_grid]]) {
+    uint a = insert_zero(i, p.low), b = a | p.low;
+    float2 x = state[a], y = state[b];
+    state[a] = fma(p.s0, float2(y.y, -y.x), p.c0 * x);
+    state[b] = fma(p.s0, float2(x.y, -x.x), p.c0 * y);
+}
+
+kernel void controlled_z(device float2 *state [[buffer(0)]],
+                         constant Parameters &p [[buffer(1)]], uint i [[thread_position_in_grid]]) {
+    uint a = insert_zero(insert_zero(i, p.low), p.high) | p.low | p.high;
+    state[a] = -state[a];
+}

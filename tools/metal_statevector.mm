@@ -6,7 +6,7 @@
 #include <iostream>
 #include <vector>
 
-enum class Kernel { Hadamard, ControlledX, RotatePair, RotateQuad };
+enum class Kernel { Hadamard, ControlledX, RotatePair, RotateQuad, RotateX, ControlledZ };
 struct Parameters {
     uint32_t low, high, control;
     float c0, s0, c1, s1;
@@ -40,17 +40,17 @@ static std::vector<Operation> compile_gates(NSArray *gates, NSInteger n, bool fu
     for (NSDictionary *gate in gates) {
         index_field(gate, @"target", n);
         NSString *name = gate[@"gate"];
-        if ([name isEqual:@"ry"] || [name isEqual:@"rz"]) {
+        if ([name isEqual:@"rx"] || [name isEqual:@"ry"] || [name isEqual:@"rz"]) {
             id theta = gate[@"theta"];
             if (![theta isKindOfClass:NSNumber.class] || !std::isfinite([theta doubleValue])) {
                 @throw [NSException exceptionWithName:@"Invalid request" reason:@"angle" userInfo:nil];
             }
-        } else if ([name isEqual:@"cx"]) {
+        } else if ([name isEqual:@"cx"] || [name isEqual:@"cz"]) {
             if (index_field(gate, @"control", n) == [gate[@"target"] integerValue]) {
                 @throw [NSException exceptionWithName:@"Invalid request" reason:@"control equals target" userInfo:nil];
             }
-        } else if (![name isEqual:@"h"]) {
-            @throw [NSException exceptionWithName:@"Invalid request" reason:@"expected H, CX, Ry, or Rz" userInfo:nil];
+        } else if (![name isEqual:@"h"] && ![name isEqual:@"s"] && ![name isEqual:@"t"]) {
+            @throw [NSException exceptionWithName:@"Invalid request" reason:@"unsupported gate" userInfo:nil];
         }
     }
     std::vector<Operation> operations;
@@ -63,12 +63,22 @@ static std::vector<Operation> compile_gates(NSArray *gates, NSInteger n, bool fu
         p.low = mask;
         if ([name isEqual:@"h"]) {
             operations.push_back({Kernel::Hadamard, p});
-        } else if ([name isEqual:@"cx"]) {
+        } else if ([name isEqual:@"cx"] || [name isEqual:@"cz"]) {
             uint32_t control = 1u << [gate[@"control"] integerValue];
             p.low = std::min(control, mask);
             p.high = std::max(control, mask);
             p.control = control;
-            operations.push_back({Kernel::ControlledX, p});
+            operations.push_back({[name isEqual:@"cx"] ? Kernel::ControlledX : Kernel::ControlledZ, p});
+        } else if ([name isEqual:@"rx"]) {
+            double angle = [gate[@"theta"] doubleValue] / 2;
+            p.c0 = std::cos(angle);
+            p.s0 = std::sin(angle);
+            operations.push_back({Kernel::RotateX, p});
+        } else if ([name isEqual:@"s"] || [name isEqual:@"t"]) {
+            p.c0 = 1;
+            p.phases[0] = {1, 0};
+            p.phases[1] = [name isEqual:@"s"] ? vector_float2{0, 1} : phase(std::acos(-1.0) / 4);
+            operations.push_back({Kernel::RotatePair, p});
         } else {
             bool ry = [name isEqual:@"ry"];
             double angle = [gate[@"theta"] doubleValue] / 2;
@@ -147,7 +157,8 @@ static NSDictionary *simulate(NSDictionary *request, id<MTLDevice> gpu,
         id<MTLComputePipelineState> pipeline = pipelines[(NSUInteger)operation.kernel];
         bool quad = operation.kernel == Kernel::RotateQuad;
         quads += quad;
-        NSUInteger work = count >> (quad || operation.kernel == Kernel::ControlledX ? 2 : 1);
+        bool two_wires = quad || operation.kernel == Kernel::ControlledX || operation.kernel == Kernel::ControlledZ;
+        NSUInteger work = count >> (two_wires ? 2 : 1);
         NSUInteger group = std::min<NSUInteger>(256, pipeline.maxTotalThreadsPerThreadgroup);
         [encoder setComputePipelineState:pipeline];
         [encoder setBytes:&operation.parameters length:sizeof(Parameters) atIndex:1];
@@ -196,7 +207,7 @@ int main(int argc, const char *argv[]) {
             return 1;
         }
         NSMutableArray *pipelines = [NSMutableArray array];
-        for (NSString *name in @[@"hadamard", @"controlled_x", @"rotate_pair", @"rotate_quad"]) {
+        for (NSString *name in @[@"hadamard", @"controlled_x", @"rotate_pair", @"rotate_quad", @"rotate_x", @"controlled_z"]) {
             id<MTLComputePipelineState> pipeline =
                 [gpu newComputePipelineStateWithFunction:[library newFunctionWithName:name] error:&error];
             if (!pipeline) {
