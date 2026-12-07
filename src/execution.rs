@@ -211,12 +211,30 @@ pub(crate) fn apply<A: Amplitude>(data: &mut [A], gate: &Gate, parallel: bool) {
                     *b = A::store(m[1][1] * b.load())
                 });
             } else if matches!(gate, Gate::Rz { .. }) {
-                pairs(data, t, parallel, |_, a, b| {
-                    let x = a.load();
-                    let y = b.load();
-                    *a = A::store(m[0][0] * x);
-                    *b = A::store(m[1][1] * y);
-                });
+                let (low, high) = (m[0][0], m[1][1]);
+                if parallel {
+                    pairs(data, t, true, |_, a, b| {
+                        *a = A::store(low * a.load());
+                        *b = A::store(high * b.load());
+                    });
+                } else if t == 0 {
+                    for pair in data.chunks_exact_mut(2) {
+                        pair[0] = A::store(low * pair[0].load());
+                        pair[1] = A::store(high * pair[1].load());
+                    }
+                } else {
+                    // RZ is diagonal: each half can be streamed independently.
+                    let stride = 1usize << t;
+                    for block in data.chunks_exact_mut(2 * stride) {
+                        let (lo, hi) = block.split_at_mut(stride);
+                        for a in lo {
+                            *a = A::store(low * a.load());
+                        }
+                        for a in hi {
+                            *a = A::store(high * a.load());
+                        }
+                    }
+                }
             } else {
                 pairs(data, t, parallel, |_, a, b| {
                     let x = a.load();

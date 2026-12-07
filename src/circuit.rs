@@ -19,6 +19,8 @@ pub struct CompilationStats {
     pub fused_blocks: usize,
     pub fused_source_gates: usize,
     pub structured_fused_blocks: usize,
+    pub rz_folded_runs: usize,
+    pub rz_folded_source_gates: usize,
 }
 pub struct CompiledCircuit {
     pub(crate) n: usize,
@@ -94,6 +96,12 @@ impl CompiledCircuit {
             stats,
         })
     }
+    #[cfg(feature = "layout-experiment")]
+    #[doc(hidden)]
+    pub fn layout_experiment_plan(&self) -> Vec<serde_json::Value> {
+        self.operations.iter().map(Operation::layout_plan).collect()
+    }
+
     pub fn gates(&self) -> &[Gate] {
         &self.gates
     }

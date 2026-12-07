@@ -552,3 +552,73 @@ fn dependency_fusion_preserves_order_of_overlapping_controls() {
     compare_from::<Complex64>(n, &preparation, &gates, 1e-14);
     compare_from::<Complex32>(n, &preparation, &gates, 1e-6);
 }
+
+#[test]
+fn consecutive_rz_fold_preserves_phase_and_fp16_rounding() {
+    fn check<A: Amplitude>(tolerance: f64) {
+        let mut gates = Vec::new();
+        // Exactly 2π is -I, not I. Keep that sign in the compiled output.
+        for theta in [2.0, std::f64::consts::TAU - 2.0] {
+            gates.push(Gate::Rz { target: 0, theta });
+        }
+        gates.push(Gate::Cz {
+            control: 0,
+            target: 2,
+        });
+        for theta in [0.91, -0.29, 0.01, 0.30] {
+            gates.push(Gate::Rz { target: 2, theta });
+        }
+        let plan = compile(3, &gates);
+        assert_eq!(plan.stats().rz_folded_runs, 2);
+        assert_eq!(plan.stats().rz_folded_source_gates, 6);
+        assert_eq!(plan.stats().execution_operations, 3);
+
+        let mut expected = TypedStateVector::<A>::new(3).unwrap();
+        let mut actual = TypedStateVector::<A>::new(3).unwrap();
+        let prep = [Gate::H { target: 0 }, Gate::H { target: 2 }];
+        expected.apply_all(&prep).unwrap();
+        expected.apply_all(&gates).unwrap();
+        actual.apply_all(&prep).unwrap();
+        CpuExecutor::new(1)
+            .unwrap()
+            .run_compiled(&mut actual, &plan)
+            .unwrap();
+        for (a, b) in actual.amplitudes().iter().zip(expected.amplitudes()) {
+            assert!((a.as_complex64() - b.as_complex64()).norm() <= tolerance);
+        }
+    }
+    check::<Complex64>(1e-14);
+    check::<Complex32>(1e-6);
+    check::<Complex16>(0.0);
+    let huge = vec![
+        Gate::Rz {
+            target: 0,
+            theta: f64::MAX,
+        },
+        Gate::Rz {
+            target: 0,
+            theta: f64::MAX,
+        },
+    ];
+    assert_eq!(compile(1, &huge).stats().rz_folded_runs, 0);
+}
+
+#[test]
+fn rz_fold_does_not_break_dense_fusion() {
+    let gates = [
+        Gate::H { target: 0 },
+        Gate::Rz {
+            target: 0,
+            theta: 0.2,
+        },
+        Gate::Rz {
+            target: 0,
+            theta: 0.3,
+        },
+    ];
+    let circuit = compile(1, &gates);
+    assert_eq!(circuit.stats().fused_source_gates, gates.len());
+    assert_eq!(circuit.stats().execution_operations, 1);
+    assert_eq!(circuit.stats().rz_folded_runs, 0);
+    compare::<Complex64>(1, &gates, 1e-14);
+}

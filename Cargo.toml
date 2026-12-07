@@ -5,6 +5,9 @@ edition = "2024"
 description = "A small state-vector simulator with configurable CPU threads and Qiskit comparisons"
 license = "Apache-2.0"
 
+[features]
+layout-experiment = []
+
 [dependencies]
 half = "2.7"
 num-complex = { version = "0.4", features = ["serde"] }

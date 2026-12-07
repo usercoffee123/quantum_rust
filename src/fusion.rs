@@ -1,4 +1,4 @@
-use crate::{Amplitude, CompilationStats, Complex64 as C, Gate, execution};
+use crate::{Amplitude, CompilationStats, Complex64 as C, Gate, Precision, execution};
 use rayon::prelude::*;
 
 // A contiguous 64 KiB tile with FP64 leaves room for other L1 data.
@@ -9,6 +9,10 @@ const MIN_ROTATION_RUN: usize = 8;
 type Matrix = [[C; 4]; 4];
 pub(crate) enum Operation {
     Gate(Gate),
+    RzRun {
+        folded: Gate,
+        source: Vec<Gate>,
+    },
     Tiled(Vec<Operation>),
     Fused {
         wires: Vec<usize>,
@@ -23,10 +27,38 @@ pub(crate) struct Structured {
     phases: [C; 4],
 }
 impl Operation {
+    #[cfg(feature = "layout-experiment")]
+    pub(crate) fn layout_plan(&self) -> serde_json::Value {
+        use serde_json::json;
+        match self {
+            Self::Gate(gate) | Self::RzRun { folded: gate, .. } => {
+                json!({"kind":"gate", "gate":gate})
+            }
+            Self::Tiled(ops) => json!({"kind":"tiled", "tile":TILE_AMPLITUDES,
+                "operations":ops.iter().map(Self::layout_plan).collect::<Vec<_>>()}),
+            Self::Fused {
+                wires,
+                matrix,
+                structured,
+                ..
+            } => {
+                let pairs = |v: C| [v.re, v.im];
+                if let Some(s) = structured {
+                    json!({"kind":"structured", "wires":wires, "rotations":s.rotations.map(|r| r.map(|v| v.re)),
+                        "phases":s.phases.map(pairs)})
+                } else {
+                    json!({"kind":"dense", "wires":wires, "coefficients":matrix.map(|r| r.map(pairs))})
+                }
+            }
+        }
+    }
+
     fn tile_local(&self) -> bool {
         let fits = |wire| 1usize << wire < TILE_AMPLITUDES;
         match self {
-            Self::Gate(gate) => gate.wires().into_iter().all(fits),
+            Self::Gate(gate) | Self::RzRun { folded: gate, .. } => {
+                gate.wires().into_iter().all(fits)
+            }
             Self::Fused { wires, .. } => wires.iter().copied().all(fits),
             Self::Tiled(_) => false,
         }
@@ -35,6 +67,16 @@ impl Operation {
     pub(crate) fn apply<A: Amplitude>(&self, data: &mut [A], parallel: bool) {
         match self {
             Self::Gate(g) => execution::apply(data, g, parallel),
+            Self::RzRun { folded, source } => {
+                // Preserve FP16's per-gate storage rounding.
+                if A::PRECISION == Precision::F16 {
+                    for gate in source {
+                        execution::apply(data, gate, parallel);
+                    }
+                } else {
+                    execution::apply(data, folded, parallel);
+                }
+            }
             Self::Tiled(ops) => {
                 let apply_tile = |tile: &mut [A]| {
                     for op in ops {
@@ -265,8 +307,12 @@ fn is_mixing(gate: &Gate) -> bool {
     )
 }
 
-pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) -> Vec<Operation> {
-    let mut ops = Vec::new();
+fn collect_unplanned(
+    gates: &[Gate],
+    n: usize,
+    stats: &mut CompilationStats,
+    ops: &mut Vec<Operation>,
+) {
     let mut rotation_runs = Vec::new();
     if n >= MIN_TILED_AMPLITUDES.ilog2() as usize {
         let mut offset = 0;
@@ -297,13 +343,13 @@ pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) ->
                 end = next.end;
             }
             if end == run.end {
-                collect_rotation_run(&gates[run], n, &mut ops, stats);
+                collect_rotation_run(&gates[run], n, ops, stats);
             } else {
                 end += gates[end..]
                     .iter()
                     .take_while(|gate| is_controlled(gate))
                     .count();
-                collect_across_controls(&gates[start..end], n, &mut ops, stats);
+                collect_across_controls(&gates[start..end], n, ops, stats);
             }
             start = end;
             continue;
@@ -330,11 +376,57 @@ pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) ->
         wires.sort_unstable();
         let source = &gates[start..end];
         if source.iter().any(is_mixing) && source.len() >= if wires.len() == 1 { 2 } else { 4 } {
-            push_fused(source.to_vec(), wires, &mut ops, stats);
+            push_fused(source.to_vec(), wires, ops, stats);
         } else {
             ops.extend(source.iter().cloned().map(Operation::Gate));
         }
         start = end;
+    }
+}
+
+pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) -> Vec<Operation> {
+    let mut raw = Vec::new();
+    collect_unplanned(gates, n, stats, &mut raw);
+    // Fold only standalone operations, so dense fusion sees the original circuit.
+    let mut raw = raw.into_iter().peekable();
+    let mut ops = Vec::new();
+    while let Some(op) = raw.next() {
+        let Operation::Gate(Gate::Rz { target, mut theta }) = op else {
+            ops.push(op);
+            continue;
+        };
+        // Bound angle accumulation and keep the global sign at multiples of 2π.
+        let limit = std::f64::consts::TAU;
+        let mut source = vec![Gate::Rz { target, theta }];
+        if theta.abs() <= limit {
+            while source.len() < 64 {
+                let Some(Operation::Gate(Gate::Rz {
+                    target: wire,
+                    theta: angle,
+                })) = raw.peek()
+                else {
+                    break;
+                };
+                if *wire != target || angle.abs() > limit {
+                    break;
+                }
+                theta += angle;
+                let Some(Operation::Gate(gate)) = raw.next() else {
+                    unreachable!()
+                };
+                source.push(gate);
+            }
+        }
+        if source.len() >= 2 {
+            stats.rz_folded_runs += 1;
+            stats.rz_folded_source_gates += source.len();
+            ops.push(Operation::RzRun {
+                folded: Gate::Rz { target, theta },
+                source,
+            });
+        } else {
+            ops.push(Operation::Gate(source.pop().unwrap()));
+        }
     }
     if n < MIN_TILED_AMPLITUDES.ilog2() as usize {
         return ops;

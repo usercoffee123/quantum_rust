@@ -115,3 +115,156 @@ Times in seconds. 87/87 sampled-amplitude comparisons passed against one-thread 
 - [27-qubit run log](benchmark-results/general-cpu/27q-four-cpu-backends/run.log)
 
 Rust release binary SHA-256 — `76e1120c4c91c089279c4c48db222701a47f4e4cf972ccc370074a99a9569817`
+
+## 28-qubit CPU timing results
+
+Same 29 cases and depth settings as the 27-qubit suite, with one Rust thread and one Aer state-update worker. Backend order rotates across cases. One fresh-state wall-clock measurement per backend and case. Gate counts include preparation. The middle target moves from wire 13 to 14, and the high target moves from wire 26 to 27. Bell-pair preparation now pairs all wires.
+
+- **F64** — Rust was faster in 25/29 cases. Median Aer/Rust time ratio 1.42×. Largest Rust speedup 2.31× (micro-rz-middle).
+- **F32** — Rust was faster in 29/29 cases. Median Aer/Rust time ratio 1.69×. Largest Rust speedup 2.80× (entangling-local).
+
+### Scaling from 27 to 28 qubits
+
+Median of the 29 per-case wall-time ratios (28-qubit time divided by 27-qubit time). The state vector doubles in size, but the change to an even register width also changes the Bell circuits and high-wire cases.
+
+| Rust FP64 | Aer FP64 | Rust FP32 | Aer FP32 |
+|---:|---:|---:|---:|
+| 2.17× | 2.06× | 2.00× | 2.07× |
+
+### Full results
+
+Times in seconds. 87/87 sampled-amplitude comparisons passed against one-thread Rust FP64. These checks cover sampled amplitudes, not the full state vector.
+
+| Circuit | Gates | Rust FP64 | Aer FP64 | Rust FP32 | Aer FP32 |
+|---|---:|---:|---:|---:|---:|
+| rotation-global | 92 | 8.037 | 11.408 | 6.366 | 11.981 |
+| rotation-local | 92 | 12.149 | 18.733 | 6.401 | 13.369 |
+| rotation-low-control | 92 | 11.819 | 12.454 | 6.403 | 12.217 |
+| entangling-global | 92 | 12.740 | 28.832 | 11.009 | 29.641 |
+| entangling-local | 92 | 16.473 | 32.138 | 10.851 | 30.426 |
+| entangling-low-control | 92 | 20.233 | 39.422 | 13.218 | 35.545 |
+| diagonal-global | 92 | 19.020 | 18.147 | 9.627 | 17.973 |
+| diagonal-local | 92 | 11.373 | 17.322 | 10.373 | 17.117 |
+| diagonal-low-control | 92 | 12.565 | 19.429 | 11.209 | 18.992 |
+| mixed-global | 92 | 21.764 | 25.291 | 13.486 | 22.813 |
+| mixed-local | 92 | 22.837 | 19.995 | 14.894 | 18.246 |
+| mixed-low-control | 92 | 15.093 | 24.758 | 14.549 | 23.003 |
+| mixed-high-target | 92 | 8.185 | 12.676 | 7.500 | 11.208 |
+| diagonal-high-target | 92 | 9.637 | 12.126 | 8.146 | 12.230 |
+| scrambled_bell | 588 | 74.263 | 89.437 | 53.823 | 91.867 |
+| random_matching | 588 | 66.223 | 91.546 | 54.071 | 89.409 |
+| cx_stride | 92 | 5.994 | 11.378 | 4.762 | 11.125 |
+| micro-z-low | 92 | 15.147 | 19.189 | 11.043 | 17.487 |
+| micro-z-middle | 92 | 16.938 | 18.000 | 8.517 | 17.314 |
+| micro-z-high | 92 | 10.708 | 17.815 | 8.302 | 17.259 |
+| micro-s-low | 92 | 14.759 | 16.649 | 11.035 | 13.485 |
+| micro-s-middle | 92 | 10.717 | 15.721 | 8.485 | 13.447 |
+| micro-s-high | 92 | 11.258 | 13.813 | 8.310 | 13.164 |
+| micro-t-low | 92 | 13.490 | 20.335 | 12.154 | 18.671 |
+| micro-t-middle | 92 | 10.514 | 18.832 | 8.580 | 17.721 |
+| micro-t-high | 92 | 22.257 | 29.469 | 8.602 | 18.098 |
+| micro-rz-low | 92 | 28.803 | 23.239 | 14.600 | 21.252 |
+| micro-rz-middle | 92 | 14.509 | 33.472 | 12.780 | 21.837 |
+| micro-rz-high | 92 | 25.395 | 21.736 | 13.137 | 20.490 |
+
+- [Raw 28-qubit results and backend metadata](benchmark-results/general-cpu/28q-four-cpu-backends/results.json)
+- [28-qubit benchmark runner](benchmark-results/general-cpu/28q-four-cpu-backends/run.py)
+- [28-qubit run log](benchmark-results/general-cpu/28q-four-cpu-backends/run.log)
+- [28-qubit Rust CPU, cache, and TLB profiling](benchmark-results/general-cpu/28q-rust-profile/REPORT.md)
+
+Rust release binary SHA-256 — `76e1120c4c91c089279c4c48db222701a47f4e4cf972ccc370074a99a9569817`
+
+## 28-qubit Rust rerun after the RZ optimizations
+
+Same 29 circuits, optimization flags, probe indices, and one-worker settings as the original 28-qubit suite. Rust was remeasured with the dedicated RZ traversal and consecutive same-wire RZ folding. The Aer timings and old Rust timings are historical, not fresh interleaved measurements. Wall times are single fresh-state runs in seconds and include preparation. Fusion remains off for the gate microbenchmarks, so those cases do not exercise the fold.
+
+- **FP64** — median old/new Rust wall-time ratio 1.011× and gate-time ratio 1.011×. New Rust was faster than the saved Aer result in 24/29 cases (median Aer/new Rust time ratio 1.52×).
+- **FP32** — median old/new Rust wall-time ratio 1.002× and gate-time ratio 1.002×. New Rust was faster than the saved Aer result in 27/29 cases (median Aer/new Rust time ratio 1.75×).
+
+Amplitude checks against the original Rust build passed for 58/58 runs. Circuits with folded RZ runs: rotation-global (1), rotation-local (4), rotation-low-control (1), diagonal-local (1), mixed-global (1), mixed-local (1), mixed-low-control (1).
+
+### Fusion-plan regression
+
+The eager fold can split rotation regions before the existing dense fusion pass sees them. For rotation-local, the plan went from 9 to 24 execution operations and from 92 to 42 source gates covered by dense fusion, despite folding four short RZ runs. The historical wall times are noisy, but this plan change is direct evidence of a regression in the optimization strategy. A follow-up should preserve existing dense fusion and fold only RZ operations it leaves standalone.
+
+A separate alternating-order FP64 comparison held the RZ traversal fixed and isolated the eager fold. Rotation-local median wall time was 7.865 s before folding and 14.273 s with folding (1.81× the old wall time, three trials per build).
+
+[Raw paired comparison](benchmark-results/general-cpu/28q-rz-fold-rerun/rotation-local-paired.json)
+
+| Circuit | Old Rust FP64 | New Rust FP64 | Aer FP64 saved | Old Rust FP32 | New Rust FP32 | Aer FP32 saved |
+|---|---:|---:|---:|---:|---:|---:|
+| rotation-global | 8.037 | 14.233 | 11.408 | 6.366 | 12.260 | 11.981 |
+| rotation-local | 12.149 | 23.620 | 18.733 | 6.401 | 12.799 | 13.369 |
+| rotation-low-control | 11.819 | 14.023 | 12.454 | 6.403 | 12.353 | 12.217 |
+| entangling-global | 12.740 | 16.958 | 28.832 | 11.009 | 10.815 | 29.641 |
+| entangling-local | 16.473 | 11.640 | 32.138 | 10.851 | 10.785 | 30.426 |
+| entangling-low-control | 20.233 | 20.636 | 39.422 | 13.218 | 13.058 | 35.545 |
+| diagonal-global | 19.020 | 11.936 | 18.147 | 9.627 | 9.611 | 17.973 |
+| diagonal-local | 11.373 | 19.917 | 17.322 | 10.373 | 9.681 | 17.117 |
+| diagonal-low-control | 12.565 | 12.192 | 19.429 | 11.209 | 10.690 | 18.992 |
+| mixed-global | 21.764 | 15.627 | 25.291 | 13.486 | 13.018 | 22.813 |
+| mixed-local | 22.837 | 15.494 | 19.995 | 14.894 | 14.426 | 18.246 |
+| mixed-low-control | 15.093 | 21.040 | 24.758 | 14.549 | 13.729 | 23.003 |
+| mixed-high-target | 8.185 | 8.150 | 12.676 | 7.500 | 7.586 | 11.208 |
+| diagonal-high-target | 9.637 | 14.716 | 12.126 | 8.146 | 7.631 | 12.230 |
+| scrambled_bell | 74.263 | 64.855 | 89.437 | 53.823 | 53.824 | 91.867 |
+| random_matching | 66.223 | 74.710 | 91.546 | 54.071 | 54.112 | 89.409 |
+| cx_stride | 5.994 | 5.927 | 11.378 | 4.762 | 4.846 | 11.125 |
+| micro-z-low | 15.147 | 14.540 | 19.189 | 11.043 | 11.040 | 17.487 |
+| micro-z-middle | 16.938 | 10.468 | 18.000 | 8.517 | 8.631 | 17.314 |
+| micro-z-high | 10.708 | 10.236 | 17.815 | 8.302 | 8.220 | 17.259 |
+| micro-s-low | 14.759 | 13.453 | 16.649 | 11.035 | 11.111 | 13.485 |
+| micro-s-middle | 10.717 | 13.526 | 15.721 | 8.485 | 8.480 | 13.447 |
+| micro-s-high | 11.258 | 10.074 | 13.813 | 8.310 | 8.323 | 13.164 |
+| micro-t-low | 13.490 | 14.526 | 20.335 | 12.154 | 13.145 | 18.671 |
+| micro-t-middle | 10.514 | 10.589 | 18.832 | 8.580 | 8.702 | 17.721 |
+| micro-t-high | 22.257 | 12.650 | 29.469 | 8.602 | 8.345 | 18.098 |
+| micro-rz-low | 28.803 | 14.724 | 23.239 | 14.600 | 10.705 | 21.252 |
+| micro-rz-middle | 14.509 | 19.523 | 33.472 | 12.780 | 9.962 | 21.837 |
+| micro-rz-high | 25.395 | 13.958 | 21.736 | 13.137 | 10.179 | 20.490 |
+
+- [Raw rerun results and compiler statistics](benchmark-results/general-cpu/28q-rz-fold-rerun/results.json)
+- [Rerun log](benchmark-results/general-cpu/28q-rz-fold-rerun/run.log)
+
+New Rust release binary SHA-256 — `e7142b3969fe6923dd8152aa8061677f9c7fb0fef925409706a756f2c0853c2c`
+
+## 26-qubit circuit screening for post-fusion RZ folding
+
+Screening uses the 17 non-microbenchmark circuits from the saved 26-qubit suite. Both Rust builds use one worker and the same dedicated RZ traversal. The only candidate change is folding adjacent standalone RZ operations after dense fusion. The order alternates, and wall times in seconds are the median of three paired trials for the three rotation circuits and one pair elsewhere.
+
+All 46 paired amplitude checks passed. Dense and structured fusion counts were identical for every circuit. Median old/new time ratio was 0.999× in FP64 and 0.999× in FP32. The post-fusion fold activated in diagonal-local, mixed-global, mixed-local, mixed-low-control.
+
+| Circuit | FP64 before | FP64 after | FP32 before | FP32 after | RZ runs folded |
+|---|---:|---:|---:|---:|---:|
+| rotation-global | 1.846 | 1.847 | 1.516 | 1.487 | 0 |
+| rotation-local | 1.815 | 1.845 | 1.484 | 1.514 | 0 |
+| rotation-low-control | 1.846 | 1.814 | 1.519 | 1.485 | 0 |
+| entangling-global | 2.968 | 3.053 | 2.596 | 2.614 | 0 |
+| entangling-local | 2.700 | 2.700 | 2.539 | 2.504 | 0 |
+| entangling-low-control | 3.313 | 3.346 | 3.166 | 3.199 | 0 |
+| diagonal-global | 2.715 | 2.671 | 2.245 | 2.208 | 0 |
+| diagonal-local | 2.572 | 2.578 | 2.329 | 2.349 | 1 |
+| diagonal-low-control | 2.967 | 2.923 | 2.568 | 2.541 | 0 |
+| mixed-global | 3.569 | 3.593 | 3.146 | 3.162 | 1 |
+| mixed-local | 3.755 | 3.702 | 3.593 | 3.519 | 1 |
+| mixed-low-control | 3.668 | 3.680 | 3.387 | 3.412 | 1 |
+| mixed-high-target | 1.940 | 1.909 | 1.806 | 1.776 | 0 |
+| diagonal-high-target | 2.151 | 2.180 | 1.819 | 1.851 | 0 |
+| scrambled_bell | 14.208 | 14.269 | 11.730 | 11.721 | 0 |
+| random_matching | 15.210 | 15.215 | 12.544 | 12.552 | 0 |
+| cx_stride | 1.299 | 1.291 | 1.069 | 1.079 | 0 |
+
+- [Raw 26-qubit screening data and plans](benchmark-results/general-cpu/26q-post-fusion-rz/results.json)
+- [Runner](benchmark-results/general-cpu/26q-post-fusion-rz/run.py)
+
+## 26-qubit amplitude-layout screen
+
+Across 17 full FP64 circuits with fusion disabled, the split-array NEON prototype was 1.078× faster at the median in request wall time and 1.069× faster in gate time than interleaved NEON. All 69 measured variants passed sampled amplitude checks. The production state-vector layout is unchanged.
+
+[Full layout experiment and raw timings](benchmark-results/general-cpu/26q-layout/REPORT.md)
+
+## Full 26-qubit amplitude-layout comparison
+
+The full FP64 comparison used one worker and identical plans from the production compiler. Split-array NEON won 9 of 17 fusion-on circuits (1.037× median wall speedup) and 11 of 12 fusion-off phase cases (1.064× median wall speedup). Across all 29 cases, the median gate-time ratio was 1.010×. All 105 runs passed sampled-amplitude checks. The layout remains experimental, and the production default is unchanged.
+
+[Full 29-case timings and raw results](benchmark-results/general-cpu/26q-layout-full/REPORT.md)
