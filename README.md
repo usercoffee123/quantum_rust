@@ -48,7 +48,7 @@ matrix finiteness is checked but unitarity is not.
 
 The core uses configurable Rayon workers, CX compression, and gate fusion.
 The [versioned program API](#versioned-program-api) also supports measurements,
-classical control, selected noise channels, and typed state queries.
+classical control, selected noise channels, typed state queries, and noisy Pauli estimates.
 
 Z, S, T, and RZ use specialized diagonal paths automatically. Z/S operate directly
 on stored signs and components, including FP16; T updates only target-one amplitudes;
@@ -489,7 +489,12 @@ at the end and there is no state-changing noise or classical control, Rust
 evolves the circuit once and samples without changing the final state.
 `workspace_limit_bytes` (default 32 MiB) bounds scratch for terminal
 sampling. Full readouts can stream over the state without a second
-state-sized probability table.
+state-sized probability table. On noisy or dynamic circuits, each trajectory
+samples the terminal measurements together, preserving entangled bit
+correlations. Mid-circuit measurements still collapse the state, as do
+terminal measurements when a single dynamic shot requests exact final results.
+The joint sampler is reproducible at a fixed seed across worker counts, but
+does not use the same random draws as earlier versions that collapsed each bit.
 
 - A measurement takes a qubit and destination bit. `{"op":"reset","qubit":0}`
   resets one qubit by measuring it internally. An `if` instruction takes
@@ -514,14 +519,25 @@ state-sized probability table.
   asks for twice the Z expectation on qubit one of a two-qubit register.
   The first requested qubit is the low output bit for subset probabilities.
   Output is bounded by `result_limit_bytes` (default 64 MiB).
+- An `estimates` entry such as `{"label":"energy","terms":[{"pauli":"ZI","weight":2}]}`
+  requests a weighted Pauli expectation averaged across trajectories. It takes
+  `shots` but needs no measurements. The estimate sees the state before trailing
+  measurements and after any mid-circuit measurement, feedback, or noise.
+  Each label returns `mean`, `samples`, and `standard_error`. The error is the
+  sample standard deviation of the per-trajectory expectations divided by
+  `sqrt(shots)`, and is `null` for a single shot. It does not include the extra
+  uncertainty of measuring each Pauli experimentally. Without trajectory
+  variation, an ideal program evaluates once and returns zero error for two
+  or more shots.
 
-Use `shots` for measurement, reset, classical control, or channels. Omit it
-for an ideal gate-only run. A dynamic multi-shot request returns counts,
-without a single resulting state or per-shot snapshots. A single dynamic
-shot may request both. In the terminal-sampling path, final quantum results
-describe the state before measurement. Fusion and CX compression are on by
-default for this API, with no fusion across measurement, reset, classical
-control, noise, or snapshot boundaries.
+Use `shots` for measurement, reset, classical control, channels, or estimates.
+Omit it when none apply. A dynamic multi-shot request can return counts and
+estimates, without a single resulting state or per-shot snapshots. A single
+dynamic shot can also request exact results and snapshots. For an ideal
+circuit sampled once at the end, exact results describe the state before
+measurement. Fusion and CX compression are on by default for this API, with
+no fusion across measurement, reset, classical control, noise, or snapshot
+boundaries.
 
 The [Qiskit adapter](tools/qiskit_rust_adapter.py) lowers bound
 `QuantumCircuit` objects to this program format and formats counts by
@@ -536,6 +552,8 @@ The adapter delegates gate decomposition and OpenQASM parsing to Qiskit.
 For QASM 3, pass `--qasm-version 3` with Qiskit's QASM 3 importer installed.
 Python callers can use `simulate(circuit, shots=1024, seed=42)`, or use
 `to_program(circuit)` to edit the native instructions before running them.
+Both functions accept `estimates=[{"label": "z", "terms": [{"pauli": "Z"}]}]`
+for a one-qubit circuit.
 Adapter gate-noise rules name the lowered gates and insert channels before
 Rust optimization. Rust callers can deserialize
 `qiskit_rust::program::Program` and call `run()` directly.

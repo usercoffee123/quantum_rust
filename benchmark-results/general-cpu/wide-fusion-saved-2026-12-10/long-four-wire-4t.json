@@ -1,0 +1,41 @@
+{
+  "cases": [
+    {
+      "four_wire_blocks": 57,
+      "fused_source_gates": 627,
+      "name": "random_matching_136_layers",
+      "probe_count": 67,
+      "probe_max_error": 8.821929853297661e-10,
+      "probe_reference_peak": 0.00019219923706259578,
+      "runs": [
+        {
+          "execution_seconds": 31.565719916,
+          "method": "stock",
+          "round": 0
+        },
+        {
+          "execution_seconds": 32.599957917,
+          "method": "wide",
+          "round": 0
+        }
+      ],
+      "source_gates": 8866,
+      "stock_compile_seconds": 0.000880625,
+      "stock_median_seconds": 31.565719916,
+      "stock_norm_squared": 0.9999998252555992,
+      "stock_over_wide": 0.968274866991142,
+      "three_wire_blocks": 0,
+      "wide_compile_seconds": 0.002011291,
+      "wide_median_seconds": 32.599957917,
+      "wide_norm_squared": 0.999998297641953
+    }
+  ],
+  "method": "accelerate_sgemm",
+  "precision": "f32",
+  "qubits": 26,
+  "rounds": 1,
+  "state_bytes": 536870912,
+  "tile_groups": 1024,
+  "workers": 4,
+  "workload_sha256": "8b5addf4d8e6bb9e3c2064204adc2c2c0c6a1599c9c50bf123367666e064e937"
+}

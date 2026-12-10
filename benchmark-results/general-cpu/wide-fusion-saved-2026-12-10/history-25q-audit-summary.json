@@ -1,0 +1,64 @@
+{
+  "max_wire": 15,
+  "minimum_gates": {
+    "3": 8,
+    "4": 12
+  },
+  "num_qubits": 25,
+  "summary": [
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 9,
+        "4": 13
+      },
+      "name": "scrambled_bell",
+      "selected_blocks": {
+        "3": 17
+      },
+      "selected_gates": 136,
+      "source_gates": 521
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 9,
+        "4": 12
+      },
+      "name": "random_matching",
+      "selected_blocks": {
+        "3": 8
+      },
+      "selected_gates": 64,
+      "source_gates": 521
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 9,
+        "4": 13
+      },
+      "name": "scrambled_bell_350",
+      "selected_blocks": {
+        "3": 761,
+        "4": 23
+      },
+      "selected_gates": 6364,
+      "source_gates": 21725
+    }
+  ],
+  "window": 64,
+  "workload_sha256": "e49ff3c35b3b4949fcab3258f42b3e6d57522a0e36f7a9870f071d26d42175c3"
+}

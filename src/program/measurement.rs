@@ -114,6 +114,47 @@ pub(super) fn write_bit(word: &mut u64, index: usize, value: bool) {
     *word = (*word & !mask) | (u64::from(value) << index);
 }
 
+pub(super) fn measure_into<A: Amplitude>(
+    state: &mut TypedStateVector<A>,
+    (qubit, bit): Measurement,
+    readout: &[Option<ReadoutError>],
+    word: &mut u64,
+    rng: &mut Rng,
+) -> Result<(), SimError> {
+    let measured = measure(state, qubit, rng)?;
+    write_bit(word, bit, report_bit(readout, qubit, measured, rng));
+    Ok(())
+}
+
+pub(super) fn sample_trajectory<A: Amplitude>(
+    state: &TypedStateVector<A>,
+    norm: f64,
+    instructions: &[Measurement],
+    readout: &[Option<ReadoutError>],
+    word: &mut u64,
+    rng: &mut Rng,
+) {
+    // One diagonal sample preserves all qubit correlations without writing the state.
+    // Use the actual norm to allow for precision drift in the trajectory.
+    let threshold = rng.uniform() * norm;
+    let mut sum = Sum::default();
+    let mut index = 0;
+    for (i, &amplitude) in state.data.iter().enumerate() {
+        let p = amplitude.as_complex64().norm_sqr();
+        let total = sum.add(p);
+        if p > 0. {
+            index = i;
+            if threshold < total {
+                break;
+            }
+        }
+    }
+    for &(q, c) in instructions {
+        let value = report_bit(readout, q, index >> q & 1 != 0, rng);
+        write_bit(word, c, value);
+    }
+}
+
 pub(super) struct Counts {
     width: usize,
     values: BTreeMap<u64, u64>,

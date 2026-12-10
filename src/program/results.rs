@@ -27,6 +27,62 @@ pub struct PauliTerm {
     pub weight: f64,
 }
 
+/// A weighted Pauli observable evaluated before trailing measurements on each trajectory.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EstimateRequest {
+    pub label: String,
+    pub terms: Vec<PauliTerm>,
+}
+
+/// The sample mean and standard error across trajectories, not measurement outcomes.
+#[derive(Debug, Serialize)]
+pub struct Estimate {
+    pub mean: f64,
+    /// `None` for fewer than two shots.
+    pub standard_error: Option<f64>,
+    pub samples: usize,
+}
+
+pub(super) struct Observable(Vec<PauliMask>);
+
+#[derive(Default)]
+pub(super) struct Moments {
+    samples: usize,
+    mean: f64,
+    m2: f64,
+}
+
+impl Moments {
+    pub fn push(&mut self, value: f64) -> Result<(), SimError> {
+        self.samples += 1;
+        // Handle the first value separately so even a very large finite constant is valid.
+        if self.samples == 1 {
+            self.mean = value;
+        } else {
+            let delta = value - self.mean;
+            self.mean += delta / self.samples as f64;
+            self.m2 += delta * (value - self.mean);
+        }
+        if self.mean.is_finite() && self.m2.is_finite() {
+            Ok(())
+        } else {
+            Err(error("Pauli estimate statistics overflow"))
+        }
+    }
+
+    pub fn finish(self, samples: usize) -> Estimate {
+        // Ideal programs evaluate once because all their trajectories would be identical.
+        let standard_error =
+            (samples > 1).then(|| (self.m2.max(0.) / (samples - 1) as f64 / samples as f64).sqrt());
+        Estimate {
+            mean: self.mean,
+            standard_error,
+            samples,
+        }
+    }
+}
+
 fn one() -> f64 {
     1.
 }
@@ -73,20 +129,7 @@ impl Query {
                 }
                 Ok(())
             }
-            Self::Expectation { terms }
-                if terms.iter().any(|t| {
-                    !t.weight.is_finite()
-                        || t.pauli.len() != n
-                        || !t
-                            .pauli
-                            .bytes()
-                            .all(|c| matches!(c, b'I' | b'X' | b'Y' | b'Z'))
-                }) =>
-            {
-                Err(error(
-                    "Pauli terms require finite weights and one I, X, Y, or Z per qubit",
-                ))
-            }
+            Self::Expectation { terms } => Observable::validate(terms, n),
             _ => Ok(()),
         }
     }
@@ -125,14 +168,7 @@ impl Query {
             }
             Self::Expectation { terms } => {
                 budget.take(32)?;
-                let mut total = Sum::default();
-                for term in terms {
-                    total.add(term.weight * pauli_expectation(state, &term.pauli));
-                }
-                if !total.get().is_finite() {
-                    return Err(error("Pauli expectation overflows"));
-                }
-                ResultValue::Scalar(total.get())
+                ResultValue::Scalar(Observable::new(terms).evaluate(state, 1.)?)
             }
             Self::NormSquared => {
                 budget.take(32)?;
@@ -143,35 +179,91 @@ impl Query {
     }
 }
 
-fn pauli_expectation<A: Amplitude>(state: &TypedStateVector<A>, pauli: &str) -> f64 {
-    let mut flip = 0usize;
-    let mut sign = 0usize;
-    let mut num_y = 0;
-    // The rightmost character is qubit zero, as in Qiskit Pauli labels.
-    for (i, c) in pauli.bytes().rev().enumerate() {
-        if matches!(c, b'X' | b'Y') {
-            flip |= 1 << i;
+impl Observable {
+    pub fn validate(terms: &[PauliTerm], n: usize) -> Result<(), SimError> {
+        if terms.iter().any(|t| {
+            !t.weight.is_finite()
+                || t.pauli.len() != n
+                || !t
+                    .pauli
+                    .bytes()
+                    .all(|c| matches!(c, b'I' | b'X' | b'Y' | b'Z'))
+        }) {
+            return Err(error(
+                "Pauli terms require finite weights and one I, X, Y, or Z per qubit",
+            ));
         }
-        if matches!(c, b'Y' | b'Z') {
-            sign |= 1 << i;
-        }
-        num_y += usize::from(c == b'Y');
+        Ok(())
     }
-    let phase = [
-        Complex64::new(1., 0.),
-        Complex64::new(0., 1.),
-        Complex64::new(-1., 0.),
-        Complex64::new(0., -1.),
-    ][num_y & 3];
-    let mut total = Sum::default();
-    for (i, &a) in state.data.iter().enumerate() {
-        let b = state.data[i ^ flip].as_complex64();
-        let v = (b.conj() * phase * a.as_complex64()).re;
-        total.add(if (i & sign).count_ones() & 1 == 0 {
-            v
+
+    pub fn new(terms: &[PauliTerm]) -> Self {
+        Self(terms.iter().map(PauliMask::new).collect())
+    }
+
+    pub fn evaluate<A: Amplitude>(
+        &self,
+        state: &TypedStateVector<A>,
+        norm: f64,
+    ) -> Result<f64, SimError> {
+        let mut total = Sum::default();
+        for term in &self.0 {
+            total.add(term.weight * (term.expectation(state) / norm));
+        }
+        if total.get().is_finite() {
+            Ok(total.get())
         } else {
-            -v
-        });
+            Err(error("Pauli expectation overflows"))
+        }
     }
-    total.get()
+}
+
+struct PauliMask {
+    flip: usize,
+    sign: usize,
+    phase: Complex64,
+    weight: f64,
+}
+
+impl PauliMask {
+    fn new(term: &PauliTerm) -> Self {
+        let mut flip = 0;
+        let mut sign = 0;
+        let mut num_y = 0;
+        // The rightmost character is qubit zero, as in Qiskit Pauli labels.
+        for (i, c) in term.pauli.bytes().rev().enumerate() {
+            if matches!(c, b'X' | b'Y') {
+                flip |= 1 << i;
+            }
+            if matches!(c, b'Y' | b'Z') {
+                sign |= 1 << i;
+            }
+            num_y += usize::from(c == b'Y');
+        }
+        let phase = [
+            Complex64::new(1., 0.),
+            Complex64::new(0., 1.),
+            Complex64::new(-1., 0.),
+            Complex64::new(0., -1.),
+        ][num_y & 3];
+        Self {
+            flip,
+            sign,
+            phase,
+            weight: term.weight,
+        }
+    }
+
+    fn expectation<A: Amplitude>(&self, state: &TypedStateVector<A>) -> f64 {
+        let mut total = Sum::default();
+        for (i, &a) in state.data.iter().enumerate() {
+            let b = state.data[i ^ self.flip].as_complex64();
+            let v = (b.conj() * self.phase * a.as_complex64()).re;
+            total.add(if (i & self.sign).count_ones() & 1 == 0 {
+                v
+            } else {
+                -v
+            });
+        }
+        total.get()
+    }
 }

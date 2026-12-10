@@ -10,6 +10,11 @@ mod apple {
     use serde_json::{Value, json};
     use std::{cell::RefCell, ffi::c_void, time::Instant};
 
+    #[cfg(feature = "layout-experiment")]
+    mod saved {
+        include!("accelerate_dense/saved.rs");
+    }
+
     type Pair = [f32; 2];
     const COL_MAJOR: u32 = 102;
     const NO_TRANS: u32 = 111;
@@ -599,6 +604,18 @@ mod apple {
 
     pub fn main() {
         let mut args: Vec<_> = std::env::args().skip(1).collect();
+        if args.first().is_some_and(|arg| arg == "--saved") {
+            #[cfg(feature = "layout-experiment")]
+            {
+                saved::run(&args[1..]);
+                return;
+            }
+            #[cfg(not(feature = "layout-experiment"))]
+            {
+                eprintln!("--saved requires --features layout-experiment");
+                std::process::exit(2);
+            }
+        }
         let circuits = args.last().is_some_and(|arg| arg == "--circuits");
         if circuits {
             args.pop();

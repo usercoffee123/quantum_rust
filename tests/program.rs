@@ -131,6 +131,115 @@ fn readout_error_changes_classical_feedback_not_the_collapsed_state() {
 }
 
 #[test]
+fn noisy_tail_samples_correlated_bits_and_applies_ordered_independent_readouts() {
+    let mut request = json!({"schema_version":1,"num_qubits":2,"num_clbits":5,
+        "shots":8192,"seed":91,"parallel_threshold":0,"workspace_limit_bytes":0,
+        "readout_errors":[{"qubit":1,"p_1_given_0":0.2,"p_0_given_1":0.2}],
+        "instructions":[gate("h",0),cx(0,1),
+            {"op":"channel","channel":{"kind":"pauli","target":0,"x":0.}},
+            measure(1,2),measure(1,1),measure(1,4),measure(0,4),measure(0,0)]});
+    let output = execute(request.clone());
+    request["threads"] = json!(4);
+    assert_eq!(output["counts"], execute(request)["counts"]);
+    let mut both_flipped = 0;
+    let mut one_flipped = 0;
+    let mut ones = 0;
+    let counts = output["counts"].as_object().unwrap();
+    assert_eq!(
+        counts.values().map(|v| v.as_u64().unwrap()).sum::<u64>(),
+        8192
+    );
+    for (key, count) in counts {
+        let [last, unused, first, second, truth] = key.as_bytes() else {
+            unreachable!()
+        };
+        assert_eq!(last, truth, "last write should override the old readout");
+        assert_eq!(*unused, b'0');
+        let count = count.as_u64().unwrap();
+        both_flipped += if first != truth && second != truth {
+            count
+        } else {
+            0
+        };
+        one_flipped += if (first != truth) ^ (second != truth) {
+            count
+        } else {
+            0
+        };
+        ones += if *truth == b'1' { count } else { 0 };
+    }
+    close(both_flipped as f64 / 8192., 0.04, 0.014);
+    close(one_flipped as f64 / 8192., 0.32, 0.026);
+    close(ones as f64 / 8192., 0.5, 0.028);
+}
+
+#[test]
+fn estimates_precede_terminal_collapse_but_follow_mid_circuit_feedback() {
+    let request = json!({"schema_version":1,"num_qubits":1,"num_clbits":2,
+        "shots":1,"seed":27,
+        "readout_errors":[{"qubit":0,"p_1_given_0":1.,"p_0_given_1":1.}],
+        "instructions":[measure(0,0),{"op":"if","bit":0,"value":true,"then_gates":[
+            {"gate":"h","target":0},{"gate":"s","target":0}]},measure(0,1)],
+        "estimates":[{"label":"Y before readout","terms":[{"pauli":"Y"}]}],
+        "results":[{"label":"Y after collapse","query":{"kind":"expectation","terms":[{"pauli":"Y"}]}},
+                   {"label":"state","query":{"kind":"probabilities","qubits":[0]}}]});
+    let output = execute(request);
+    assert_eq!(
+        output["estimates"]["Y before readout"],
+        json!({"mean":1.,"samples":1,"standard_error":null})
+    );
+    assert_eq!(output["results"]["Y after collapse"], 0.);
+    let probability = &output["results"]["state"];
+    let word = output["counts"].as_object().unwrap().keys().next().unwrap();
+    let actual_bit = usize::from(word.as_bytes()[0] == b'0');
+    close(probability[actual_bit].as_f64().unwrap(), 1., 1e-14);
+    assert_eq!(probability[1 - actual_bit], 0.);
+}
+
+#[test]
+fn estimates_without_measurements_and_standard_error() {
+    let mut request = json!({"schema_version":1,"num_qubits":1,"shots":4096,"seed":73,
+        "parallel_threshold":0,"instructions":[gate("x",0),
+            {"op":"channel","channel":{"kind":"amplitude_damping","target":0,"gamma":0.25}}],
+        "estimates":[{"label":"weighted","terms":[{"pauli":"Z","weight":2.},{"pauli":"I"}]}]});
+    let output = execute(request.clone());
+    let estimate = &output["estimates"]["weighted"];
+    assert!(output.get("counts").is_none());
+    assert_eq!(estimate["samples"], 4096);
+    let mean = estimate["mean"].as_f64().unwrap();
+    close(mean, 0., 0.085);
+    // The two possible trajectory expectations are -1 and 3.
+    close(
+        estimate["standard_error"].as_f64().unwrap(),
+        ((3. - mean) * (mean + 1.) / 4095.).sqrt(),
+        1e-14,
+    );
+    request["threads"] = json!(4);
+    assert_eq!(output["estimates"], execute(request.clone())["estimates"]);
+
+    request["instructions"] = json!([gate("x", 0)]);
+    let ideal = execute(request.clone());
+    assert_eq!(ideal["execution_mode"], "ideal");
+    assert_eq!(
+        ideal["estimates"]["weighted"],
+        json!({"mean":-1.,"samples":4096,"standard_error":0.})
+    );
+    request["result_limit_bytes"] = json!(1);
+    reject(request.clone(), "result_limit_bytes");
+    request
+        .as_object_mut()
+        .unwrap()
+        .remove("result_limit_bytes");
+    request["results"] = json!([{"label":"weighted","query":{"kind":"norm_squared"}}]);
+    reject(request.clone(), "unique");
+    request["results"] = json!([]);
+    request["estimates"][0]["terms"][0]["pauli"] = json!("XZ");
+    reject(request.clone(), "Pauli terms");
+    request.as_object_mut().unwrap().remove("shots");
+    reject(request, "shots are required");
+}
+
+#[test]
 fn custom_states_global_phase_snapshots_marginals_and_paulis() {
     let s = 2f64.sqrt().recip();
     let result = execute(json!({
@@ -260,7 +369,9 @@ fn noisy_bell_matches_exact_small_density_oracle_in_fp64_and_fp32() {
             "instructions":[gate("h",0),cx(0,1),
                 {"op":"channel","channel":{"kind":"amplitude_damping","target":0,"gamma":gamma}},
                 {"op":"channel","channel":{"kind":"phase_damping","target":1,"gamma":0.75}},
-                gate("h",0),gate("h",1),measure(0,0),measure(1,1)]}));
+                gate("h",0),gate("h",1),measure(0,0),measure(1,1)],
+            "estimates":[{"label":"mix","terms":[{"pauli":"XX","weight":0.4},
+                {"pauli":"ZZ","weight":-0.3},{"pauli":"IZ","weight":0.2}]}]}));
         for (i, row) in rho.iter().enumerate() {
             close(
                 count(&result, &format!("{i:02b}")) as f64 / 12000.,
@@ -268,6 +379,25 @@ fn noisy_bell_matches_exact_small_density_oracle_in_fp64_and_fp32() {
                 0.018,
             );
         }
+        let (xx, zz, iz) = (0..4).fold((0., 0., 0.), |(xx, zz, iz), i| {
+            (
+                xx + rho[i][i ^ 3],
+                zz + if i == 0 || i == 3 {
+                    rho[i][i]
+                } else {
+                    -rho[i][i]
+                },
+                iz + if i & 1 == 0 { rho[i][i] } else { -rho[i][i] },
+            )
+        });
+        let estimate = &result["estimates"]["mix"];
+        let se = estimate["standard_error"].as_f64().unwrap();
+        assert!(se > 0.);
+        close(
+            estimate["mean"].as_f64().unwrap(),
+            0.4 * xx - 0.3 * zz + 0.2 * iz,
+            5. * se,
+        );
     }
 }
 

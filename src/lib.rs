@@ -167,6 +167,15 @@ pub type StateVector64 = TypedStateVector<Complex64>;
 pub type StateVector32 = TypedStateVector<Complex32>;
 pub type StateVector16 = TypedStateVector<Complex16>;
 pub type StateVector = StateVector64;
+
+#[cfg(feature = "layout-experiment")]
+impl TypedStateVector<Complex32> {
+    #[doc(hidden)]
+    pub fn layout_experiment_amplitudes_mut(&mut self) -> &mut [Complex32] {
+        &mut self.data
+    }
+}
+
 impl<A: Amplitude> TypedStateVector<A> {
     pub fn new(n: usize) -> Result<Self, SimError> {
         Self::with_memory_limit(n, 256 << 20)

@@ -6,16 +6,17 @@ mod results;
 
 pub use measurement::ReadoutError;
 pub use noise::Channel;
-pub use results::{PauliTerm, Query, ResultRequest, ResultValue};
+pub use results::{Estimate, EstimateRequest, PauliTerm, Query, ResultRequest, ResultValue};
 
 use crate::{
     Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuExecutor, Gate,
     Precision, SimError, TypedStateVector, error,
 };
 use measurement::{
-    Counts, Measurement, Rng, Sum, TerminalSampling, measure, report_bit, write_bit,
+    Counts, Measurement, Rng, Sum, TerminalSampling, measure, measure_into, sample_trajectory,
+    valid_norm,
 };
-use results::Budget;
+use results::{Budget, Moments, Observable};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -78,6 +79,8 @@ pub struct Program {
     pub readout_errors: Vec<ReadoutError>,
     #[serde(default)]
     pub results: Vec<ResultRequest>,
+    #[serde(default)]
+    pub estimates: Vec<EstimateRequest>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -145,6 +148,8 @@ pub struct ProgramOutput {
     pub counts: Option<BTreeMap<String, u64>>,
     pub results: BTreeMap<String, ResultValue>,
     pub snapshots: BTreeMap<String, ResultValue>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub estimates: BTreeMap<String, Estimate>,
 }
 
 enum Step<'a> {
@@ -172,6 +177,7 @@ struct Plan<'a> {
     dynamic: bool,
     counts: bool,
     readout: Vec<Option<ReadoutError>>,
+    estimates: Vec<(&'a str, Observable)>,
 }
 
 fn physical(gate: &Gate) -> Result<(), SimError> {
@@ -262,15 +268,15 @@ impl Program {
         if self.shots == Some(0) {
             return Err(error("shots must be positive"));
         }
-        if (dynamic || counts) != self.shots.is_some() {
+        if (dynamic || counts || !self.estimates.is_empty()) != self.shots.is_some() {
             return Err(error(
-                "shots are required for measurement or dynamic instructions and omitted for ideal runs",
+                "shots are required for measurement, dynamic instructions or estimates, and omitted otherwise",
             ));
         }
         if dynamic && self.shots.unwrap() > 1 {
-            if !counts {
+            if !counts && self.estimates.is_empty() {
                 return Err(error(
-                    "multiple dynamic shots require at least one measurement",
+                    "multiple dynamic shots require at least one measurement or estimate",
                 ));
             }
             if !self.results.is_empty()
@@ -280,21 +286,28 @@ impl Program {
                     .any(|op| matches!(op, Instruction::Save { .. }))
             {
                 return Err(error(
-                    "dynamic multi-shot programs return counts, not state results or snapshots",
+                    "dynamic multi-shot programs return counts or estimates, not state results or snapshots",
                 ));
             }
         }
         let mut labels = BTreeSet::new();
-        let mut register_query = |label: &'_ str, query: &Query| -> Result<(), SimError> {
+        let mut register_label = |label: &str| -> Result<(), SimError> {
             if label.is_empty() || !labels.insert(label.to_owned()) {
                 return Err(error(
-                    "result and snapshot labels must be nonempty and unique",
+                    "result, snapshot and estimate labels must be nonempty and unique",
                 ));
             }
-            query.validate(self.num_qubits)
+            Ok(())
         };
         for result in &self.results {
-            register_query(&result.label, &result.query)?;
+            register_label(&result.label)?;
+            result.query.validate(self.num_qubits)?;
+        }
+        let mut estimates = Vec::new();
+        for request in &self.estimates {
+            register_label(&request.label)?;
+            Observable::validate(&request.terms, self.num_qubits)?;
+            estimates.push((request.label.as_str(), Observable::new(&request.terms)));
         }
         let qubit = |q| {
             if q < self.num_qubits {
@@ -336,7 +349,7 @@ impl Program {
                 Instruction::Measure { qubit: q, bit: c } => {
                     qubit(*q)?;
                     bit(*c)?;
-                    if !dynamic && i >= tail_start {
+                    if i >= tail_start {
                         terminal.push((*q, *c));
                     } else {
                         body.push(Step::Measure((*q, *c)));
@@ -363,7 +376,8 @@ impl Program {
                     });
                 }
                 Instruction::Save { label, query } => {
-                    register_query(label, query)?;
+                    register_label(label)?;
+                    query.validate(self.num_qubits)?;
                     body.push(Step::Save(label, query));
                 }
                 Instruction::Channel { channel } => {
@@ -384,6 +398,7 @@ impl Program {
             dynamic,
             counts,
             readout,
+            estimates,
         })
     }
 
@@ -399,6 +414,11 @@ impl Program {
         let mut budget = Budget::new(self.result_limit_bytes);
         let mut snapshots = BTreeMap::new();
         let mut counts = Counts::new(self.num_clbits);
+        let mut moments = Vec::new();
+        for (label, _) in &plan.estimates {
+            budget.take(label.len().saturating_add(128))?;
+            moments.push(Moments::default());
+        }
         let start = Instant::now();
         let execution_mode = if plan.dynamic {
             "trajectory"
@@ -408,6 +428,7 @@ impl Program {
             "ideal"
         };
         let repeats = if plan.dynamic { self.shots.unwrap() } else { 1 };
+        let joint_tail = plan.dynamic && !plan.terminal.is_empty() && self.results.is_empty();
         for shot in 0..repeats {
             self.initial_state.prepare(self.global_phase, &mut state);
             let mut word = 0u64;
@@ -415,10 +436,8 @@ impl Program {
             for step in &plan.body {
                 match step {
                     Step::Gates(circuit) => executor.run_compiled(&mut state, circuit)?,
-                    Step::Measure((q, c)) => {
-                        let measured = measure(&mut state, *q, &mut rng)?;
-                        let reported = report_bit(&plan.readout, *q, measured, &mut rng);
-                        write_bit(&mut word, *c, reported);
+                    Step::Measure(instruction) => {
+                        measure_into(&mut state, *instruction, &plan.readout, &mut word, &mut rng)?;
                     }
                     Step::Reset(q) => {
                         if measure(&mut state, *q, &mut rng)? {
@@ -452,11 +471,35 @@ impl Program {
                     Step::Channel(channel) => channel.apply(&executor, &mut state, &mut rng)?,
                 }
             }
+            let norm = if joint_tail || !moments.is_empty() {
+                valid_norm(state.norm_sqr())?
+            } else {
+                1.
+            };
+            // Ensemble observables see the state before terminal measurement, not the readout.
+            for ((_, observable), stats) in plan.estimates.iter().zip(&mut moments) {
+                stats.push(observable.evaluate(&state, norm)?)?;
+            }
             if plan.dynamic && plan.counts {
+                if joint_tail {
+                    sample_trajectory(
+                        &state,
+                        norm,
+                        &plan.terminal,
+                        &plan.readout,
+                        &mut word,
+                        &mut rng,
+                    );
+                } else {
+                    // A single dynamic shot with exact final results still exposes collapsed state.
+                    for &instruction in &plan.terminal {
+                        measure_into(&mut state, instruction, &plan.readout, &mut word, &mut rng)?;
+                    }
+                }
                 counts.record(word, &mut budget)?;
             }
         }
-        if !plan.terminal.is_empty() {
+        if !plan.dynamic && !plan.terminal.is_empty() {
             TerminalSampling {
                 instructions: &plan.terminal,
                 readout: &plan.readout,
@@ -489,6 +532,12 @@ impl Program {
             counts: plan.counts.then(|| counts.finish()),
             results,
             snapshots,
+            estimates: plan
+                .estimates
+                .into_iter()
+                .zip(moments)
+                .map(|((label, _), stats)| (label.to_owned(), stats.finish(self.shots.unwrap())))
+                .collect(),
         })
     }
 }

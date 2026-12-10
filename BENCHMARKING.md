@@ -366,21 +366,100 @@ All sampled amplitudes passed. The largest relative L2 error versus
 production Rust was 4.03e-7. The small full-state test also compares the
 dense kernels to independent FP64 results. A separate CPU sample confirms
 dispatch through `cblas_sgemm`, but the inner kernel symbols do not identify
-whether SME instructions were selected. The speedup justifies testing a
-production wide-block planner, which is not implemented yet.
+whether SME instructions were selected.
 
 [Circuit timings](benchmark-results/accelerate-dense-2026-12-10/24q-4t-circuits.json) ·
 [Four-worker kernel timings](benchmark-results/accelerate-dense-2026-12-10/24q-4t-tile1024-final.json) ·
 [One-worker kernel timings](benchmark-results/accelerate-dense-2026-12-10/24q-1t-tile1024-final.json)
+
+### Wide fusion on the saved circuits
+
+The [audit tool](tools/audit_wide_fusion.py) walks the 31 exact saved 26-qubit
+workloads. It looks for connected 3- or 4-wire blocks with a mixing gate on
+every wire. It can move a gate past disjoint operations within a 64-gate
+lookahead, but stops at a gate that touches both the block and an outside wire.
+The FP32 runner only packs blocks whose highest wire is 15 or lower to
+bound the gather layout. The default 8- and 12-gate cutoffs selected 3-wire
+blocks on six workloads and no 4-wire blocks. No adjacent-only run met those
+cutoffs. The phase-stride circuit had no qualifying wide block.
+
+```sh
+python3 -B tools/audit_wide_fusion.py --out /tmp/audit-wide-three.json
+python3 -B tools/audit_wide_fusion.py --min-three 65 --min-four 10 --out /tmp/audit-wide-four.json
+cargo build --release --locked --offline --features layout-experiment --example accelerate_dense
+target/release/examples/accelerate_dense --saved /tmp/audit-wide-three.json 4 3 1024 '!136_layers'
+target/release/examples/accelerate_dense --saved /tmp/audit-wide-four.json 4 3 1024 '!136_layers'
+```
+
+The experimental runner compares the entire stock circuit against compiled
+stock segments plus the selected SGEMM blocks. It times gate execution,
+records compilation separately, and checks the saved complex amplitude probes
+and whole-state norm. The small integration test checks every amplitude against
+unfused FP64 gates. The 4-wire run is a separate, more permissive recipe to test
+opportunity at that width. Replacing wide blocks can cut across existing native
+fusion, so isolated dense-kernel speedups do not predict the full-circuit times.
+
+Three-trial 26-qubit FP32 medians on Apple M4 with four workers. Ratios above
+1 favor wide fusion. A dash means that recipe selected no blocks.
+
+| Saved circuit | Stock / 3-wire | Stock / 4-wire |
+| --- | ---: | ---: |
+| `diagonal-global` | — | 0.97× |
+| `diagonal-local` | 0.91× | — |
+| `diagonal-low-control` | 0.96× | 1.01× |
+| `mixed-local` | 1.06× | 0.99× |
+| `random_matching` | 0.85× | 0.97× |
+| `scrambled_bell` | 1.06× | 1.00× |
+
+On `random_matching_136_layers`, a separate one-trial run per recipe went
+from 29.19 s to 35.23 s for 3-wire fusion and from 31.57 s to 32.60 s
+for 4-wire fusion. Pass `136_layers` as the last argument and use one round
+to reproduce those runs.
+
+The same 3-wire screen at 25 qubits returned 0.97× for `random_matching` and
+0.92× for `scrambled_bell` in three trials each. The deeper 25-qubit case and
+the saved 28-qubit cases were audited for candidates without timing a wide plan.
+
+The results do not justify enabling wide SGEMM in production. The next version
+of the planner would need to account for which native fused operations it
+replaces, not just count its source gates.
+
+The checked-in audit summaries omit expanded gate recipes. The commands above
+regenerate them from the saved workload sources.
+
+[26-qubit 3-wire audit](benchmark-results/general-cpu/wide-fusion-saved-2026-12-10/audit-summary.json) ·
+[26-qubit 4-wire audit](benchmark-results/general-cpu/wide-fusion-saved-2026-12-10/audit-four-wire-summary.json) ·
+[3-wire timings](benchmark-results/general-cpu/wide-fusion-saved-2026-12-10/three-wire-4t.json) ·
+[4-wire timings](benchmark-results/general-cpu/wide-fusion-saved-2026-12-10/four-wire-4t.json) ·
+[Long 3-wire run](benchmark-results/general-cpu/wide-fusion-saved-2026-12-10/long-three-wire-4t.json) ·
+[Long 4-wire run](benchmark-results/general-cpu/wide-fusion-saved-2026-12-10/long-four-wire-4t.json) ·
+[25-qubit audit](benchmark-results/general-cpu/wide-fusion-saved-2026-12-10/history-25q-audit-summary.json) ·
+[25-qubit timings](benchmark-results/general-cpu/wide-fusion-saved-2026-12-10/historical-25q-4t.json) ·
+[28-qubit audit](benchmark-results/general-cpu/wide-fusion-saved-2026-12-10/history-28q-audit-summary.json)
 
 ## Program API regression checks
 
 The versioned API is tested separately from the ideal gate-only benchmark
 suite. Test coverage includes seeded counts at one and four workers,
 streamed terminal sampling, conditional execution, a small exact
-density-matrix oracle for noisy shots, and Aer comparisons for the Python
-adapter. Stochastic comparisons check distributions, not equality with
-Aer’s random-number sequence.
+density-matrix oracle for noisy counts and Pauli estimates, and Aer comparisons
+for the Python adapter. Stochastic comparisons check distributions, not
+equality with Aer’s random-number sequence.
+
+For noisy trajectories, joint terminal sampling replaced a separate collapse
+for each measured qubit when no exact final state is requested. In five
+alternating trials on Apple M4, a 16-qubit FP64 circuit with 192 noisy shots
+took 1.015 s before and 0.098 s after for 16 terminal bits. The same circuit
+with one terminal bit stayed at 0.097–0.098 s. Both pass the same Bell parity
+and marginal distribution checks, where applicable. Reproduce the comparison
+with a saved pre-change release binary.
+
+```sh
+cargo build --release --locked --offline --bin statevector
+python3 -B tools/benchmark_noisy_readout.py --baseline-binary /path/to/old/statevector --out /tmp/noisy-readout.json
+```
+
+[Noisy terminal timings](benchmark-results/general-cpu/noisy-terminal-2026-12-10/results.json)
 
 A four-worker replay of `mixed-local` and `cx_stride_phase_512` at 26 qubits
 compared the legacy gate-only requests before and after the program API

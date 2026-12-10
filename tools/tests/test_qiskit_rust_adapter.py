@@ -144,6 +144,34 @@ measure q -> c;
         self.assertLess(abs(actual["counts"]["1"] - expected["1"]) / 15000, 0.022)
         self.assertLess(abs(actual["counts"]["1"] / 15000 - 0.59), 0.02)
 
+    @unittest.skipUnless(HAS_AER, "requires Aer")
+    def test_noisy_pauli_estimate_tracks_aer_without_measurements(self):
+        from qiskit import QuantumCircuit
+        from qiskit.quantum_info import Pauli
+        from qiskit_aer import AerSimulator
+        from qiskit_aer.noise import NoiseModel, amplitude_damping_error
+
+        shots = 12000
+        qc = QuantumCircuit(1)
+        qc.x(0)
+        aer_circuit = qc.copy()
+        aer_circuit.save_expectation_value(Pauli("Z"), [0], label="z")
+        model = NoiseModel()
+        model.add_quantum_error(amplitude_damping_error(0.3), "x", [0])
+        aer = AerSimulator(method="statevector", noise_model=model, max_parallel_threads=1)
+        expected = aer.run(aer_circuit, shots=shots, seed_simulator=14).result().data(0)["z"]
+        output = adapter.simulate(
+            qc, shots=shots, seed=14, estimates=[{"label": "z", "terms": [{"pauli": "Z"}]}],
+            gate_errors={"x": [{"kind": "amplitude_damping", "operand": 0, "gamma": 0.3}]},
+        )
+        estimate = output["estimates"]["z"]
+        self.assertNotIn("counts", output)
+        self.assertEqual(estimate["samples"], shots)
+        self.assertAlmostEqual(estimate["standard_error"],
+                               ((1 - estimate["mean"] ** 2) / (shots - 1)) ** 0.5, places=12)
+        self.assertLess(abs(estimate["mean"] - expected), 0.04)
+        self.assertLess(abs(estimate["mean"] - (-0.4)), 5 * estimate["standard_error"])
+
 
 if __name__ == "__main__":
     unittest.main()

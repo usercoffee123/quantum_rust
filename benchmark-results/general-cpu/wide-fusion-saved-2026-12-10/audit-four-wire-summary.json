@@ -1,0 +1,489 @@
+{
+  "max_wire": 15,
+  "minimum_gates": {
+    "3": 65,
+    "4": 10
+  },
+  "num_qubits": 26,
+  "summary": [
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "rotation-global",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "rotation-local",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "rotation-low-control",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 6,
+        "4": 7
+      },
+      "name": "entangling-global",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 5,
+        "4": 8
+      },
+      "name": "entangling-local",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 5,
+        "4": 7
+      },
+      "name": "entangling-low-control",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 7,
+        "4": 10
+      },
+      "name": "diagonal-global",
+      "selected_blocks": {
+        "4": 1
+      },
+      "selected_gates": 10,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 16,
+        "4": 16
+      },
+      "name": "diagonal-local",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 8,
+        "4": 10
+      },
+      "name": "diagonal-low-control",
+      "selected_blocks": {
+        "4": 1
+      },
+      "selected_gates": 10,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 7,
+        "4": 9
+      },
+      "name": "mixed-global",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 9,
+        "4": 10
+      },
+      "name": "mixed-local",
+      "selected_blocks": {
+        "4": 1
+      },
+      "selected_gates": 10,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 6,
+        "4": 9
+      },
+      "name": "mixed-low-control",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "mixed-high-target",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "diagonal-high-target",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 9,
+        "4": 13
+      },
+      "name": "scrambled_bell",
+      "selected_blocks": {
+        "4": 10
+      },
+      "selected_gates": 110,
+      "source_gates": 538
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 9,
+        "4": 12
+      },
+      "name": "random_matching",
+      "selected_blocks": {
+        "4": 4
+      },
+      "selected_gates": 44,
+      "source_gates": 546
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "cx_stride",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "cx_stride_phase_512",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 570
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 9,
+        "4": 12
+      },
+      "name": "random_matching_136_layers",
+      "selected_blocks": {
+        "4": 57
+      },
+      "selected_gates": 627,
+      "source_gates": 8866
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-z-low",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-z-middle",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-z-high",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-s-low",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-s-middle",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-s-high",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-t-low",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-t-middle",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-t-high",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-rz-low",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-rz-middle",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-rz-high",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 90
+    }
+  ],
+  "window": 64,
+  "workload_sha256": "8b5addf4d8e6bb9e3c2064204adc2c2c0c6a1599c9c50bf123367666e064e937"
+}

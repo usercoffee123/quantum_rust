@@ -1,0 +1,93 @@
+{
+  "max_wire": 15,
+  "minimum_gates": {
+    "3": 8,
+    "4": 12
+  },
+  "num_qubits": 28,
+  "summary": [
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 16,
+        "4": 19
+      },
+      "name": "rotation-global",
+      "selected_blocks": {
+        "3": 4
+      },
+      "selected_gates": 41,
+      "source_gates": 3116
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 9,
+        "4": 0
+      },
+      "name": "diagonal-global",
+      "selected_blocks": {
+        "3": 1
+      },
+      "selected_gates": 9,
+      "source_gates": 92
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-rz-low",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 92
+    },
+    {
+      "fusion": false,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 0,
+        "4": 0
+      },
+      "name": "micro-rz-high",
+      "selected_blocks": {},
+      "selected_gates": 0,
+      "source_gates": 92
+    },
+    {
+      "fusion": true,
+      "longest_adjacent": {
+        "3": 0,
+        "4": 0
+      },
+      "longest_dependency_local": {
+        "3": 9,
+        "4": 13
+      },
+      "name": "mixed-local",
+      "selected_blocks": {
+        "3": 2
+      },
+      "selected_gates": 17,
+      "source_gates": 92
+    }
+  ],
+  "window": 64,
+  "workload_sha256": "579742c76375193251832c8b92bc9f69840435b0b1c26a85c4e0fcf68a1b48a0"
+}

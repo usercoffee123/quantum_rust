@@ -100,8 +100,8 @@ class _Lower:
 
 
 def to_program(circuit, *, shots=None, seed=0, precision="f64", threads=1,
-               results=(), initial_state=None, readout_errors=(), backend_options=None):
-    """Lower a bound QuantumCircuit. Pass native result requests by label and query."""
+               results=(), estimates=(), initial_state=None, readout_errors=(), backend_options=None):
+    """Lower a bound QuantumCircuit with optional native results and Pauli estimates."""
     if circuit.parameters:
         raise ValueError("bind all circuit parameters before sending the circuit to Rust")
     instructions, phase = _Lower().lower(
@@ -115,6 +115,8 @@ def to_program(circuit, *, shots=None, seed=0, precision="f64", threads=1,
     }
     if shots is not None:
         program["shots"] = shots
+    if estimate_requests := list(estimates):
+        program["estimates"] = estimate_requests
     if initial_state is not None:
         program["initial_state"] = initial_state
     if backend_options:
