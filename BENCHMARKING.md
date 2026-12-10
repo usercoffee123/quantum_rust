@@ -468,3 +468,61 @@ binary gave FP64 wall-time medians of 0.992 s and 0.928 s for mixed-local,
 and 0.683 s and 0.685 s for phase-stride. These are two representative
 regression checks, not a full new suite.
 [Raw results](benchmark-results/program-v1-regression-2026-12-10/results.json)
+
+## Shared prefixes and parallel trajectory shots
+
+[The trajectory benchmark](tools/benchmark_noisy_trajectories.py) runs the
+same noisy and dynamic statevector circuits in Rust and Qiskit Aer. It compares
+the pre-change binary, checkpointing with gate workers, checkpointing with
+shot workers, and the default scheduler. Aer runs on CPU with qubit truncation
+disabled and the same precision and worker limit. The harness verifies that
+the Aer build supports the requested worker count and records the shot and
+state worker counts chosen by Aer. Seeds are paired across modes. Counts and
+estimates must agree exactly between Rust modes on the benchmark fixtures,
+and both engines must pass their analytical distribution checks.
+Wall times include sending and reading the Rust request or running Aer and
+reading its result. They exclude process startup, circuit construction, and
+one warmup per mode. The old Rust timings use a release build of `7699dfe`.
+
+```sh
+cargo build --release --locked --offline --bin statevector
+.venv-rebuild/bin/python -B tools/benchmark_noisy_trajectories.py \
+  --baseline-binary /path/to/old/statevector --out /tmp/noisy-16q.json
+.venv-rebuild/bin/python -B tools/benchmark_noisy_trajectories.py \
+  --qubits 20 --shots 64 --cases damping feedback expectation \
+  --baseline-binary /path/to/old/statevector --out /tmp/noisy-20q.json
+```
+
+Three-trial median wall times on Apple M4 for 16 qubits, FP64, and 192 shots.
+The pre-change and new columns for four workers use the same requested CPU budget.
+
+| Workload | Old Rust, 1 worker | New Rust, 1 worker | Old Rust, 4 workers | New Rust, 4 workers | Aer, 4 workers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pauli noise and full readout | 100.9 ms | 41.6 ms | 96.6 ms | 13.6 ms | 574.8 ms |
+| Amplitude damping | 138.6 ms | 84.1 ms | 144.7 ms | 24.9 ms | 142.5 ms |
+| Mid-circuit feedback and reset | 186.9 ms | 132.9 ms | 192.3 ms | 40.5 ms | 220.3 ms |
+| Noisy Pauli expectation | 155.9 ms | 104.2 ms | 170.7 ms | 30.6 ms | 112.2 ms |
+
+In the early-damping case, the first noise event follows one gate, so there is
+no checkpoint. With four workers, shot parallelism still reduced wall time
+from 213.5 ms to 62.3 ms. Aer took 159.2 ms on the same case.
+
+In the final 20-qubit, 64-shot runs with four workers, the default scheduler
+took 157.9 ms for damping, 244.5 ms for feedback, and 195.4 ms for expectation.
+Checkpointing with gate workers instead took 491.3 ms, 762.0 ms, and 593.4 ms.
+The default used four 16 MiB shot states and one checkpoint. For the 4-qubit,
+32-shot early-damping test, the default avoided the pool and took about 0.04 ms
+compared with 0.07 ms for forcing shot workers.
+
+At 22 qubits and 24 damping shots, one active trajectory with gate workers
+took 747.5 ms. Explicit shot scheduling took 304.4 ms with three shot workers
+and a checkpoint. A fourth shot worker would exceed the 256 MiB state budget.
+This case stays opt-in because the faster configuration uses the entire state
+budget. For comparison, Aer took 1,724.5 ms with its four-worker budget.
+
+[16-qubit raw results](benchmark-results/general-cpu/noisy-trajectories-2026-12-10/16q.json) ·
+[Early-damping results](benchmark-results/general-cpu/noisy-trajectories-2026-12-10/16q-early.json) ·
+[20-qubit scheduling sweep](benchmark-results/general-cpu/noisy-trajectories-2026-12-10/20q.json) ·
+[20-qubit tuned scheduler](benchmark-results/general-cpu/noisy-trajectories-2026-12-10/20q-auto.json) ·
+[22-qubit scheduling sweep](benchmark-results/general-cpu/noisy-trajectories-2026-12-10/22q.json) ·
+[4-qubit scheduler overhead](benchmark-results/general-cpu/noisy-trajectories-2026-12-10/4q.json)

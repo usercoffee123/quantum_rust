@@ -121,7 +121,8 @@ def to_program(circuit, *, shots=None, seed=0, precision="f64", threads=1,
         program["initial_state"] = initial_state
     if backend_options:
         allowed = {"parallel_threshold", "memory_limit_bytes", "workspace_limit_bytes",
-                   "result_limit_bytes", "optimize", "fusion"}
+                   "result_limit_bytes", "optimize", "fusion", "trajectory_checkpoint",
+                   "trajectory_parallelism"}
         if set(backend_options) - allowed:
             raise ValueError("unknown Rust backend option")
         program.update(backend_options)

@@ -239,6 +239,118 @@ fn estimates_without_measurements_and_standard_error() {
     reject(request, "shots are required");
 }
 
+fn checkpoint_fixture() -> Value {
+    json!({"schema_version":1,"num_qubits":6,"num_clbits":3,"seed":173,"shots":259,
+        "global_phase":0.81,"initial_state":{"kind":"basis","index":32},
+        "parallel_threshold":0, "readout_errors":[{"qubit":0,"p_1_given_0":0.1,"p_0_given_1":0.3}],
+        "instructions":[gate("h",0),gate("h",2),gate("h",3),gate("h",4),cx(0,1),
+            measure(0,0),{"op":"if","bit":0,"value":true,"then_gates":[{"gate":"x","target":1}],
+                "else_gates":[{"gate":"h","target":1},{"gate":"s","target":1}],"else_phase":0.12},
+            {"op":"reset","qubit":3},
+            {"op":"channel","channel":{"kind":"amplitude_damping","target":2,"gamma":0.3}},
+            measure(2,1),measure(1,2),measure(3,1)],
+        "estimates":[{"label":"z2","terms":[{"pauli":"IIIZII"}]},
+                     {"label":"y1","terms":[{"pauli":"IIIIYI","weight":-0.5}]}]})
+}
+
+#[test]
+fn checkpoint_and_parallel_batches_keep_seeded_counts_and_moments_in_order() {
+    let mut request = checkpoint_fixture();
+    for precision in ["f64", "f32"] {
+        request["precision"] = json!(precision);
+        request["threads"] = json!(1);
+        request["trajectory_checkpoint"] = json!(false);
+        request["trajectory_parallelism"] = json!("state");
+        let original = execute(request.clone());
+        assert_eq!(
+            original["trajectory"],
+            json!({"checkpoint":false,"shot_workers":1,"state_buffers":1})
+        );
+        assert!(
+            original["estimates"]["z2"]["standard_error"]
+                .as_f64()
+                .unwrap()
+                > 0.
+        );
+        request["trajectory_checkpoint"] = json!(true);
+        assert_eq!(
+            execute(request.clone())["trajectory"],
+            json!({"checkpoint":true,"shot_workers":1,"state_buffers":2})
+        );
+        request["threads"] = json!(4);
+        let auto_workers = if precision == "f64" { 4 } else { 1 };
+        for (mode, workers) in [("state", 1), ("shots", 4), ("auto", auto_workers)] {
+            request["trajectory_parallelism"] = json!(mode);
+            let result = execute(request.clone());
+            assert_eq!(
+                result["trajectory"],
+                json!({"checkpoint":true,"shot_workers":workers,"state_buffers":workers+1})
+            );
+            assert_eq!(result["counts"], original["counts"], "{mode} {precision}");
+            assert_eq!(
+                result["estimates"], original["estimates"],
+                "{mode} {precision}"
+            );
+        }
+    }
+}
+
+#[test]
+fn trajectory_state_workspace_and_result_budgets_are_independent() {
+    let mut request = checkpoint_fixture();
+    request["threads"] = json!(4);
+    request["trajectory_parallelism"] = json!("shots");
+    const STATE: usize = 16 << 6;
+    let full = execute(request.clone());
+    for (memory, workspace, checkpoint, workers) in [
+        (STATE, 32768, false, 1),
+        (STATE * 2, 32768, true, 1),
+        (STATE * 3, 32768, true, 2),
+        (STATE * 5, 48, true, 2), // Two rows of a word and two Pauli expectations.
+        (STATE * 5, 0, true, 1),
+    ] {
+        request["memory_limit_bytes"] = json!(memory);
+        request["workspace_limit_bytes"] = json!(workspace);
+        let limited = execute(request.clone());
+        assert_eq!(
+            limited["trajectory"],
+            json!({"checkpoint":checkpoint,"shot_workers":workers,
+            "state_buffers":workers+usize::from(checkpoint)})
+        );
+        assert_eq!(limited["counts"], full["counts"]);
+        assert_eq!(limited["estimates"], full["estimates"]);
+    }
+    request["memory_limit_bytes"] = json!(STATE - 1);
+    reject(request.clone(), "state exceeds memory limit");
+    request["memory_limit_bytes"] = json!(5 * STATE);
+    request["workspace_limit_bytes"] = json!(32768);
+    request["result_limit_bytes"] = json!(300);
+    reject(request, "result_limit_bytes");
+}
+
+#[test]
+fn short_prefix_and_exact_single_shot_do_not_checkpoint() {
+    let mut request = json!({"schema_version":1,"num_qubits":1,"num_clbits":1,"shots":32,
+        "threads":4,"instructions":[gate("h",0),{"op":"reset","qubit":0},measure(0,0)]});
+    assert_eq!(execute(request.clone())["trajectory"]["shot_workers"], 1);
+    request["trajectory_parallelism"] = json!("shots");
+    let result = execute(request.clone());
+    assert_eq!(
+        result["trajectory"],
+        json!({"checkpoint":false,"shot_workers":4,"state_buffers":4})
+    );
+    request["shots"] = json!(1);
+    request["instructions"] = json!([gate("h",0),gate("z",0),gate("z",0),gate("z",0),
+        {"op":"reset","qubit":0},measure(0,0)]);
+    request["results"] = json!([{"label":"state","query":{"kind":"probabilities","qubits":[0]}}]);
+    let result = execute(request);
+    assert_eq!(
+        result["trajectory"],
+        json!({"checkpoint":false,"shot_workers":1,"state_buffers":1})
+    );
+    assert_eq!(result["results"]["state"], json!([1., 0.]));
+}
+
 #[test]
 fn custom_states_global_phase_snapshots_marginals_and_paulis() {
     let s = 2f64.sqrt().recip();

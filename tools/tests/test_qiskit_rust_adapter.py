@@ -74,8 +74,11 @@ class QiskitRustAdapterTests(unittest.TestCase):
         with otherwise:
             qc.x(0)
         qc.measure(1, 1)
-        result = adapter.simulate(qc, shots=2048, seed=99)
+        result = adapter.simulate(qc, shots=2048, seed=99, threads=4,
+                                  backend_options={"trajectory_checkpoint": False,
+                                                   "trajectory_parallelism": "shots"})
         self.assertEqual(result["execution_mode"], "trajectory")
+        self.assertEqual(result["trajectory"], {"checkpoint": False, "shot_workers": 4, "state_buffers": 4})
         self.assertEqual(set(result["counts"]), {"00", "11"})
         self.assertEqual(sum(result["counts"].values()), 2048)
         self.assertLess(abs(result["counts"]["11"] / 2048 - 0.5), 0.05)

@@ -3,25 +3,25 @@
 mod measurement;
 mod noise;
 mod results;
+mod trajectory;
 
 pub use measurement::ReadoutError;
 pub use noise::Channel;
 pub use results::{Estimate, EstimateRequest, PauliTerm, Query, ResultRequest, ResultValue};
+pub use trajectory::{TrajectoryExecution, TrajectoryParallelism};
 
 use crate::{
     Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuExecutor, Gate,
     Precision, SimError, TypedStateVector, error,
 };
-use measurement::{
-    Counts, Measurement, Rng, Sum, TerminalSampling, measure, measure_into, sample_trajectory,
-    valid_norm,
-};
+use measurement::{Counts, Measurement, Sum, TerminalSampling};
 use results::{Budget, Moments, Observable};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Instant,
 };
+use trajectory::{Runner, Schedule};
 
 fn one() -> usize {
     1
@@ -81,6 +81,10 @@ pub struct Program {
     pub results: Vec<ResultRequest>,
     #[serde(default)]
     pub estimates: Vec<EstimateRequest>,
+    #[serde(default = "enabled")]
+    pub trajectory_checkpoint: bool,
+    #[serde(default)]
+    pub trajectory_parallelism: TrajectoryParallelism,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -150,6 +154,8 @@ pub struct ProgramOutput {
     pub snapshots: BTreeMap<String, ResultValue>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub estimates: BTreeMap<String, Estimate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trajectory: Option<TrajectoryExecution>,
 }
 
 enum Step<'a> {
@@ -407,10 +413,19 @@ impl Program {
         plan: Plan<'_>,
         compilation_seconds: f64,
     ) -> Result<ProgramOutput, SimError> {
-        let executor =
-            CpuExecutor::new(self.threads)?.with_parallel_threshold(self.parallel_threshold);
+        if self.threads == 0 {
+            return Err(error("threads must be positive"));
+        }
         let mut state =
             TypedStateVector::<A>::with_memory_limit(self.num_qubits, self.memory_limit_bytes)?;
+        let schedule = Schedule::new(self, &plan, state.state_bytes());
+        let gate_workers = if schedule.workers == 1 && state.data.len() >= self.parallel_threshold {
+            self.threads
+        } else {
+            1
+        };
+        let executor =
+            CpuExecutor::new(gate_workers)?.with_parallel_threshold(self.parallel_threshold);
         let mut budget = Budget::new(self.result_limit_bytes);
         let mut snapshots = BTreeMap::new();
         let mut counts = Counts::new(self.num_clbits);
@@ -428,75 +443,56 @@ impl Program {
             "ideal"
         };
         let repeats = if plan.dynamic { self.shots.unwrap() } else { 1 };
-        let joint_tail = plan.dynamic && !plan.terminal.is_empty() && self.results.is_empty();
-        for shot in 0..repeats {
-            self.initial_state.prepare(self.global_phase, &mut state);
-            let mut word = 0u64;
-            let mut rng = Rng::for_shot(self.seed, shot);
-            for step in &plan.body {
-                match step {
-                    Step::Gates(circuit) => executor.run_compiled(&mut state, circuit)?,
-                    Step::Measure(instruction) => {
-                        measure_into(&mut state, *instruction, &plan.readout, &mut word, &mut rng)?;
-                    }
-                    Step::Reset(q) => {
-                        if measure(&mut state, *q, &mut rng)? {
-                            executor.run(&mut state, &[Gate::X { target: *q }])?;
-                        }
-                    }
-                    Step::If {
-                        bit,
-                        value,
-                        yes,
-                        no,
-                    } => {
-                        let branch = if (word >> bit & 1 != 0) == *value {
-                            yes
-                        } else {
-                            no
-                        };
-                        executor.run_compiled(&mut state, &branch.gates)?;
-                        if branch.phase != 0. {
-                            let coefficient =
-                                A::coefficient(Complex64::from_polar(1., branch.phase));
-                            for a in &mut state.data {
-                                *a = A::store(coefficient * a.load());
-                            }
-                        }
-                    }
-                    Step::Save(label, query) => {
-                        budget.take(label.len() + 64)?;
-                        snapshots.insert((*label).to_owned(), query.evaluate(&state, &mut budget)?);
-                    }
-                    Step::Channel(channel) => channel.apply(&executor, &mut state, &mut rng)?,
-                }
-            }
-            let norm = if joint_tail || !moments.is_empty() {
-                valid_norm(state.norm_sqr())?
-            } else {
-                1.
+        let checkpoint = if schedule.prefix {
+            let mut checkpoint =
+                TypedStateVector::<A>::with_memory_limit(self.num_qubits, state.state_bytes())?;
+            self.initial_state
+                .prepare(self.global_phase, &mut checkpoint);
+            let Step::Gates(prefix) = &plan.body[0] else {
+                unreachable!("checkpoint requires a gate prefix")
             };
-            // Ensemble observables see the state before terminal measurement, not the readout.
-            for ((_, observable), stats) in plan.estimates.iter().zip(&mut moments) {
-                stats.push(observable.evaluate(&state, norm)?)?;
-            }
-            if plan.dynamic && plan.counts {
-                if joint_tail {
-                    sample_trajectory(
-                        &state,
-                        norm,
-                        &plan.terminal,
-                        &plan.readout,
-                        &mut word,
-                        &mut rng,
-                    );
-                } else {
-                    // A single dynamic shot with exact final results still exposes collapsed state.
-                    for &instruction in &plan.terminal {
-                        measure_into(&mut state, instruction, &plan.readout, &mut word, &mut rng)?;
-                    }
+            executor.run_compiled(&mut checkpoint, prefix)?;
+            Some(checkpoint)
+        } else {
+            None
+        };
+        let runner = Runner {
+            plan: &plan,
+            checkpoint: checkpoint.as_ref(),
+            initial: &self.initial_state,
+            phase: self.global_phase,
+            seed: self.seed,
+            joint_tail: plan.dynamic && !plan.terminal.is_empty() && self.results.is_empty(),
+        };
+        let mut accumulate =
+            |word, observations: &[f64], budget: &mut Budget| -> Result<(), SimError> {
+                for (stats, &value) in moments.iter_mut().zip(observations) {
+                    stats.push(value)?;
                 }
-                counts.record(word, &mut budget)?;
+                if plan.dynamic && plan.counts {
+                    counts.record(word, budget)?;
+                }
+                Ok(())
+            };
+        if schedule.workers > 1 {
+            runner.run_parallel(&schedule, &executor, &mut state, repeats, |word, values| {
+                accumulate(word, values, &mut budget)
+            })?;
+        } else {
+            let mut values = vec![0.; plan.estimates.len()];
+            for shot in 0..repeats {
+                let word = runner.run_one(
+                    &executor,
+                    &mut state,
+                    shot,
+                    &mut values,
+                    |label, query, state| {
+                        budget.take(label.len() + 64)?;
+                        snapshots.insert(label.to_owned(), query.evaluate(state, &mut budget)?);
+                        Ok(())
+                    },
+                )?;
+                accumulate(word, &values, &mut budget)?;
             }
         }
         if !plan.dynamic && !plan.terminal.is_empty() {
@@ -532,6 +528,7 @@ impl Program {
             counts: plan.counts.then(|| counts.finish()),
             results,
             snapshots,
+            trajectory: plan.dynamic.then(|| schedule.metadata()),
             estimates: plan
                 .estimates
                 .into_iter()

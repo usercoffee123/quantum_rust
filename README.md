@@ -488,8 +488,8 @@ bit zero on the right. The default seed is zero. If the measurements are all
 at the end and there is no state-changing noise or classical control, Rust
 evolves the circuit once and samples without changing the final state.
 `workspace_limit_bytes` (default 32 MiB) bounds scratch for terminal
-sampling. Full readouts can stream over the state without a second
-state-sized probability table. On noisy or dynamic circuits, each trajectory
+sampling and parallel shot result batches. Full readouts can stream over the
+state without a second state-sized probability table. On noisy or dynamic circuits, each trajectory
 samples the terminal measurements together, preserving entangled bit
 correlations. Mid-circuit measurements still collapse the state, as do
 terminal measurements when a single dynamic shot requests exact final results.
@@ -539,6 +539,22 @@ measurement. Fusion and CX compression are on by default for this API, with
 no fusion across measurement, reset, classical control, noise, or snapshot
 boundaries.
 
+Multi-shot trajectories can reuse a checkpoint of the leading gate block.
+Rust does this when there are at least four shots, at least four gates left in
+that block after gate rewrites, and room for another state vector. Set
+`trajectory_checkpoint: false` to replay the whole circuit on each shot.
+
+`trajectory_parallelism` defaults to `"auto"`, which uses independent shot
+workers for states up to 16 MiB when there are enough shots and the total work
+is large enough to justify starting a pool. Use `"state"` to run one trajectory
+at a time and let gates use the thread pool, or `"shots"` to prefer independent
+shot workers even for larger states. `memory_limit_bytes` caps total state storage, including any
+checkpoint, so fewer shot workers may run than requested. `workspace_limit_bytes`
+also limits the number of in-flight result rows. The optional `trajectory`
+output reports `checkpoint`, `shot_workers`, and `state_buffers`, while
+`state_bytes` still describes one state vector. Shot seeds and estimate
+aggregation follow the original shot order.
+
 The [Qiskit adapter](tools/qiskit_rust_adapter.py) lowers bound
 `QuantumCircuit` objects to this program format and formats counts by
 classical register. For a QASM 2 circuit with measurements, run:
@@ -554,6 +570,7 @@ Python callers can use `simulate(circuit, shots=1024, seed=42)`, or use
 `to_program(circuit)` to edit the native instructions before running them.
 Both functions accept `estimates=[{"label": "z", "terms": [{"pauli": "Z"}]}]`
 for a one-qubit circuit.
+Pass trajectory options through `backend_options`.
 Adapter gate-noise rules name the lowered gates and insert channels before
 Rust optimization. Rust callers can deserialize
 `qiskit_rust::program::Program` and call `run()` directly.
