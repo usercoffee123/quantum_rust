@@ -281,3 +281,111 @@ to isolate controlled gates on bit zero. Each row includes gate times, peak
 process RSS, compiler statistics and a full-state pass-equivalent estimate.
 The byte estimate counts a read and write for each planned operation. Actual
 traffic depends on gate sparsity and cache residency.
+
+## Exact saved 26-qubit Rust vs Aer suite
+
+Replay the 29 checked-in workloads plus the two saved long circuits. The long
+circuits are regenerated from their original seeds and use the original probe
+indices. To run a subset, pass `--cases` with a case-name regex.
+
+```sh
+cargo build --release --locked --offline --bin statevector
+.venv-rebuild/bin/python tools/benchmark_saved_26q.py \
+  --out benchmark-results/26q-rust-vs-aer
+```
+
+The full suite takes about 25–30 minutes on the Apple Silicon reference
+machine with one trial. It matches FP32 and FP64 independently, uses one CPU
+worker for both simulators, and checks sampled amplitudes against Aer FP64.
+The timings use fresh states. Fusion is on for full circuits and off for the
+phase microbenchmarks. Use `--resume` to continue the same checkpoint or
+`--rounds` with a fresh output directory for repeated measurements.
+
+The isolated CX/Z experiment uses the same Rust executable and measures the
+effect of rewriting a signed linear block before submitting the circuit. Aer
+still receives the original circuit, and the Rust rewrite time is included.
+This is a prototype and does not change the production compiler.
+
+```sh
+.venv-rebuild/bin/python tools/benchmark_cx_phase_rewrite.py \
+  benchmark-results/26q-rust-vs-aer/workloads.json \
+  --out benchmark-results/26q-rust-vs-aer/cx-phase-rewrite.json
+```
+
+To measure the production rewrite, give both Rust builds and Aer the **same**
+workload. Save the pre-change binary before rebuilding the candidate.
+
+```sh
+.venv-rebuild/bin/python tools/benchmark_saved_26q.py \
+  --baseline-binary target/benchmark-baselines/before-cx-phase \
+  --cases '^cx_stride(_phase_512)?$' --rounds 3 \
+  --out benchmark-results/26q-production-cx-z
+```
+
+The runner also accepts an explicit workload JSON and `--qubits` for other
+register sizes. Use `--fp64-only` to repeat an FP64 loss and `--threads 4`
+with an OpenMP-enabled Aer build. The runner checks Aer’s reported worker
+count before timing a multiworker suite and again on each measured run. Do
+not compare a four-worker Rust run to a macOS Aer wheel that reports only one
+worker.
+
+## FP32 Accelerate dense-block experiment
+
+[The standalone example](examples/accelerate_dense.rs) links Apple Accelerate
+on Apple silicon with macOS 15 or newer. It does not change the production
+simulator. It compares direct complex Rust arithmetic, complex `cgemm`, and
+one real `sgemm` using a prepacked representation of each complex matrix.
+Rayon controls parallelism and each worker requests single-threaded BLAS.
+
+```sh
+cargo test --locked --offline --example accelerate_dense
+cargo build --locked --offline --release --example accelerate_dense
+target/release/examples/accelerate_dense 24 4 5 1024 4
+target/release/examples/accelerate_dense 24 4 3 1024 4 --circuits
+```
+
+Arguments are register width, CPU workers, rounds, independent amplitude
+groups per tile, and dense blocks per run. Without `--circuits`, the example
+measures fixed dense unitaries on contiguous and strided two-, three-, and
+four-qubit layouts. The circuit mode also times the production
+compiler with fusion and CX optimization enabled. It uses the same source
+rotations and CX gates as the hand-grouped wide matrices. Timings include
+gathering, BLAS, and writeback, but exclude state preparation and matrix
+composition. These are gate-body tests, not full-program speedups.
+
+Three-trial medians for the four-worker 24-qubit FP32 circuit tests on Apple M4.
+
+| Active wires | Layout | Production Rust | Same wide blocks, direct Rust | Wide blocks, real SGEMM |
+| --- | --- | ---: | ---: | ---: |
+| 3 | Contiguous | 359.13 ms | 104.18 ms | 17.26 ms |
+| 3 | Strided | 248.86 ms | 100.83 ms | 28.94 ms |
+| 4 | Contiguous | 438.43 ms | 209.69 ms | 16.32 ms |
+| 4 | Strided | 366.96 ms | 209.61 ms | 25.72 ms |
+
+All sampled amplitudes passed. The largest relative L2 error versus
+production Rust was 4.03e-7. The small full-state test also compares the
+dense kernels to independent FP64 results. A separate CPU sample confirms
+dispatch through `cblas_sgemm`, but the inner kernel symbols do not identify
+whether SME instructions were selected. The speedup justifies testing a
+production wide-block planner, which is not implemented yet.
+
+[Circuit timings](benchmark-results/accelerate-dense-2026-12-10/24q-4t-circuits.json) ·
+[Four-worker kernel timings](benchmark-results/accelerate-dense-2026-12-10/24q-4t-tile1024-final.json) ·
+[One-worker kernel timings](benchmark-results/accelerate-dense-2026-12-10/24q-1t-tile1024-final.json)
+
+## Program API regression checks
+
+The versioned API is tested separately from the ideal gate-only benchmark
+suite. Test coverage includes seeded counts at one and four workers,
+streamed terminal sampling, conditional execution, a small exact
+density-matrix oracle for noisy shots, and Aer comparisons for the Python
+adapter. Stochastic comparisons check distributions, not equality with
+Aer’s random-number sequence.
+
+A four-worker replay of `mixed-local` and `cx_stride_phase_512` at 26 qubits
+compared the legacy gate-only requests before and after the program API
+change. All complex probes matched exactly. Five alternating trials per
+binary gave FP64 wall-time medians of 0.992 s and 0.928 s for mixed-local,
+and 0.683 s and 0.685 s for phase-stride. These are two representative
+regression checks, not a full new suite.
+[Raw results](benchmark-results/program-v1-regression-2026-12-10/results.json)

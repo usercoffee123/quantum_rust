@@ -1,9 +1,11 @@
 //! CPU statevector simulation with bounded storage and optional circuit compilation.
 #![forbid(unsafe_code)]
 mod circuit;
+mod diagonal;
 mod execution;
 mod fusion;
 pub mod precision;
+pub mod program;
 pub use circuit::{CompilationStats, CompileOptions, CompiledCircuit};
 pub use execution::CpuExecutor;
 pub use precision::{Amplitude, Complex16, Complex32, Complex64, Precision};

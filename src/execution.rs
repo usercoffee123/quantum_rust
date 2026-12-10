@@ -1,4 +1,6 @@
-use crate::{Amplitude, CompiledCircuit, Gate, SimError, TypedStateVector, error, validate};
+use crate::{
+    Amplitude, CompiledCircuit, Gate, Precision, SimError, TypedStateVector, error, validate,
+};
 use rayon::prelude::*;
 
 pub struct CpuExecutor {
@@ -66,7 +68,7 @@ impl CpuExecutor {
         });
         Ok(())
     }
-    fn execute<A: Amplitude>(
+    pub(crate) fn execute<A: Amplitude>(
         &self,
         state: &mut TypedStateVector<A>,
         f: impl FnOnce(&mut TypedStateVector<A>, bool) + Send,
@@ -211,30 +213,16 @@ pub(crate) fn apply<A: Amplitude>(data: &mut [A], gate: &Gate, parallel: bool) {
                     *b = A::store(m[1][1] * b.load())
                 });
             } else if matches!(gate, Gate::Rz { .. }) {
-                let (low, high) = (m[0][0], m[1][1]);
-                if parallel {
-                    pairs(data, t, true, |_, a, b| {
-                        *a = A::store(low * a.load());
-                        *b = A::store(high * b.load());
-                    });
-                } else if t == 0 {
-                    for pair in data.chunks_exact_mut(2) {
-                        pair[0] = A::store(low * pair[0].load());
-                        pair[1] = A::store(high * pair[1].load());
-                    }
-                } else {
-                    // RZ is diagonal: each half can be streamed independently.
-                    let stride = 1usize << t;
-                    for block in data.chunks_exact_mut(2 * stride) {
-                        let (lo, hi) = block.split_at_mut(stride);
-                        for a in lo {
-                            *a = A::store(low * a.load());
-                        }
-                        for a in hi {
-                            *a = A::store(high * a.load());
-                        }
-                    }
-                }
+                diagonal_pair(data, t, [m[0][0], m[1][1]], parallel);
+            } else if A::PRECISION != Precision::F16
+                && matches!(gate, Gate::H { .. } | Gate::Ry { .. })
+            {
+                pairs(data, t, parallel, |_, a, b| {
+                    let x = a.load();
+                    let y = b.load();
+                    *a = A::store(A::real_mix(m[0][0], x, m[0][1], y));
+                    *b = A::store(A::real_mix(m[1][0], x, m[1][1], y));
+                });
             } else {
                 pairs(data, t, parallel, |_, a, b| {
                     let x = a.load();
@@ -247,10 +235,87 @@ pub(crate) fn apply<A: Amplitude>(data: &mut [A], gate: &Gate, parallel: bool) {
     }
 }
 
+pub(crate) fn diagonal_pair<A: Amplitude>(
+    data: &mut [A],
+    target: usize,
+    [low, high]: [A::Compute; 2],
+    parallel: bool,
+) {
+    if parallel {
+        pairs(data, target, true, |_, a, b| {
+            *a = A::store(low * a.load());
+            *b = A::store(high * b.load());
+        });
+    } else if target == 0 {
+        for [a, b] in data.as_chunks_mut::<2>().0 {
+            *a = A::store(low * a.load());
+            *b = A::store(high * b.load());
+        }
+    } else {
+        // The two halves can be streamed independently.
+        let stride = 1usize << target;
+        for block in data.chunks_exact_mut(2 * stride) {
+            let (lo, hi) = block.split_at_mut(stride);
+            for a in lo {
+                *a = A::store(low * a.load());
+            }
+            for a in hi {
+                *a = A::store(high * a.load());
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Complex64;
+
+    #[test]
+    fn real_gates_match_their_general_matrices_on_complex_input() {
+        fn check<A: Amplitude>(tolerance: f64) {
+            let n = 15;
+            let prep: Vec<_> = (0..n)
+                .map(|target| Gate::Rx {
+                    target,
+                    theta: 0.67 + 0.22 * target as f64,
+                })
+                .collect();
+            let pool = CpuExecutor::new(4).unwrap().with_parallel_threshold(0);
+            for target in [0, 1, 10, 13, n - 1] {
+                for gate in [
+                    Gate::H { target },
+                    Gate::Ry {
+                        target,
+                        theta: -2.6,
+                    },
+                ] {
+                    let mut expected = TypedStateVector::<A>::new(n).unwrap();
+                    expected.apply_all(&prep).unwrap();
+                    let reference = Gate::U {
+                        target,
+                        matrix: gate.matrix(),
+                    };
+                    expected.apply(&reference).unwrap();
+                    for parallel in [false, true] {
+                        let mut actual = TypedStateVector::<A>::new(n).unwrap();
+                        actual.apply_all(&prep).unwrap();
+                        if parallel {
+                            pool.run(&mut actual, std::slice::from_ref(&gate)).unwrap();
+                        } else {
+                            actual.apply(&gate).unwrap();
+                        }
+                        for (a, b) in expected.amplitudes().iter().zip(actual.amplitudes()) {
+                            assert!((a.as_complex64() - b.as_complex64()).norm() <= tolerance);
+                        }
+                    }
+                }
+            }
+        }
+        check::<Complex64>(2e-16);
+        check::<crate::Complex32>(1e-7);
+        check::<crate::Complex16>(0.0);
+    }
 
     #[test]
     fn controlled_traversal_covers_active_pairs_across_chunk_boundaries() {

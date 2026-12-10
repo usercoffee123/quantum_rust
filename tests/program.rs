@@ -1,0 +1,329 @@
+use qiskit_rust::{Complex64, program::Program};
+use serde_json::{Value, json};
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+fn execute(value: Value) -> Value {
+    let program: Program = serde_json::from_value(value).unwrap();
+    serde_json::to_value(program.run().unwrap()).unwrap()
+}
+
+fn reject(value: Value, message: &str) {
+    let program: Program = serde_json::from_value(value).unwrap();
+    let actual = program.run().unwrap_err().to_string();
+    assert!(
+        actual.contains(message),
+        "{actual:?} did not contain {message:?}"
+    );
+}
+
+fn gate(name: &str, target: usize) -> Value {
+    json!({"op":"gate", "gate":{"gate":name, "target":target}})
+}
+
+fn cx(control: usize, target: usize) -> Value {
+    json!({"op":"gate", "gate":{"gate":"cx", "control":control, "target":target}})
+}
+
+fn measure(qubit: usize, bit: usize) -> Value {
+    json!({"op":"measure", "qubit":qubit, "bit":bit})
+}
+
+fn count(row: &Value, key: &str) -> u64 {
+    row["counts"][key].as_u64().unwrap_or_default()
+}
+
+fn close(a: f64, b: f64, tolerance: f64) {
+    assert!(
+        (a - b).abs() < tolerance,
+        "got {a}, expected {b} within {tolerance}"
+    );
+}
+
+#[test]
+fn seeded_terminal_sampling_is_read_only_and_reproducible_across_threads() {
+    let mut value = json!({
+        "schema_version":1, "num_qubits":3, "num_clbits":3, "shots":4096, "seed":7,
+        "parallel_threshold":0,
+        "instructions":[gate("h",0),cx(0,1),cx(1,2),measure(2,0),measure(1,1),measure(0,2)],
+        "results":[{"label":"state","query":{"kind":"amplitudes","indices":[0,1,7]}}]
+    });
+    let result = execute(value.clone());
+    value["threads"] = json!(4);
+    let threaded = execute(value);
+    assert_eq!(result["execution_mode"], "terminal_sampling");
+    assert_eq!(result["seed"], 7);
+    assert_eq!(result["counts"], threaded["counts"]);
+    assert_eq!(count(&result, "000") + count(&result, "111"), 4096);
+    close(count(&result, "111") as f64 / 4096., 0.5, 0.035);
+    for i in [0, 2] {
+        close(
+            result["results"]["state"][i][0].as_f64().unwrap(),
+            2f64.sqrt().recip(),
+            1e-14,
+        );
+    }
+    assert_eq!(result["results"]["state"][1], json!([0., 0.]));
+}
+
+#[test]
+fn streamed_sampling_uses_small_workspace_and_classical_writes_are_ordered() {
+    let mut instructions = vec![gate("h", 0), cx(0, 12)];
+    instructions.extend((0..13).map(|q| measure(q, 12 - q)));
+    let mut value = json!({"schema_version":1, "num_qubits":13, "num_clbits":13,
+        "instructions":instructions, "seed":19, "shots":512, "workspace_limit_bytes":8192});
+    let streamed = execute(value.clone());
+    assert_eq!(
+        count(&streamed, "1000000000001") + count(&streamed, "0000000000000"),
+        512
+    );
+    value["workspace_limit_bytes"] = json!(1 << 20);
+    assert_eq!(execute(value.clone())["counts"], streamed["counts"]);
+    value["workspace_limit_bytes"] = json!(64);
+    reject(value, "thresholds exceed workspace");
+
+    let mapped = execute(
+        json!({"schema_version":1,"num_qubits":2,"num_clbits":3,"shots":9,
+        "instructions":[gate("x",0),measure(0,1),measure(1,0),measure(1,2)]}),
+    );
+    assert_eq!(mapped["counts"], json!({"010":9}));
+    let overwritten = execute(
+        json!({"schema_version":1,"num_qubits":2,"num_clbits":3,"shots":9,
+        "instructions":[gate("x",0),measure(0,1),measure(1,1)]}),
+    );
+    assert_eq!(overwritten["counts"], json!({"000":9}));
+}
+
+#[test]
+fn repeated_mid_circuit_measurement_entangled_reset_and_feedback() {
+    let mut value = json!({
+        "schema_version":1,"num_qubits":2,"num_clbits":5,"shots":1024,"seed":99,
+        "parallel_threshold":0,
+        "instructions":[gate("h",0),cx(0,1),measure(0,0),measure(0,3),
+            {"op":"reset","qubit":0},measure(1,4),
+            {"op":"if","bit":0,"value":true,"then_gates":[{"gate":"x","target":1}]},
+            measure(0,1),measure(1,2)]});
+    let result = execute(value.clone());
+    value["threads"] = json!(4);
+    assert_eq!(result["execution_mode"], "trajectory");
+    assert_eq!(result["counts"], execute(value.clone())["counts"]);
+    assert_eq!(count(&result, "00000") + count(&result, "11001"), 1024);
+    assert!(count(&result, "11001") > 400);
+    value["results"] = json!([{"label":"invalid","query":{"kind":"statevector"}}]);
+    reject(value, "dynamic multi-shot programs return counts");
+}
+
+#[test]
+fn readout_error_changes_classical_feedback_not_the_collapsed_state() {
+    let result = execute(
+        json!({"schema_version":1,"num_qubits":2,"num_clbits":2,"shots":1,
+        "readout_errors":[{"qubit":0,"p_1_given_0":0.,"p_0_given_1":1.}],
+        "instructions":[gate("x",0),measure(0,0),
+          {"op":"if","bit":0,"value":false,"then_gates":[{"gate":"x","target":1}]},
+          measure(1,1)],
+        "results":[{"label":"state","query":{"kind":"statevector"}}]}),
+    );
+    assert_eq!(result["counts"], json!({"10":1}));
+    assert_eq!(
+        result["results"]["state"],
+        json!([[0., 0.], [0., 0.], [0., 0.], [1., 0.]])
+    );
+}
+
+#[test]
+fn custom_states_global_phase_snapshots_marginals_and_paulis() {
+    let s = 2f64.sqrt().recip();
+    let result = execute(json!({
+        "schema_version":1,"num_qubits":2,
+        "initial_state":{"kind":"amplitudes","values":[[s,0.],[0.,0.],[0.,0.],[0.,s]]},
+        "global_phase": std::f64::consts::FRAC_PI_2,
+        "instructions":[{"op":"save","label":"before","query":{"kind":"statevector"}},gate("x",0)],
+        "results":[{"label":"phase","query":{"kind":"expectation","terms":[{"pauli":"YX"}]}},
+            {"label":"zz","query":{"kind":"expectation","terms":[{"pauli":"ZZ","weight":2.}]}},
+            {"label":"norm","query":{"kind":"norm_squared"}}]
+    }));
+    close(
+        result["snapshots"]["before"][0][1].as_f64().unwrap(),
+        s,
+        1e-14,
+    );
+    close(
+        result["snapshots"]["before"][3][0].as_f64().unwrap(),
+        -s,
+        1e-14,
+    );
+    close(result["results"]["phase"].as_f64().unwrap(), 1., 1e-14);
+    close(result["results"]["zz"].as_f64().unwrap(), -2., 1e-14);
+    close(result["results"]["norm"].as_f64().unwrap(), 1., 1e-14);
+
+    let basis = execute(json!({"schema_version":1,"num_qubits":2,
+        "initial_state":{"kind":"basis","index":1},"instructions":[],
+        "results":[{"label":"natural","query":{"kind":"probabilities","qubits":[0,1]}},
+                   {"label":"reverse","query":{"kind":"probabilities","qubits":[1,0]}}]}));
+    assert_eq!(basis["results"]["natural"], json!([0., 1., 0., 0.]));
+    assert_eq!(basis["results"]["reverse"], json!([0., 0., 1., 0.]));
+}
+
+#[test]
+fn noise_is_attached_before_gate_cancellation_and_pauli_channels_are_deterministic() {
+    for optimize in [false, true] {
+        let result = execute(
+            json!({"schema_version":1,"num_qubits":2,"num_clbits":2,"shots":64,
+            "optimize":optimize,
+            "instructions":[cx(0,1),{"op":"channel","channel":{"kind":"pauli","target":0,"x":1.}},
+                            cx(0,1),measure(0,0),measure(1,1)]}),
+        );
+        assert_eq!(result["counts"], json!({"11":64}));
+    }
+}
+
+#[test]
+fn damping_matches_analytic_distributions() {
+    let amplitude = execute(
+        json!({"schema_version":1,"num_qubits":1,"num_clbits":1,"shots":16000,"seed":123,
+        "instructions":[gate("x",0),{"op":"channel","channel":{"kind":"amplitude_damping","target":0,"gamma":0.3}},
+                        measure(0,0)]}),
+    );
+    close(count(&amplitude, "0") as f64 / 16000., 0.3, 0.016);
+    let phase = execute(
+        json!({"schema_version":1,"num_qubits":1,"num_clbits":1,"shots":16000,"seed":321,
+        "instructions":[gate("h",0),{"op":"channel","channel":{"kind":"phase_damping","target":0,"gamma":0.75}},
+                        gate("h",0),measure(0,0)]}),
+    );
+    close(count(&phase, "0") as f64 / 16000., 0.75, 0.016);
+}
+
+#[test]
+fn damping_endpoints_handle_zero_weight_branches() {
+    for (kind, gamma, measured) in [
+        ("amplitude_damping", 0., "1"),
+        ("amplitude_damping", 1., "0"),
+        ("phase_damping", 1., "1"),
+    ] {
+        let result = execute(
+            json!({"schema_version":1,"num_qubits":1,"num_clbits":1,"shots":32,
+            "initial_state":{"kind":"basis","index":1},
+            "instructions":[{"op":"channel","channel":{"kind":kind,"target":0,"gamma":gamma}},
+                            measure(0,0)]}),
+        );
+        assert_eq!(count(&result, measured), 32);
+    }
+}
+
+// A small, independent FP64 density-matrix oracle. No trajectory sampling,
+// statevector traversal or compiler code is shared with the implementation.
+fn density_step(rho: [[f64; 4]; 4], target: usize, kraus: &[[[f64; 2]; 2]]) -> [[f64; 4]; 4] {
+    let mask = 1 << target;
+    let expand = |k: &[[f64; 2]; 2], a: usize, b: usize| {
+        if (a ^ b) & !mask == 0 {
+            k[(a >> target) & 1][(b >> target) & 1]
+        } else {
+            0.
+        }
+    };
+    std::array::from_fn(|a| {
+        std::array::from_fn(|b| {
+            let mut v = 0.;
+            for k in kraus {
+                for (i, row) in rho.iter().enumerate() {
+                    for (j, &entry) in row.iter().enumerate() {
+                        v += expand(k, a, i) * entry * expand(k, b, j);
+                    }
+                }
+            }
+            v
+        })
+    })
+}
+
+#[test]
+fn noisy_bell_matches_exact_small_density_oracle_in_fp64_and_fp32() {
+    let mut rho = [[0.; 4]; 4];
+    for i in [0, 3] {
+        for j in [0, 3] {
+            rho[i][j] = 0.5;
+        }
+    }
+    let gamma = 0.36;
+    rho = density_step(rho, 0, &[[[1., 0.], [0., 0.8]], [[0., 0.6], [0., 0.]]]);
+    rho = density_step(
+        rho,
+        1,
+        &[[[1., 0.], [0., 0.5]], [[0., 0.], [0., 0.75f64.sqrt()]]],
+    );
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    rho = density_step(rho, 0, &[[[h, h], [h, -h]]]);
+    rho = density_step(rho, 1, &[[[h, h], [h, -h]]]);
+    for precision in ["f64", "f32"] {
+        let result = execute(json!({"schema_version":1,"num_qubits":2,"num_clbits":2,
+            "precision":precision,"shots":12000,"seed":472,
+            "instructions":[gate("h",0),cx(0,1),
+                {"op":"channel","channel":{"kind":"amplitude_damping","target":0,"gamma":gamma}},
+                {"op":"channel","channel":{"kind":"phase_damping","target":1,"gamma":0.75}},
+                gate("h",0),gate("h",1),measure(0,0),measure(1,1)]}));
+        for (i, row) in rho.iter().enumerate() {
+            close(
+                count(&result, &format!("{i:02b}")) as f64 / 12000.,
+                row[i],
+                0.018,
+            );
+        }
+    }
+}
+
+#[test]
+fn rejects_invalid_programs_and_cli_keeps_legacy_gate_only_contract() {
+    let mut req = json!({"schema_version":1,"num_qubits":1,"instructions":[]});
+    req["initial_state"] = json!({"kind":"amplitudes","values":[[1.,0.],[1.,0.]]});
+    reject(req.clone(), "unit norm");
+    req["initial_state"] = json!({"kind":"basis","index":2});
+    reject(req.clone(), "basis index");
+    req["initial_state"] = json!({"kind":"zero"});
+    req["result_limit_bytes"] = json!(16);
+    req["results"] = json!([{"label":"state","query":{"kind":"statevector"}}]);
+    reject(req.clone(), "result_limit_bytes");
+    req["results"] = json!([]);
+    req["instructions"] =
+        json!([{"op":"channel","channel":{"kind":"pauli","target":0,"x":0.6,"y":0.5}}]);
+    req["shots"] = json!(1);
+    reject(req.clone(), "Pauli probabilities");
+    req["precision"] = json!("f16");
+    reject(req, "require f32 or f64");
+
+    let u = json!({"gate":"u","target":0,"matrix":[[[2.,0.],[0.,0.]],[[0.,0.],[1.,0.]]]});
+    let old = json!({"num_qubits":1,"gates":[u.clone()]});
+    let invalid =
+        json!({"schema_version":1,"num_qubits":1,"instructions":[{"op":"gate","gate":u}]});
+    let new = json!({"schema_version":1,"num_qubits":1,"num_clbits":1,"shots":2,
+        "instructions":[gate("x",0),measure(0,0)]});
+    let mut child = Command::new(env!("CARGO_BIN_EXE_statevector"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(child.stdin.take().unwrap(), "{old}\n{invalid}\n{new}").unwrap();
+    let response = child.wait_with_output().unwrap();
+    assert!(!response.status.success());
+    let lines: Vec<Value> = std::str::from_utf8(&response.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines[0]["amplitudes"][0], json!([2., 0.]));
+    assert!(lines[1]["error"].as_str().unwrap().contains("unitary"));
+    assert_eq!(lines[2]["counts"], json!({"1":2}));
+}
+
+#[test]
+fn conditional_else_branch_preserves_its_phase_in_a_single_shot() {
+    let result = execute(
+        json!({"schema_version":1,"num_qubits":1,"num_clbits":1,"shots":1,
+        "instructions":[measure(0,0),{"op":"if","bit":0,"value":true,
+            "then_gates":[],"else_gates":[{"gate":"x","target":0}],
+            "else_phase":std::f64::consts::FRAC_PI_2}],
+        "results":[{"label":"state","query":{"kind":"statevector"}}]}),
+    );
+    let state = result["results"]["state"][1].as_array().unwrap();
+    let z = Complex64::new(state[0].as_f64().unwrap(), state[1].as_f64().unwrap());
+    assert!((z - Complex64::new(0., 1.)).norm() < 1e-14);
+}

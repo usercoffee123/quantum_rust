@@ -36,9 +36,9 @@ on/off against Qiskit's full state, then benchmarks identical FP64 circuits.
 See [the reconstruction results](REBUILD_RESULTS.md) and the
 [subsequent kernel optimizations and matched Aer comparison](OPTIMIZATION_RESULTS.md).
 A CPU simulator with selectable FP64, FP32, and experimental FP16 storage.
-The engine is Rust. Python provides reference comparisons and profiling tools;
-the unified runner uses installed packages, while the historical runners require
-the historical Qiskit source checkout.
+The engine is Rust. Python provides a Qiskit circuit adapter, reference
+comparisons, and profiling tools. The unified runner uses installed packages,
+while the historical runners require the historical Qiskit source checkout.
 
 Supported: zero-state initialization, H/X/Y/Z/S/T, RX/RY/RZ, CX/CZ, arbitrary finite
 2×2 matrices, full probabilities, and norm checks. Qubit zero is the least-significant
@@ -46,9 +46,9 @@ amplitude-index bit. Gates update a contiguous buffer in place, using safe Rust.
 Matrices supplied to `Gate::U` must be unitary if norm preservation is desired;
 matrix finiteness is checked but unitarity is not.
 
-This version has one crate, serial reference kernels, configurable Rayon workers,
-CX compression, and gate fusion. SIMD-specific kernels, sampling/collapse, and GPU
-execution remain future work.
+The core uses configurable Rayon workers, CX compression, and gate fusion.
+The [versioned program API](#versioned-program-api) also supports measurements,
+classical control, selected noise channels, and typed state queries.
 
 Z, S, T, and RZ use specialized diagonal paths automatically. Z/S operate directly
 on stored signs and components, including FP16; T updates only target-one amplitudes;
@@ -151,13 +151,13 @@ gate counts, CX-run count, and compressed-run count). The existing `seconds`
 samples measure execution of the compiled gates and exclude compilation;
 end-to-end request latency includes compilation.
 
-The native Rust compiler represents each consecutive CX-only run as a small
-binary linear map and uses exact Gauss-Jordan row elimination to synthesize
-an equivalent CX sequence. It keeps the original run unless the replacement
-has fewer gates. During CX compression, every non-CX gate, including CZ, is a
-boundary and remains unchanged. Optional dense fusion runs after this step.
-CX compression reduces gate count; it does not use a hardware cost model or
-guarantee faster execution on every circuit.
+The Rust compiler represents consecutive CX gates as a binary linear map and
+uses Gauss-Jordan elimination to synthesize an equivalent, shorter CX sequence.
+Within a contiguous CX/Z block, it also tracks the sign of each input basis
+state as a parity mask. The compiler uses this signed rewrite only if it is
+shorter than compressing the CX runs alone. Any gate other than CX or Z ends
+the block. Optional dense fusion runs afterward. The gate-count comparison
+does not guarantee faster execution on every circuit.
 No Python, BLAS, or Qiskit dependency is required for compilation or execution.
 
 Library callers can compile once and reuse the immutable circuit:
@@ -182,14 +182,18 @@ CompileOptions { optimize_cx: true, fusion: true })` and execute with
 that slice directly bypasses dense fusion.
 
 The fusion collector groups consecutive gates on at most two qubits, with a
-32-gate cap per block. It uses FP64 composition without removing global phase.
+32-gate cap for the generic consecutive path. It can also defer independent
+rotations until a controlled gate uses their wires. It uses FP64 composition
+without removing global phase.
 One-qubit blocks need at least two gates; two-qubit blocks need at least four.
 Blocks without H/RX/RY/U keep their specialized permutation/diagonal paths.
-Each accepted block executes as a 2x2 or 4x4 matrix in one statevector pass,
-using the selected storage and arithmetic precision, disjoint mutable slices,
-and only fixed-size local scratch. No full-state copy or dense full-system
-operator is built. These conservative rules are not a calibrated hardware cost
-model and do not guarantee a speedup for every circuit.
+Two Ry/Rz pairs can use a separable kernel, with a lane permutation if a CX
+follows. Independent two-wire groups within a CX run can use an exact
+in-place permutation. Long standalone diagonal runs can use one pass with
+precomputed phases and CZ parity. FP16 replays the original gates for these
+diagonal runs.
+The execution paths use disjoint mutable slices and bounded scratch. No
+full-state copy or dense full-system operator is built.
 
 The compilation statistics include `execution_operations`, `fused_blocks`, and
 `fused_source_gates`; `output_gates` remains the gate count before dense fusion.
@@ -206,8 +210,8 @@ CX compression alone still preserves the stored amplitudes exactly.
 Compilation validates the entire original circuit before rewriting, uses at most
 one machine-word bitset per qubit for the binary map, and requires fewer than
 `usize::BITS` qubits. Execution rejects a compiled-circuit/state register-width
-mismatch before mutation. CX compression only permutes stored amplitudes, so
-it preserves FP64, FP32, and FP16 values without introducing new rounding.
+mismatch before mutation. CX/Z compression only permutes and changes signs
+of stored amplitudes, so it introduces no rounding in FP64, FP32, or FP16.
 
 On the saved 25-qubit FP64 CX-heavy workload, native compilation reduced
 34,175 gates to 347. Three fresh-state requests had a median latency of 2.469 s,
@@ -456,6 +460,87 @@ small-output request benchmarks. The default remains true. Optional
 `amplitudes_output` writes interleaved real/imaginary FP64 little-endian values to
 the specified file, outside internal benchmark timers. This exports the full
 state without JSON expansion; the response records the format and byte count.
+
+## Versioned program API
+
+The original `gates` requests still work. To use classical bits, shots,
+noise, or labeled results, send `schema_version: 1` with ordered
+`instructions`.
+
+```json
+{
+  "schema_version": 1,
+  "num_qubits": 2,
+  "num_clbits": 2,
+  "shots": 1024,
+  "seed": 42,
+  "instructions": [
+    {"op": "gate", "gate": {"gate": "h", "target": 0}},
+    {"op": "gate", "gate": {"gate": "cx", "control": 0, "target": 1}},
+    {"op": "measure", "qubit": 0, "bit": 0},
+    {"op": "measure", "qubit": 1, "bit": 1}
+  ]
+}
+```
+
+The result has seeded `counts`, using fixed-width bitstrings with classical
+bit zero on the right. The default seed is zero. If the measurements are all
+at the end and there is no state-changing noise or classical control, Rust
+evolves the circuit once and samples without changing the final state.
+`workspace_limit_bytes` (default 32 MiB) bounds scratch for terminal
+sampling. Full readouts can stream over the state without a second
+state-sized probability table.
+
+- A measurement takes a qubit and destination bit. `{"op":"reset","qubit":0}`
+  resets one qubit by measuring it internally. An `if` instruction takes
+  `bit`, Boolean `value`, `then_gates`, and optional `else_gates`. Branches
+  contain ordinary gates, not nested classical or noise instructions.
+- A `channel` instruction wraps `{"kind":"pauli","target":0,"x":0.01}`,
+  `amplitude_damping`, or `phase_damping`. Damping takes `target` and
+  `gamma`. Pauli errors take `x`, `y`, and `z` probabilities, with remaining
+  probability assigned to identity. Noisy trajectories use FP32 or FP64
+  storage. An optional `readout_errors` array takes `qubit`, `p_1_given_0`,
+  and `p_0_given_1` for each affected qubit. Readout errors change the
+  reported classical bit, not the state collapse.
+- To set `initial_state`, use `{"kind":"basis","index":1}` or
+  `{"kind":"amplitudes","values":[[0,0],[1,0]]}`. Custom amplitudes are
+  validated for finite values, length, and unit norm. Versioned programs
+  require unitary ordinary gates. Legacy `Gate::U` behavior is unchanged.
+- A final `results` entry has a `label` and a `query`. A `save` instruction
+  uses the same fields to take an intermediate snapshot. Queries include
+  `statevector`, `amplitudes` with `indices`, `norm_squared`,
+  `probabilities` with ordered `qubits`, and `expectation` with Pauli
+  `terms`. For example, `{"kind":"expectation","terms":[{"pauli":"ZI","weight":2}]}`
+  asks for twice the Z expectation on qubit one of a two-qubit register.
+  The first requested qubit is the low output bit for subset probabilities.
+  Output is bounded by `result_limit_bytes` (default 64 MiB).
+
+Use `shots` for measurement, reset, classical control, or channels. Omit it
+for an ideal gate-only run. A dynamic multi-shot request returns counts,
+without a single resulting state or per-shot snapshots. A single dynamic
+shot may request both. In the terminal-sampling path, final quantum results
+describe the state before measurement. Fusion and CX compression are on by
+default for this API, with no fusion across measurement, reset, classical
+control, noise, or snapshot boundaries.
+
+The [Qiskit adapter](tools/qiskit_rust_adapter.py) lowers bound
+`QuantumCircuit` objects to this program format and formats counts by
+classical register. For a QASM 2 circuit with measurements, run:
+
+```sh
+cargo build --release --locked --offline
+.venv-rebuild/bin/python -B tools/qiskit_rust_adapter.py bell.qasm --shots 1024 --seed 42
+```
+
+The adapter delegates gate decomposition and OpenQASM parsing to Qiskit.
+For QASM 3, pass `--qasm-version 3` with Qiskit's QASM 3 importer installed.
+Python callers can use `simulate(circuit, shots=1024, seed=42)`, or use
+`to_program(circuit)` to edit the native instructions before running them.
+Adapter gate-noise rules name the lowered gates and insert channels before
+Rust optimization. Rust callers can deserialize
+`qiskit_rust::program::Program` and call `run()` directly.
+This API does not implement a native QASM parser, a full Qiskit backend, or
+additional production simulation methods such as density matrix or MPS.
 
 A [350-layer highly entangled workload](FOUR_MINUTE_CIRCUIT.md) measured 4 min 5 sec in Rust at 25 qubits, FP64, four threads.
 

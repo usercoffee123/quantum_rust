@@ -1,3 +1,4 @@
+use crate::diagonal::{PhaseBatch, is_diagonal};
 use crate::{Amplitude, CompilationStats, Complex64 as C, Gate, Precision, execution};
 use rayon::prelude::*;
 
@@ -5,6 +6,7 @@ use rayon::prelude::*;
 const TILE_AMPLITUDES: usize = 4096;
 const MIN_TILED_AMPLITUDES: usize = 1 << 17;
 const MIN_ROTATION_RUN: usize = 8;
+const MIN_PHASE_BATCH: usize = 8;
 
 type Matrix = [[C; 4]; 4];
 pub(crate) enum Operation {
@@ -12,6 +14,11 @@ pub(crate) enum Operation {
     RzRun {
         folded: Gate,
         source: Vec<Gate>,
+    },
+    PhaseBatch(PhaseBatch),
+    LinearPair {
+        wires: [usize; 2],
+        order: [usize; 3],
     },
     Tiled(Vec<Operation>),
     Fused {
@@ -21,10 +28,12 @@ pub(crate) enum Operation {
         structured: Option<Structured>,
     },
 }
-// Real Ry mixing on each wire followed by the tensor product of Rz phases.
+// Real Ry mixing on each wire, the tensor product of Rz phases, then an optional CX.
 pub(crate) struct Structured {
     rotations: [[C; 2]; 2],
     phases: [C; 4],
+    // CX exchanges lane 3 with the lane where only its control is set. Zero means no CX.
+    exchange: usize,
 }
 impl Operation {
     #[cfg(feature = "layout-experiment")]
@@ -33,6 +42,10 @@ impl Operation {
         match self {
             Self::Gate(gate) | Self::RzRun { folded: gate, .. } => {
                 json!({"kind":"gate", "gate":gate})
+            }
+            Self::PhaseBatch(batch) => batch.layout_plan(),
+            Self::LinearPair { wires, order } => {
+                json!({"kind":"linear_pair", "wires":wires, "order":order})
             }
             Self::Tiled(ops) => json!({"kind":"tiled", "tile":TILE_AMPLITUDES,
                 "operations":ops.iter().map(Self::layout_plan).collect::<Vec<_>>()}),
@@ -45,7 +58,7 @@ impl Operation {
                 let pairs = |v: C| [v.re, v.im];
                 if let Some(s) = structured {
                     json!({"kind":"structured", "wires":wires, "rotations":s.rotations.map(|r| r.map(|v| v.re)),
-                        "phases":s.phases.map(pairs)})
+                        "phases":s.phases.map(pairs), "exchange":s.exchange})
                 } else {
                     json!({"kind":"dense", "wires":wires, "coefficients":matrix.map(|r| r.map(pairs))})
                 }
@@ -60,13 +73,30 @@ impl Operation {
                 gate.wires().into_iter().all(fits)
             }
             Self::Fused { wires, .. } => wires.iter().copied().all(fits),
-            Self::Tiled(_) => false,
+            Self::LinearPair { wires, .. } => fits(wires[1]),
+            Self::Tiled(_) | Self::PhaseBatch(_) => false,
         }
     }
 
     pub(crate) fn apply<A: Amplitude>(&self, data: &mut [A], parallel: bool) {
         match self {
             Self::Gate(g) => execution::apply(data, g, parallel),
+            Self::PhaseBatch(batch) => batch.apply(data, parallel),
+            Self::LinearPair {
+                wires: [low, high],
+                order,
+            } => match order {
+                [2, 1, 3] => quads(data, *low, *high, parallel, |_, b, c, _| {
+                    std::mem::swap(b, c)
+                }),
+                [2, 3, 1] => quads(data, *low, *high, parallel, |_, b, c, d| {
+                    (*b, *c, *d) = (*c, *d, *b);
+                }),
+                [3, 1, 2] => quads(data, *low, *high, parallel, |_, b, c, d| {
+                    (*b, *c, *d) = (*d, *b, *c);
+                }),
+                _ => unreachable!("identity and single CX use the cheaper plans"),
+            },
             Self::RzRun { folded, source } => {
                 // Preserve FP16's per-gate storage rounding.
                 if A::PRECISION == Precision::F16 {
@@ -114,21 +144,11 @@ impl Operation {
                         *b = A::store(m[1][0] * x + m[1][1] * y);
                     });
                 } else if let Some(s) = structured {
-                    let [[c0, s0], [c1, s1]] = s.rotations.map(|r| r.map(A::coefficient));
-                    let ns0 = A::coefficient(-s.rotations[0][1]);
-                    let ns1 = A::coefficient(-s.rotations[1][1]);
-                    let phases = s.phases.map(A::coefficient);
-                    quads(data, wires[0], wires[1], parallel, |a, b, c, d| {
-                        let (x, y, z, w) = (a.load(), b.load(), c.load(), d.load());
-                        let u = A::real_mix(c0, x, ns0, y);
-                        let v = A::real_mix(s0, x, c0, y);
-                        let p = A::real_mix(c0, z, ns0, w);
-                        let q = A::real_mix(s0, z, c0, w);
-                        *a = A::store(phases[0] * A::real_mix(c1, u, ns1, p));
-                        *b = A::store(phases[1] * A::real_mix(c1, v, ns1, q));
-                        *c = A::store(phases[2] * A::real_mix(s1, u, c1, p));
-                        *d = A::store(phases[3] * A::real_mix(s1, v, c1, q));
-                    });
+                    match s.exchange {
+                        1 => apply_structured::<A, 1>(data, wires, s, parallel),
+                        2 => apply_structured::<A, 2>(data, wires, s, parallel),
+                        _ => apply_structured::<A, 0>(data, wires, s, parallel),
+                    }
                 } else {
                     let m = matrix.map(|r| r.map(A::coefficient));
                     quads(data, wires[0], wires[1], parallel, |a, b, c, d| {
@@ -145,6 +165,35 @@ impl Operation {
         }
     }
 }
+
+fn apply_structured<A: Amplitude, const EXCHANGE: usize>(
+    data: &mut [A],
+    wires: &[usize],
+    s: &Structured,
+    parallel: bool,
+) {
+    let [[c0, s0], [c1, s1]] = s.rotations.map(|r| r.map(A::coefficient));
+    let ns0 = A::coefficient(-s.rotations[0][1]);
+    let ns1 = A::coefficient(-s.rotations[1][1]);
+    let phases = s.phases.map(A::coefficient);
+    quads(data, wires[0], wires[1], parallel, |a, b, c, d| {
+        let (x, y, z, w) = (a.load(), b.load(), c.load(), d.load());
+        let u = A::real_mix(c0, x, ns0, y);
+        let v = A::real_mix(s0, x, c0, y);
+        let p = A::real_mix(c0, z, ns0, w);
+        let q = A::real_mix(s0, z, c0, w);
+        let (b, c, d) = match EXCHANGE {
+            1 => (d, c, b),
+            2 => (b, d, c),
+            _ => (b, c, d),
+        };
+        *a = A::store(phases[0] * A::real_mix(c1, u, ns1, p));
+        *b = A::store(phases[1] * A::real_mix(c1, v, ns1, q));
+        *c = A::store(phases[2] * A::real_mix(s1, u, c1, p));
+        *d = A::store(phases[3] * A::real_mix(s1, v, c1, q));
+    });
+}
+
 fn quads<A: Amplitude, F: Fn(&mut A, &mut A, &mut A, &mut A) + Sync + Send>(
     data: &mut [A],
     low: usize,
@@ -384,13 +433,164 @@ fn collect_unplanned(
     }
 }
 
-pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) -> Vec<Operation> {
-    let mut raw = Vec::new();
-    collect_unplanned(gates, n, stats, &mut raw);
-    // Fold only standalone operations, so dense fusion sees the original circuit.
+fn wide_dependency_plan(gates: &[Gate], n: usize, stats: &mut CompilationStats) -> Vec<Operation> {
+    let eligible = |gate: &Gate| is_rotation(gate) || is_controlled(gate);
+    let mut committed = 0;
+    let mut end = 0;
+    let mut ops = Vec::new();
+    for region in gates.chunk_by(|a, b| eligible(a) == eligible(b)) {
+        let start = end;
+        end += region.len();
+        if region.len() < (8 * n).max(128) || !eligible(&region[0]) {
+            continue;
+        }
+        let controls = region.iter().filter(|gate| is_controlled(gate)).count();
+        if controls == 0 || controls * 8 > region.len() {
+            continue;
+        }
+
+        let mut baseline = Vec::new();
+        collect_unplanned(region, n, &mut CompilationStats::default(), &mut baseline);
+        let mut candidate = Vec::new();
+        let mut fused = CompilationStats::default();
+        collect_across_controls(region, n, &mut candidate, &mut fused);
+        // Dense four-lane updates cost more than a sparse pass. Discount tile-local
+        // operations and require a sizeable estimated win before widening the region.
+        let cost = |plan: &[Operation]| -> usize {
+            plan.iter()
+                .map(|op| {
+                    let weight = match op {
+                        Operation::Fused {
+                            wires,
+                            structured: None,
+                            ..
+                        } if wires.len() == 2 => 8,
+                        Operation::Gate(gate) if is_controlled(gate) || is_diagonal(gate) => 2,
+                        _ => 4,
+                    };
+                    if op.tile_local() { weight / 2 } else { weight }
+                })
+                .sum()
+        };
+        if cost(&candidate) * 4 > cost(&baseline) * 3 {
+            continue;
+        }
+        collect_unplanned(&gates[committed..start], n, stats, &mut ops);
+        committed = end;
+        stats.fused_blocks += fused.fused_blocks;
+        stats.fused_source_gates += fused.fused_source_gates;
+        stats.structured_fused_blocks += fused.structured_fused_blocks;
+        stats.wide_dependency_regions += 1;
+        ops.extend(candidate);
+    }
+    collect_unplanned(&gates[committed..], n, stats, &mut ops);
+    ops
+}
+
+fn collect_cx_pairs(raw: Vec<Operation>, n: usize, stats: &mut CompilationStats) -> Vec<Operation> {
+    let cx_only = |op: &Operation| matches!(op, Operation::Gate(Gate::Cx { .. }));
     let mut raw = raw.into_iter().peekable();
     let mut ops = Vec::new();
     while let Some(op) = raw.next() {
+        let Operation::Gate(Gate::Cx { control, target }) = op else {
+            ops.push(op);
+            continue;
+        };
+        if !raw.peek().is_some_and(cx_only) {
+            ops.push(Operation::Gate(Gate::Cx { control, target }));
+            continue;
+        }
+        let mut run = vec![(control, target)];
+        while let Some(Operation::Gate(Gate::Cx { control, target })) = raw.next_if(cx_only) {
+            run.push((control, target));
+        }
+        let mut partners = vec![0usize; n];
+        for &(c, t) in &run {
+            partners[c] |= 1 << t;
+            partners[t] |= 1 << c;
+        }
+        // A pair can move to its first occurrence only when neither of its
+        // wires interacts with any other wire in this run.
+        let independent = |c: usize, t: usize| partners[c] == 1 << t && partners[t] == 1 << c;
+        let mut orders = vec![[1, 2, 3]; n];
+        for &(c, t) in &run {
+            if independent(c, t) {
+                // Zero remains fixed. CX exchanges lane 3 and its control-only lane.
+                orders[c.min(t)].swap(usize::from(c > t), 2);
+            }
+        }
+        let mut emitted = 0usize;
+        for (control, target) in run {
+            if !independent(control, target) {
+                ops.push(Operation::Gate(Gate::Cx { control, target }));
+                continue;
+            }
+            let low = control.min(target);
+            let high = control.max(target);
+            let bit = 1 << low;
+            if emitted & bit != 0 {
+                continue;
+            }
+            emitted |= bit;
+            match orders[low] {
+                [1, 2, 3] => {}
+                [3, 2, 1] => ops.push(Operation::Gate(Gate::Cx {
+                    control: low,
+                    target: high,
+                })),
+                [1, 3, 2] => ops.push(Operation::Gate(Gate::Cx {
+                    control: high,
+                    target: low,
+                })),
+                order => {
+                    stats.linear_pair_blocks += 1;
+                    ops.push(Operation::LinearPair {
+                        wires: [low, high],
+                        order,
+                    });
+                }
+            }
+        }
+    }
+    ops
+}
+
+pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) -> Vec<Operation> {
+    let raw = wide_dependency_plan(gates, n, stats);
+    let raw = collect_cx_pairs(raw, n, stats);
+    // Fold only standalone operations, so dense fusion sees the original circuit.
+    let mut raw = raw.into_iter().peekable();
+    let mut batched = Vec::new();
+    while let Some(op) = raw.next() {
+        let Operation::Gate(gate) = op else {
+            batched.push(op);
+            continue;
+        };
+        if !is_diagonal(&gate) {
+            batched.push(Operation::Gate(gate));
+            continue;
+        }
+        let target = gate.target();
+        let mut source = vec![gate];
+        while let Some(Operation::Gate(gate)) =
+            raw.next_if(|op| matches!(op, Operation::Gate(g) if is_diagonal(g)))
+        {
+            source.push(gate);
+        }
+        let single_rz_run = source
+            .iter()
+            .all(|g| matches!(g, Gate::Rz { target: wire, .. } if *wire == target));
+        if source.len() >= MIN_PHASE_BATCH && !single_rz_run {
+            stats.phase_batches += 1;
+            stats.batched_phase_gates += source.len();
+            batched.push(Operation::PhaseBatch(PhaseBatch::new(source, n)));
+        } else {
+            batched.extend(source.into_iter().map(Operation::Gate));
+        }
+    }
+    let mut batched = batched.into_iter().peekable();
+    let mut ops = Vec::new();
+    while let Some(op) = batched.next() {
         let Operation::Gate(Gate::Rz { target, mut theta }) = op else {
             ops.push(op);
             continue;
@@ -403,7 +603,7 @@ pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) ->
                 let Some(Operation::Gate(Gate::Rz {
                     target: wire,
                     theta: angle,
-                })) = raw.peek()
+                })) = batched.peek()
                 else {
                     break;
                 };
@@ -411,7 +611,7 @@ pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) ->
                     break;
                 }
                 theta += angle;
-                let Some(Operation::Gate(gate)) = raw.next() else {
+                let Some(Operation::Gate(gate)) = batched.next() else {
                     unreachable!()
                 };
                 source.push(gate);
@@ -486,9 +686,17 @@ fn compose(gates: &[Gate], wires: &[usize]) -> Matrix {
     m
 }
 fn recognize(gates: &[Gate], wires: &[usize]) -> Option<Structured> {
-    if wires.len() != 2 || gates.len() != 4 {
+    if wires.len() != 2 {
         return None;
     }
+    let (gates, exchange) = match gates {
+        [rotations @ .., Gate::Cx { control, .. }] if rotations.len() == 4 => {
+            let control = wires.iter().position(|wire| wire == control)?;
+            (rotations, 1 << control)
+        }
+        [_, _, _, _] => (gates, 0),
+        _ => return None,
+    };
     let mut angles = [[0.; 2]; 2];
     let mut seen = [0; 2];
     for g in gates {
@@ -512,12 +720,11 @@ fn recognize(gates: &[Gate], wires: &[usize]) -> Option<Structured> {
         let (s, c) = (ry / 2.).sin_cos();
         [C::new(c, 0.), C::new(s, 0.)]
     });
-    let phases = std::array::from_fn(|i| {
-        C::from_polar(
-            1.,
-            (if i & 1 == 0 { -1. } else { 1. }) * angles[0][1] / 2.
-                + (if i & 2 == 0 { -1. } else { 1. }) * angles[1][1] / 2.,
-        )
-    });
-    Some(Structured { rotations, phases })
+    let single = angles.map(|[_, rz]| [C::from_polar(1., -rz / 2.), C::from_polar(1., rz / 2.)]);
+    let phases = std::array::from_fn(|i| single[0][i & 1] * single[1][i >> 1]);
+    Some(Structured {
+        rotations,
+        phases,
+        exchange,
+    })
 }

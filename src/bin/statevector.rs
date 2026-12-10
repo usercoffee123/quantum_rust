@@ -3,6 +3,7 @@ use qiskit_rust::{
     Precision, SimError, TypedStateVector,
 };
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 use std::{
     io::{self, BufRead, BufWriter, Write},
@@ -144,7 +145,25 @@ fn run<A: Amplitude>(r: Request) -> Result<Value, Box<dyn std::error::Error>> {
     Ok(result)
 }
 fn process(line: &str) -> Result<Value, Box<dyn std::error::Error>> {
-    let r: Request = serde_json::from_str(line)?;
+    // Do not buffer or reparse successful legacy gate requests.
+    let r: Request = match serde_json::from_str(line) {
+        Ok(r) => r,
+        Err(legacy_error) => {
+            #[derive(Deserialize)]
+            struct ProgramHeader {
+                #[serde(default, deserialize_with = "present")]
+                schema_version: bool,
+            }
+            fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+                IgnoredAny::deserialize(d).map(|_| true)
+            }
+            if serde_json::from_str::<ProgramHeader>(line).is_ok_and(|h| h.schema_version) {
+                let program: qiskit_rust::program::Program = serde_json::from_str(line)?;
+                return Ok(serde_json::to_value(program.run()?)?);
+            }
+            return Err(legacy_error.into());
+        }
+    };
     match r.precision {
         Precision::F64 => run::<Complex64>(r),
         Precision::F32 => run::<Complex32>(r),

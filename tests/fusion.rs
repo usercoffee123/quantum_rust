@@ -276,7 +276,13 @@ fn long_blocks_are_bounded_and_reusable() {
     compare::<Complex64>(1, &gates, 1e-12);
 }
 
-fn compare_structured_prepared<A: Amplitude>(n: usize, a: usize, b: usize, tolerance: f64) {
+fn compare_structured_prepared<A: Amplitude>(
+    n: usize,
+    a: usize,
+    b: usize,
+    with_cx: bool,
+    tolerance: f64,
+) {
     let mut preparation = Vec::new();
     for target in 0..n {
         preparation.push(Gate::Ry {
@@ -323,6 +329,19 @@ fn compare_structured_prepared<A: Amplitude>(n: usize, a: usize, b: usize, toler
             if i % 2 == 0 {
                 gates.swap(1, 2);
             }
+            if with_cx {
+                gates.push(if i % 2 == 0 {
+                    Gate::Cx {
+                        control: a,
+                        target: b,
+                    }
+                } else {
+                    Gate::Cx {
+                        control: b,
+                        target: a,
+                    }
+                });
+            }
             let circuit = compile(n, &gates);
             assert_eq!(circuit.stats().structured_fused_blocks, 1);
             reference.apply_all(&gates).unwrap();
@@ -349,9 +368,11 @@ fn compare_structured_prepared<A: Amplitude>(n: usize, a: usize, b: usize, toler
 #[test]
 fn structured_ry_rz_matches_unfused_across_strides_and_precisions() {
     for (n, a, b) in [(2, 0, 1), (5, 4, 0), (14, 0, 13), (14, 13, 12), (14, 2, 9)] {
-        compare_structured_prepared::<Complex64>(n, a, b, 2e-12);
-        compare_structured_prepared::<Complex32>(n, a, b, 1e-5);
-        compare_structured_prepared::<Complex16>(n, a, b, 3e-2);
+        for with_cx in [false, true] {
+            compare_structured_prepared::<Complex64>(n, a, b, with_cx, 2e-12);
+            compare_structured_prepared::<Complex32>(n, a, b, with_cx, 1e-5);
+            compare_structured_prepared::<Complex16>(n, a, b, with_cx, 3e-2);
+        }
     }
 }
 
@@ -375,7 +396,7 @@ fn structured_recognition_preserves_gate_order_and_dense_fallback() {
             theta: -0.29,
         },
     ];
-    for mode in 0..4 {
+    for mode in 0..6 {
         let mut gates = eligible.clone();
         match mode {
             0 => gates.swap(0, 1), // Rz before Ry must remain dense.
@@ -391,12 +412,23 @@ fn structured_recognition_preserves_gate_order_and_dense_fallback() {
                     theta: 0.41,
                 }
             }
-            _ => {
+            3 => {
                 gates[3] = Gate::Ry {
                     target: 1,
                     theta: 0.29,
                 }
             }
+            4 => gates.insert(
+                2,
+                Gate::Cx {
+                    control: 0,
+                    target: 1,
+                },
+            ),
+            _ => gates.push(Gate::Cz {
+                control: 1,
+                target: 0,
+            }),
         }
         assert_eq!(compile(2, &gates).stats().structured_fused_blocks, 0);
         compare::<Complex64>(2, &gates, 1e-12);
@@ -554,6 +586,36 @@ fn dependency_fusion_preserves_order_of_overlapping_controls() {
 }
 
 #[test]
+fn wide_dependency_plan_keeps_each_wires_order_and_respects_barriers() {
+    let n = 8;
+    let mut gates = Vec::new();
+    for section in 0..2 {
+        for round in 0..20 {
+            for op in 0..12 {
+                let target = (op + round) % n;
+                let theta = (op + 3 * round + 7 * section) as f64 * 0.083;
+                gates.push(if op % 2 == 0 {
+                    Gate::Rx { target, theta }
+                } else {
+                    Gate::Ry { target, theta }
+                });
+            }
+            gates.push(Gate::Cx {
+                control: round % 4,
+                target: round % 4 + 4,
+            });
+        }
+        gates.push(Gate::T { target: 5 });
+    }
+    let circuit = compile(n, &gates);
+    assert_eq!(circuit.stats().wide_dependency_regions, 2);
+    assert!(circuit.stats().execution_operations < gates.len() / 2);
+    let prep: Vec<_> = (0..n).map(|target| Gate::H { target }).collect();
+    compare_from::<Complex64>(n, &prep, &gates, 1e-14);
+    compare_from::<Complex32>(n, &prep, &gates, 1e-6);
+}
+
+#[test]
 fn consecutive_rz_fold_preserves_phase_and_fp16_rounding() {
     fn check<A: Amplitude>(tolerance: f64) {
         let mut gates = Vec::new();
@@ -621,4 +683,147 @@ fn rz_fold_does_not_break_dense_fusion() {
     assert_eq!(circuit.stats().execution_operations, 1);
     assert_eq!(circuit.stats().rz_folded_runs, 0);
     compare::<Complex64>(1, &gates, 1e-14);
+}
+
+#[test]
+fn phase_batches_keep_global_phase_cz_parity_and_fp16_rounding() {
+    fn check<A: Amplitude>(n: usize, gates: &[Gate], tolerance: f64) {
+        let plan = compile(n, gates);
+        assert_eq!(plan.stats().phase_batches, 2);
+        assert_eq!(plan.stats().batched_phase_gates, gates.len() - 1);
+        assert_eq!(plan.stats().execution_operations, 3);
+        let prep: Vec<_> = (0..n)
+            .flat_map(|target| {
+                [
+                    Gate::Ry {
+                        target,
+                        theta: 0.10 + target as f64 * 0.12,
+                    },
+                    Gate::Rz {
+                        target,
+                        theta: -0.32 + target as f64 * 0.02,
+                    },
+                ]
+            })
+            .collect();
+        let mut expected = TypedStateVector::<A>::new(n).unwrap();
+        expected.apply_all(&prep).unwrap();
+        expected.apply_all(gates).unwrap();
+        for threads in [1, 4] {
+            let mut actual = TypedStateVector::<A>::new(n).unwrap();
+            actual.apply_all(&prep).unwrap();
+            CpuExecutor::new(threads)
+                .unwrap()
+                .with_parallel_threshold(0)
+                .run_compiled(&mut actual, &plan)
+                .unwrap();
+            for (a, b) in actual.amplitudes().iter().zip(expected.amplitudes()) {
+                assert!((a.as_complex64() - b.as_complex64()).norm() <= tolerance);
+            }
+        }
+    }
+    for (n, low, high, highest) in [(4, 1, 2, 3), (15, 11, 12, 14)] {
+        let mut gates = vec![
+            Gate::Z { target: highest },
+            Gate::S { target: highest },
+            Gate::T { target: low },
+            Gate::Rz {
+                target: low,
+                theta: std::f64::consts::TAU,
+            },
+            Gate::Rz {
+                target: high,
+                theta: 1e20,
+            },
+            Gate::Cz {
+                control: high,
+                target: highest,
+            },
+            Gate::Cz {
+                control: high,
+                target: low,
+            },
+            Gate::Cz {
+                control: low,
+                target: 0,
+            },
+            Gate::Cz {
+                control: highest,
+                target: 0,
+            },
+            Gate::Cz {
+                control: 0,
+                target: highest,
+            },
+            Gate::X { target: highest },
+        ];
+        for _ in 0..3 {
+            gates.extend([
+                Gate::S { target: highest },
+                Gate::T { target: highest },
+                Gate::Rz {
+                    target: highest,
+                    theta: -0.36,
+                },
+            ]);
+        }
+        check::<Complex64>(n, &gates, 2e-14);
+        check::<Complex32>(n, &gates, 1e-6);
+        check::<Complex16>(n, &gates, 0.0);
+    }
+}
+
+#[test]
+fn independent_cx_pairs_execute_exact_permutations_without_crossing_barriers() {
+    fn check<A: Amplitude + PartialEq>(n: usize, a: usize, b: usize) {
+        let cx = |control, target| Gate::Cx { control, target };
+        let gates = [
+            cx(a, b),
+            cx(2, 4),
+            cx(b, a),
+            cx(4, 2),
+            cx(5, 6),
+            cx(6, 7),
+            cx(5, 6), // These overlapping pairs must stay in order.
+            cx(2, 4),
+            Gate::Z { target: b },
+            cx(b, a),
+            cx(a, b),
+        ];
+        let compiled = compile(n, &gates);
+        assert_eq!(compiled.stats().linear_pair_blocks, 3);
+        assert_eq!(compiled.stats().execution_operations, 7);
+        let prep: Vec<_> = (0..n)
+            .flat_map(|target| {
+                [
+                    Gate::Rx {
+                        target,
+                        theta: 0.41 + 0.17 * target as f64,
+                    },
+                    Gate::Rz {
+                        target,
+                        theta: -0.31 - 0.29 * target as f64,
+                    },
+                ]
+            })
+            .collect();
+        let mut expected = TypedStateVector::<A>::new(n).unwrap();
+        expected.apply_all(&prep).unwrap();
+        expected.apply_all(&gates).unwrap();
+        for threads in [1, 4] {
+            let mut actual = TypedStateVector::<A>::new(n).unwrap();
+            actual.apply_all(&prep).unwrap();
+            CpuExecutor::new(threads)
+                .unwrap()
+                .with_parallel_threshold(0)
+                .run_compiled(&mut actual, &compiled)
+                .unwrap();
+            assert_eq!(expected.amplitudes(), actual.amplitudes());
+        }
+    }
+    for (n, a, b) in [(8, 0, 1), (15, 14, 1), (15, 13, 14)] {
+        check::<Complex64>(n, a, b);
+        check::<Complex32>(n, a, b);
+        check::<Complex16>(n, a, b);
+    }
 }

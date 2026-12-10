@@ -1,0 +1,149 @@
+"""Integration checks against Qiskit Statevector and Aer, when installed."""
+import importlib.util
+from pathlib import Path
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import qiskit_rust_adapter as adapter
+
+
+HAS_QISKIT = importlib.util.find_spec("qiskit") is not None
+HAS_AER = importlib.util.find_spec("qiskit_aer") is not None
+HAVE_RUST = (adapter.ROOT / "target/release/statevector").exists()
+
+
+@unittest.skipUnless(HAS_QISKIT and HAVE_RUST, "requires Qiskit and a release statevector binary")
+class QiskitRustAdapterTests(unittest.TestCase):
+    def test_bound_circuit_raw_state_reversed_wires_and_global_phase(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.circuit import Parameter
+        from qiskit.quantum_info import Statevector, random_unitary
+
+        angle = Parameter("theta")
+        qc = QuantumCircuit(3)
+        qc.global_phase = 0.37
+        qc.ry(angle, 2)
+        qc.h(0)
+        qc.swap(0, 2)
+        qc.ccx(2, 0, 1)
+        qc.unitary(random_unitary(4, seed=12), [2, 0])
+        qc.ry(-0.42, 1)
+        with self.assertRaisesRegex(ValueError, "bind all circuit parameters"):
+            adapter.to_program(qc)
+        qc = qc.assign_parameters({angle: 0.991})
+        answer = adapter.simulate(qc, threads=4,
+                                  results=[{"label": "final", "query": {"kind": "statevector"}}])
+        actual = np.array(answer["results"]["final"])
+        expected = Statevector.from_instruction(qc).data
+        np.testing.assert_allclose(actual[:, 0] + 1j * actual[:, 1], expected, atol=1e-11, rtol=0)
+
+    @unittest.skipUnless(HAS_AER, "requires Aer")
+    def test_terminal_classical_register_mapping_matches_aer(self):
+        from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
+        from qiskit_aer import AerSimulator
+
+        q = QuantumRegister(3, "q")
+        a, b = ClassicalRegister(2, "a"), ClassicalRegister(1, "b")
+        qc = QuantumCircuit(q, a, b)
+        qc.x(q[0])
+        qc.x(q[1])
+        qc.measure(q[2], a[0])
+        qc.measure(q[0], a[1])
+        qc.measure(q[1], b[0])
+        options = dict(shots=64, seed=12)
+        expected = AerSimulator().run(qc, shots=64, seed_simulator=12).result().get_counts()
+        measured = adapter.simulate(qc, **options)
+        self.assertEqual(measured["execution_mode"], "terminal_sampling")
+        self.assertEqual(measured["counts"], expected)
+        self.assertEqual(measured["counts"], {"1 10": 64})
+
+    def test_measured_bit_reset_else_and_then(self):
+        from qiskit import QuantumCircuit
+
+        qc = QuantumCircuit(2, 2)
+        qc.h(0)
+        qc.measure(0, 0)
+        qc.reset(0)
+        with qc.if_test((qc.clbits[0], 1)) as otherwise:
+            qc.x(1)
+        with otherwise:
+            qc.x(0)
+        qc.measure(1, 1)
+        result = adapter.simulate(qc, shots=2048, seed=99)
+        self.assertEqual(result["execution_mode"], "trajectory")
+        self.assertEqual(set(result["counts"]), {"00", "11"})
+        self.assertEqual(sum(result["counts"].values()), 2048)
+        self.assertLess(abs(result["counts"]["11"] / 2048 - 0.5), 0.05)
+
+    def test_reject_unsupported_control_flow_by_position(self):
+        from qiskit import QuantumCircuit
+
+        qc = QuantumCircuit(1, 1)
+        qc.h(0)
+        with qc.while_loop((qc.clbits[0], 0)):
+            qc.x(0)
+        with self.assertRaisesRegex(adapter.UnsupportedInstruction, "instruction 1 .*while_loop"):
+            adapter.to_program(qc, shots=1)
+
+    def test_qasm2_cli_returns_seeded_counts(self):
+        source = """OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[2];
+creg c[2];
+x q[0];
+measure q -> c;
+"""
+        with tempfile.TemporaryDirectory() as out:
+            circuit = Path(out) / "example.qasm"
+            circuit.write_text(source)
+            result = subprocess.run(
+                [sys.executable, "-B", str(adapter.ROOT / "tools/qiskit_rust_adapter.py"),
+                 str(circuit), "--shots", "64", "--seed", "71"],
+                capture_output=True, text=True, check=True,
+            )
+        self.assertEqual(json.loads(result.stdout)["counts"], {"01": 64})
+
+    def test_noise_rules_require_executable_gate_names_and_operands(self):
+        from qiskit import QuantumCircuit
+
+        qc = QuantumCircuit(2)
+        qc.swap(0, 1)
+        program = adapter.to_program(qc)
+        self.assertIn("cx", [step["gate"]["gate"] for step in program["instructions"]])
+        with self.assertRaisesRegex(ValueError, "lowered Rust gates"):
+            adapter.attach_gate_noise(program, {"swap": [{"kind": "pauli", "operand": 0}]})
+        with self.assertRaisesRegex(ValueError, "operand outside gate"):
+            adapter.attach_gate_noise(program, {"cx": [{"kind": "pauli", "operand": 2}]})
+
+    @unittest.skipUnless(HAS_AER, "requires Aer")
+    def test_gate_and_readout_noise_track_aer_distributions(self):
+        from qiskit import QuantumCircuit
+        from qiskit_aer import AerSimulator
+        from qiskit_aer.noise import NoiseModel, ReadoutError, amplitude_damping_error
+
+        qc = QuantumCircuit(1, 1)
+        qc.x(0)
+        qc.measure(0, 0)
+        noise = NoiseModel()
+        noise.add_quantum_error(amplitude_damping_error(0.3), "x", [0])
+        noise.add_readout_error(ReadoutError([[0.9, 0.1], [0.2, 0.8]]), [0])
+        expected = AerSimulator(noise_model=noise, max_parallel_threads=1).run(
+            qc, shots=15000, seed_simulator=5
+        ).result().get_counts()
+        actual = adapter.simulate(
+            qc, shots=15000, seed=5,
+            gate_errors={"x": [{"kind": "amplitude_damping", "operand": 0, "gamma": 0.3}]},
+            readout_errors=[{"qubit": 0, "p_1_given_0": 0.1, "p_0_given_1": 0.2}],
+        )
+        self.assertEqual(actual["execution_mode"], "trajectory")
+        self.assertLess(abs(actual["counts"]["1"] - expected["1"]) / 15000, 0.022)
+        self.assertLess(abs(actual["counts"]["1"] / 15000 - 0.59), 0.02)
+
+
+if __name__ == "__main__":
+    unittest.main()

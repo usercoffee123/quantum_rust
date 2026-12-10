@@ -13,14 +13,20 @@ pub struct CompilationStats {
     pub output_gates: usize,
     pub cx_runs: usize,
     pub compressed_cx_runs: usize,
+    pub compressed_cx_z_runs: usize,
+    pub cx_z_gates_saved: usize,
     pub execution_operations: usize,
     pub tiled_blocks: usize,
     pub tiled_operations: usize,
     pub fused_blocks: usize,
     pub fused_source_gates: usize,
     pub structured_fused_blocks: usize,
+    pub linear_pair_blocks: usize,
+    pub wide_dependency_regions: usize,
     pub rz_folded_runs: usize,
     pub rz_folded_source_gates: usize,
+    pub phase_batches: usize,
+    pub batched_phase_gates: usize,
 }
 pub struct CompiledCircuit {
     pub(crate) n: usize,
@@ -55,32 +61,7 @@ impl CompiledCircuit {
             input_gates: gates.len(),
             ..Default::default()
         };
-        let mut output = Vec::new();
-        let mut start = 0;
-        while start < gates.len() {
-            if !matches!(gates[start], Gate::Cx { .. }) {
-                output.push(gates[start].clone());
-                start += 1;
-                continue;
-            }
-            let mut end = start + 1;
-            while end < gates.len() && matches!(gates[end], Gate::Cx { .. }) {
-                end += 1;
-            }
-            stats.cx_runs += 1;
-            let replacement = if options.optimize_cx {
-                compress(n, &gates[start..end])
-            } else {
-                Vec::new()
-            };
-            if options.optimize_cx && replacement.len() < end - start {
-                stats.compressed_cx_runs += 1;
-                output.extend(replacement);
-            } else {
-                output.extend_from_slice(&gates[start..end]);
-            }
-            start = end;
-        }
+        let output = optimize(n, gates, options.optimize_cx, &mut stats);
         stats.output_gates = output.len();
         let operations = if options.fusion {
             collect(&output, n, &mut stats)
@@ -109,20 +90,96 @@ impl CompiledCircuit {
         &self.stats
     }
 }
-fn compress(n: usize, gates: &[Gate]) -> Vec<Gate> {
+fn is_cx(gate: &Gate) -> bool {
+    matches!(gate, Gate::Cx { .. })
+}
+
+fn is_signed_linear(gate: &Gate) -> bool {
+    matches!(gate, Gate::Cx { .. } | Gate::Z { .. })
+}
+
+fn optimize(n: usize, gates: &[Gate], enabled: bool, stats: &mut CompilationStats) -> Vec<Gate> {
+    let mut output = Vec::new();
+    for block in gates.chunk_by(|a, b| is_signed_linear(a) == is_signed_linear(b)) {
+        if !is_signed_linear(&block[0]) {
+            output.extend_from_slice(block);
+            continue;
+        }
+        let start = output.len();
+        let mut cx_runs = 0;
+        let mut compressed = 0;
+        // Price the signed rewrite against the existing CX-only plan, not the input.
+        for run in block.chunk_by(|a, b| is_cx(a) == is_cx(b)) {
+            if is_cx(&run[0]) {
+                cx_runs += 1;
+                if enabled && run.len() >= 2 {
+                    let (rows, _) = signed_map(n, run);
+                    let replacement = synthesize(rows, true);
+                    if replacement.len() < run.len() {
+                        output.extend(replacement);
+                        compressed += 1;
+                        continue;
+                    }
+                }
+            }
+            output.extend_from_slice(run);
+        }
+        stats.cx_runs += cx_runs;
+        if enabled && cx_runs != 0 && block.iter().any(|g| !is_cx(g)) {
+            let (rows, phase) = signed_map(n, block);
+            let baseline = output.len() - start;
+            let num_z = phase.count_ones() as usize;
+            if num_z < baseline {
+                // Row addition and row swap can produce different circuit lengths.
+                let mut cx = synthesize(rows.clone(), false);
+                let with_swaps = synthesize(rows, true);
+                if with_swaps.len() < cx.len() {
+                    cx = with_swaps;
+                }
+                let cost = num_z + cx.len();
+                if cost < baseline {
+                    output.truncate(start);
+                    // The phase mask is expressed in terms of the block's input bits.
+                    output.extend(
+                        (0..n)
+                            .filter(|wire| phase & (1 << wire) != 0)
+                            .map(|target| Gate::Z { target }),
+                    );
+                    output.extend(cx);
+                    stats.compressed_cx_z_runs += 1;
+                    stats.cx_z_gates_saved += baseline - cost;
+                    continue;
+                }
+            }
+        }
+        stats.compressed_cx_runs += compressed;
+    }
+    output
+}
+
+fn signed_map(n: usize, gates: &[Gate]) -> (Vec<usize>, usize) {
     let mut rows: Vec<usize> = (0..n).map(|i| 1 << i).collect();
+    let mut phase = 0;
     for g in gates {
-        if let Gate::Cx { control, target } = *g {
-            rows[target] ^= rows[control];
+        match *g {
+            Gate::Cx { control, target } => rows[target] ^= rows[control],
+            Gate::Z { target } => phase ^= rows[target],
+            _ => unreachable!("only CX and Z belong to a signed linear block"),
         }
     }
+    (rows, phase)
+}
+
+fn synthesize(mut rows: Vec<usize>, swap: bool) -> Vec<Gate> {
+    let n = rows.len();
     let mut elimination = Vec::new();
     for col in 0..n {
         if rows[col] & (1 << col) == 0 {
             let pivot = (col + 1..n)
                 .find(|&r| rows[r] & (1 << col) != 0)
                 .expect("CX map is invertible");
-            for (control, target) in [(pivot, col), (col, pivot), (pivot, col)] {
+            let exchange = [(pivot, col), (col, pivot), (pivot, col)];
+            for &(control, target) in &exchange[..if swap { 3 } else { 1 }] {
                 rows[target] ^= rows[control];
                 elimination.push(Gate::Cx { control, target });
             }

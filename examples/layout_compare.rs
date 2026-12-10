@@ -17,6 +17,13 @@ mod arm {
     type Z = [f64; 2];
 
     #[derive(Deserialize)]
+    struct HighPhase {
+        bit: usize,
+        phases: [Z; 2],
+        cz: usize,
+    }
+
+    #[derive(Deserialize)]
     #[serde(tag = "kind", rename_all = "snake_case")]
     enum Op {
         Matrix {
@@ -28,6 +35,10 @@ mod arm {
             target: usize,
             low: Z,
             high: Z,
+        },
+        PhaseBatch {
+            low: Vec<Z>,
+            high: Vec<HighPhase>,
         },
         Swap {
             target: usize,
@@ -41,10 +52,16 @@ mod arm {
             wires: Vec<usize>,
             coefficients: [[Z; 4]; 4],
         },
+        LinearPair {
+            wires: [usize; 2],
+            order: [usize; 3],
+        },
         Structured {
             wires: [usize; 2],
             rotations: [[f64; 2]; 2],
             phases: [Z; 4],
+            #[serde(default)]
+            exchange: usize,
         },
         Tiled {
             tile: usize,
@@ -305,17 +322,22 @@ mod arm {
         [x, y, z, w]: [T; 4],
         [[c0, s0], [c1, s1]]: [[f64; 2]; 2],
         phases: [Z; 4],
+        exchange: usize,
         mix: impl Fn(f64, T, f64, T) -> T,
         phase: impl Fn(Z, T) -> T,
     ) -> [T; 4] {
         let (u, v) = (mix(c0, x, -s0, y), mix(s0, x, c0, y));
         let (p, q) = (mix(c0, z, -s0, w), mix(s0, z, c0, w));
-        [
+        let mut result = [
             phase(phases[0], mix(c1, u, -s1, p)),
             phase(phases[1], mix(c1, v, -s1, q)),
             phase(phases[2], mix(s1, u, c1, p)),
             phase(phases[3], mix(s1, v, c1, q)),
-        ]
+        ];
+        if exchange != 0 {
+            result.swap(3, exchange);
+        }
+        result
     }
 
     fn apply<S: State, const SIMD: bool>(s: &mut S, base: usize, size: usize, op: &Op) {
@@ -412,14 +434,28 @@ mod arm {
                 wires,
                 rotations,
                 phases,
+                exchange,
             } => {
                 quads::<S, SIMD>(
                     s,
                     base,
                     size,
                     wires,
-                    |x| structured(x, rotations, phases, real_mix, mul),
-                    |x| structured(x, rotations, phases, vreal_mix, vmul),
+                    |x| structured(x, rotations, phases, exchange, real_mix, mul),
+                    |x| structured(x, rotations, phases, exchange, vreal_mix, vmul),
+                );
+            }
+            Op::LinearPair {
+                wires,
+                order: [a, b, c],
+            } => {
+                quads::<S, SIMD>(
+                    s,
+                    base,
+                    size,
+                    wires,
+                    |x| [x[0], x[a], x[b], x[c]],
+                    |x| [x[0], x[a], x[b], x[c]],
                 );
             }
             Op::Tiled {
@@ -438,6 +474,35 @@ mod arm {
                     phase::<S, SIMD>(s, base + h, n, [-1., 0.]);
                 })
             }
+            Op::PhaseBatch { ref low, ref high } => {
+                let mask = low.len() - 1;
+                for offset in (0..size).step_by(low.len()) {
+                    let mut factor = [1., 0.];
+                    let mut cross = 0;
+                    for wire in high {
+                        let set = offset & wire.bit != 0;
+                        factor = mul(factor, wire.phases[usize::from(set)]);
+                        if set {
+                            if (offset & wire.cz).count_ones() & 1 != 0 {
+                                factor = scale(-1., factor);
+                            }
+                            cross ^= wire.cz & mask;
+                        }
+                    }
+                    for (i, &z) in low.iter().enumerate() {
+                        let k = base + offset + i;
+                        let value = mul(mul(factor, z), s.get(k));
+                        s.put(
+                            k,
+                            if (i & cross).count_ones() & 1 != 0 {
+                                scale(-1., value)
+                            } else {
+                                value
+                            },
+                        );
+                    }
+                }
+            }
         }
     }
 
@@ -452,9 +517,27 @@ mod arm {
                 return;
             }
             Op::Structured {
-                wires: [lo, hi], ..
+                wires: [lo, hi],
+                exchange,
+                ..
+            } => {
+                assert!(lo < hi && hi < qubits && exchange <= 2);
+                return;
+            }
+            Op::LinearPair {
+                wires: [lo, hi],
+                order,
             } => {
                 assert!(lo < hi && hi < qubits);
+                assert!(matches!(order, [2, 1, 3] | [2, 3, 1] | [3, 1, 2]));
+                return;
+            }
+            Op::PhaseBatch { ref low, ref high } => {
+                let size = 1 << qubits;
+                assert!(low.len().is_power_of_two() && low.len() <= size);
+                assert!(high.iter().all(|w| w.bit.is_power_of_two()
+                    && (low.len()..size).contains(&w.bit)
+                    && w.cz < w.bit));
                 return;
             }
             Op::Tiled {

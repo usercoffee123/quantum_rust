@@ -268,3 +268,119 @@ Across 17 full FP64 circuits with fusion disabled, the split-array NEON prototyp
 The full FP64 comparison used one worker and identical plans from the production compiler. Split-array NEON won 9 of 17 fusion-on circuits (1.037× median wall speedup) and 11 of 12 fusion-off phase cases (1.064× median wall speedup). Across all 29 cases, the median gate-time ratio was 1.010×. All 105 runs passed sampled-amplitude checks. The layout remains experimental, and the production default is unchanged.
 
 [Full 29-case timings and raw results](benchmark-results/general-cpu/26q-layout-full/REPORT.md)
+
+## December 10 26-qubit Rust vs Aer rerun
+
+Unmodified Rust won **60 of 62** same-precision comparisons across 31 saved
+entries. Both backends used one CPU worker. The median Aer/Rust wall-time ratio
+was **1.59× in FP64** and **1.91× in FP32**. All 93 sampled-amplitude checks
+against Aer FP64 passed.
+
+The only losing workload was `cx_stride_phase_512`. A separate experiment
+rewrote consecutive CX/Z blocks as a binary-linear map plus a sign parity.
+It reduced Rust's plan from 570 to 68 operations and beat Aer in both
+precisions. In three order-rotated trials, FP64 medians were 12.359 s for
+unmodified Rust, 2.041 s for the rewrite, and 3.032 s for Aer. FP32 medians
+were 8.283 s, 1.580 s, and 3.010 s, respectively. The experiment includes the
+rewrite time and leaves the production compiler unchanged.
+
+The first production patch should integrate the signed rewrite with the CX
+compression pass. Then target the narrow high-target diagonal and mixed-local
+margins, and specialize the recurring Ry/Rz-plus-CX block on the long
+random-matching circuit for the largest absolute time savings.
+
+[All timings and per-circuit next steps](benchmark-results/general-cpu/26q-aer-diagnosis-2026-12-10/REPORT.md) · [Reproduction instructions](BENCHMARKING.md#exact-saved-26-qubit-rust-vs-aer-suite)
+
+### Hardware profiling follow-up
+
+Fresh Instruments captures cover 12 of the 26-qubit workload/precision
+variants, with one simulator worker. The CX/Z rewrite was 6.05× faster in
+unprofiled FP64 timings even though its sampled data page-walk rate increased.
+The long random-matching profile put 92.8% of FP64 CPU samples in fused
+execution. These results favor removing passes and specializing the fused
+arithmetic before tuning TLB behavior or changing the state layout.
+
+[Hotspots, cache and TLB counters, and pinned Qiskit/Aer source review](benchmark-results/general-cpu/26q-cache-tlb-2026-12-10/REPORT.md)
+
+## December 10 production optimization follow-up
+
+The first production patch closes both losses in the saved one-worker 26-qubit
+suite. The signed CX/Z rewrite emits 72 gates and 68 execution operations
+from the 570-gate phase-stride input. The plain CX-stride control still
+executes 40 operations. All sampled complex amplitudes passed without phase
+alignment.
+
+| 26-qubit case | Precision | Pre-change Rust | Signed CX/Z Rust | Aer |
+|---|---|---:|---:|---:|
+| Phase stride | FP64 | 10.468 s | 1.775 s | 2.622 s |
+| Phase stride | FP32 | 6.638 s | 1.318 s | 2.453 s |
+| Plain CX stride | FP64 | 1.284 s | 1.332 s | 2.540 s |
+| Plain CX stride | FP32 | 1.038 s | 1.037 s | 2.401 s |
+
+These are fresh-state wall-time medians of three order-rotated trials with
+Qiskit 2.2.3 and Aer 0.17.2. Both simulators received the original gates.
+[Focused results](benchmark-results/general-cpu/26q-production-cx-z-2026-12-10/results.json)
+
+The four FP64 losses from the original 28-qubit one-worker screen were replayed
+on the exact inputs. Rust was ahead in each replay. The previously measured
+RZ losses did not reproduce on the pre-change binary either.
+
+| 28-qubit FP64 case | Pre-change Rust | Patched Rust | Aer |
+|---|---:|---:|---:|
+| Diagonal, global | 10.907 s | 6.903 s | 18.845 s |
+| Mixed, local | 16.675 s | 7.810 s | 19.705 s |
+| RZ, low wire | 15.362 s | 14.782 s | 21.143 s |
+| RZ, high wire | 15.132 s | 14.875 s | 22.683 s |
+
+28-qubit figures are single screening runs, not repeated-trial medians. The
+diagonal/RZ binary adds phase batching to the signed rewrite. The mixed-local
+binary also includes the real-coefficient H/Ry kernels and the fusion updates.
+[Diagonal and RZ results](benchmark-results/general-cpu/28q-production-followup-2026-12-10/diagonal-and-rz-1t/results.json) · [Mixed-local results](benchmark-results/general-cpu/28q-production-followup-2026-12-10/mixed-local-1t/results.json)
+
+The combined build won **60/60** comparisons in the 26-qubit one-worker
+regression screen. The median Aer/Rust ratio was **2.67× FP64** and
+**3.73× FP32**, with all 90 sampled-amplitude checks passing. This was one
+trial per workload and precision, and it excludes the 136-layer
+random-matching workload. On the shorter random-matching case, the combined
+build used 104 structured blocks and ran in 6.823 s FP64 versus Aer’s
+21.211 s. The stock compiler had used generic 4×4 updates for those blocks.
+[26-qubit regression screen](benchmark-results/general-cpu/26q-production-screen-2026-12-10/results.json)
+
+The four-worker replay independently verifies each backend’s worker count.
+The two 25-qubit Bell circuits use the historical 521-gate inputs and three
+trials. The deep 28-qubit rotation circuit uses its saved 3,116-gate input and
+one trial per precision. The new dependency planner cuts its plan from
+2,658 operations to 200.
+
+| Four-worker case | Precision | Patched Rust | Aer |
+|---|---|---:|---:|
+| 25q scrambled Bell | FP64 | 1.312 s | 3.012 s |
+| 25q random matching | FP64 | 1.454 s | 3.153 s |
+| 25q scrambled Bell, 350 layers | FP64 | 48.919 s | 140.463 s |
+| 28q deep global rotation | FP64 | 38.070 s | 57.465 s |
+| 28q deep global rotation | FP32 | 32.556 s | 51.865 s |
+
+The 350-layer circuit was measured once on each backend and all 67 probe
+amplitudes passed. At one worker, the two 521-gate circuits also led Aer at
+FP64 (3.447 s vs 9.420 s for scrambled Bell, and 3.463 s vs 9.143 s for random
+matching). The 700-layer circuit was not rerun.
+
+[25q Bell results](benchmark-results/general-cpu/historical-loss-replay-2026-12-10/25q-bell-4t-verified/results.json) · [25q 350-layer results](benchmark-results/general-cpu/historical-loss-replay-2026-12-10/25q-deep-bell-4t/results.json) · [28q deep rotation results](benchmark-results/general-cpu/historical-loss-replay-2026-12-10/28q-deep-rotation-4t/results.json)
+
+At four workers, the first combined build still lost the phase-stride FP64
+case (0.873 s Rust vs 0.822 s Aer). Fusing independent CX pairs into exact
+in-place permutations reduced the plan from 59 to 39 operations. In the
+fresh three-way replay, Rust’s FP64 median was 0.686 s, versus 0.876 s for the
+pre-pair build and 0.927 s for Aer. The FP32 medians were 0.366 s Rust and
+0.835 s Aer. The plain CX control also stayed ahead at both precisions.
+
+Only the two CX plans changed across the 31 saved 26-qubit entries after the
+pair pass. Both were replayed with the final binary at one and four workers
+and passed each amplitude check. [Four-worker CX replay](benchmark-results/general-cpu/historical-loss-replay-2026-12-10/26q-linear-pairs-4t/results.json) · [One-worker CX replay](benchmark-results/general-cpu/historical-loss-replay-2026-12-10/26q-linear-pairs-1t/results.json)
+
+The 5,479-gate deep global diagonal circuit now uses 18 operations, with
+one phase batch covering its 5,451 diagonal gates. A fresh four-worker Rust
+run took 1.889 s FP64 and 1.003 s FP32, with both probe sets matching saved
+Aer FP64 amplitudes. The Aer wall times of 283.060 s and 274.367 s are
+historical and were not retimed in this pass.
+[Rust rerun and saved Aer reference](benchmark-results/general-cpu/historical-loss-replay-2026-12-10/28q-deep-diagonal-rust-vs-saved-aer.json)
