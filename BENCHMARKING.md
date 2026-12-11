@@ -485,8 +485,12 @@ Rust beat Aer in 18 of 18 matched dense CPU comparisons by median wall time
 one and four workers, plus a separate 20-qubit FP64 replay of 136 layers of
 random matching. Each case used three order-rotated trials and checked raw
 complex probes against Aer FP64. The closest case was 24-qubit mixed-global
-FP64 with four workers, at 365 ms for Rust versus 436 ms for Aer. The 29-qubit
-FP64, four-worker loss has not been retested. [Dense CPU screen](benchmark-results/general-cpu/latency-dense-cpu-2026-12-11/dense-summary.json)
+FP64 with four workers, at 365 ms for Rust versus 436 ms for Aer. In a separate
+replay of the historical 29-qubit FP64, four-worker case, Rust won all three
+pairs, with medians of 28.659 s versus 63.350 s for Aer. All 201 complex
+probes passed and no new swap-outs occurred during the measured rounds.
+[Dense CPU screen](benchmark-results/general-cpu/latency-dense-cpu-2026-12-11/dense-summary.json) ·
+[29-qubit follow-up](benchmark-results/general-cpu/29q-random-matching-fp64-4t-2026-12-11/REPORT.md)
 
 Python callers can amortize executable startup with `RustRunner`. For the
 same pre-lowered two-qubit Bell request at 64 shots, restarting the worker
