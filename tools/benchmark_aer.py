@@ -16,6 +16,7 @@ import time
 
 import benchmark_sizes as sizes
 import compare_qiskit as reference
+from rust_jsonl import RustSession
 
 
 def entangled_gates(n, layers, seed, family):
@@ -76,33 +77,6 @@ def full_comparison(expected, actual, np):
     assert max_error < 1e-11 and fidelity > 1 - 1e-10
     return {'max_amplitude_error': max_error, 'aer_norm': an, 'rust_norm': bn,
             'normalized_fidelity': fidelity, 'amplitudes_compared': len(expected)}
-
-
-class RustSession:
-    def __init__(self, executable):
-        self.proc = subprocess.Popen([str(executable)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.PIPE, text=True, bufsize=1)
-
-    def run(self, request):
-        payload = json.dumps(request) + '\n'
-        start = time.perf_counter()
-        self.proc.stdin.write(payload); self.proc.stdin.flush()
-        line = self.proc.stdout.readline()
-        if not line:
-            raise RuntimeError('Rust worker exited: ' + self.proc.stderr.read())
-        value = json.loads(line)
-        elapsed = time.perf_counter() - start
-        if 'error' in value:
-            raise RuntimeError(value['error'])
-        return value, elapsed
-
-    def close(self):
-        self.proc.stdin.close()
-        try:
-            self.proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            self.proc.kill(); self.proc.wait()
-        self.proc.stdout.close(); self.proc.stderr.close()
 
 
 def make_backend(threads, fusion, AerSimulator):

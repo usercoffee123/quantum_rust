@@ -90,7 +90,25 @@ fn cli_thread_selection_and_validation() {
     assert_eq!(rows[0]["seconds"].as_array().unwrap().len(), 2);
     let (ok, rows) = run("{\"num_qubits\":1,\"gates\":[],\"threads\":0}\n");
     assert!(!ok);
-    assert!(rows[0]["error"].is_string());
+    assert_eq!(rows[0]["error"], "threads must be positive");
+}
+
+#[test]
+fn cli_serial_fallback_keeps_requested_workers_and_outputs() {
+    let request = json!({"num_qubits": 3, "threads": 4,
+        "gates": [{"gate":"h", "target":1}, {"gate":"cx", "control":1,"target":2}],
+        "fusion": true, "probe_indices": [0, 2, 6]});
+    let mut forced = request.clone();
+    forced["parallel_threshold"] = json!(0);
+    let (ok, rows) = run(&format!("{request}\n{forced}\n"));
+    assert!(ok);
+    assert_eq!(rows[0]["threads"], 4);
+    assert_eq!(rows[0]["parallel_threshold"], 65536);
+    assert_eq!(rows[1]["threads"], 4);
+    assert_eq!(rows[1]["parallel_threshold"], 0);
+    for key in ["amplitudes", "probabilities", "probes", "norm_sqr"] {
+        assert_eq!(rows[0][key], rows[1][key]);
+    }
 }
 
 #[test]

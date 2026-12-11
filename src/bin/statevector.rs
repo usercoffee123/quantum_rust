@@ -59,7 +59,9 @@ struct Request {
     benchmark: Option<Benchmark>,
 }
 fn run<A: Amplitude>(r: Request) -> Result<Value, Box<dyn std::error::Error>> {
-    let executor = CpuExecutor::new(r.threads)?.with_parallel_threshold(r.parallel_threshold);
+    if r.threads == 0 {
+        return Err("threads must be positive".into());
+    }
     let start = Instant::now();
     let compiled = if r.optimize || r.fusion {
         Some(CompiledCircuit::with_options(
@@ -74,13 +76,6 @@ fn run<A: Amplitude>(r: Request) -> Result<Value, Box<dyn std::error::Error>> {
         None
     };
     let compilation_seconds = start.elapsed().as_secs_f64();
-    let execute = |s: &mut TypedStateVector<A>| -> Result<(), SimError> {
-        if let Some(c) = &compiled {
-            executor.run_compiled(s, c)
-        } else {
-            executor.run(s, &r.gates)
-        }
-    };
     let mut state = TypedStateVector::<A>::with_memory_limit(r.num_qubits, r.memory_limit_bytes)?;
     if r.probe_indices
         .iter()
@@ -88,6 +83,20 @@ fn run<A: Amplitude>(r: Request) -> Result<Value, Box<dyn std::error::Error>> {
     {
         return Err("probe index outside state".into());
     }
+    // Small states run serially even when the request asks for multiple threads.
+    let gate_workers = if state.amplitudes().len() < r.parallel_threshold {
+        1
+    } else {
+        r.threads
+    };
+    let executor = CpuExecutor::new(gate_workers)?.with_parallel_threshold(r.parallel_threshold);
+    let execute = |s: &mut TypedStateVector<A>| -> Result<(), SimError> {
+        if let Some(c) = &compiled {
+            executor.run_compiled(s, c)
+        } else {
+            executor.run(s, &r.gates)
+        }
+    };
     let mut seconds = Vec::new();
     if let Some(b) = &r.benchmark {
         if b.repetitions == 0 || b.repetitions > 10000 || b.warmup > 10000 {

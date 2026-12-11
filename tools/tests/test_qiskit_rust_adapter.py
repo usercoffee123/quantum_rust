@@ -1,7 +1,7 @@
 """Integration checks against Qiskit Statevector and Aer, when installed."""
 import importlib.util
-from pathlib import Path
 import json
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -83,6 +83,57 @@ class QiskitRustAdapterTests(unittest.TestCase):
         self.assertEqual(sum(result["counts"].values()), 2048)
         self.assertLess(abs(result["counts"]["11"] / 2048 - 0.5), 0.05)
 
+    @unittest.skipUnless(HAS_AER, "requires Aer")
+    def test_nested_register_condition_preserves_bit_order_and_branch_writes(self):
+        from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
+        from qiskit.circuit import Clbit
+        from qiskit_aer import AerSimulator
+
+        q = QuantumRegister(3, "q")
+        bits = [Clbit() for _ in range(4)]
+        qc = QuantumCircuit(q, bits)
+        reg = ClassicalRegister(bits=[bits[3], bits[0]], name="reversed")
+        qc.add_register(reg)
+        qc.x(0)
+        qc.measure(0, bits[3])
+        with qc.if_test((reg, 1)) as otherwise:
+            qc.x(1)
+            qc.measure(1, bits[2])
+            with qc.if_test((bits[2], 1)):
+                qc.x(2)
+                qc.measure(2, bits[1])
+        with otherwise:
+            qc.reset(0)
+            qc.measure(0, bits[3])
+        expected = AerSimulator().run(qc, shots=64).result().data(0)["counts"]
+        program = adapter.to_program(qc, shots=64)
+        branch = program["instructions"][-1]
+        self.assertEqual((branch["mask"], branch["value"]), (0b1001, 0b1000))
+        actual = adapter.simulate(qc, shots=64, seed=12)
+        self.assertEqual(actual["execution_mode"], "trajectory")
+        self.assertEqual(actual["counts"], {"1110": 64})
+        # Aer get_counts() groups register bits and omits loose bits in this circuit.
+        self.assertEqual({hex(int(word, 2)): count for word, count in actual["counts"].items()},
+                         expected)
+
+    def test_gate_noise_inside_a_taken_branch_and_legacy_branch(self):
+        from qiskit import QuantumCircuit
+
+        qc = QuantumCircuit(1, 1)
+        with qc.if_test((qc.clbits[0], 0)):
+            qc.x(0)
+        qc.measure(0, 0)
+        rules = {"x": [{"kind": "pauli", "operand": 0, "x": 1.0}]}
+        self.assertEqual(adapter.simulate(qc, shots=16)["counts"], {"1": 16})
+        self.assertEqual(adapter.simulate(qc, shots=16, gate_errors=rules)["counts"], {"0": 16})
+
+        legacy = adapter.to_program(qc, shots=16)
+        legacy["instructions"][0] = {"op": "if", "bit": 0, "value": False,
+                                     "then_gates": [{"gate": "x", "target": 0}]}
+        with_noise = adapter.attach_gate_noise(legacy, rules)
+        self.assertEqual(legacy["instructions"][0]["op"], "if")
+        self.assertEqual(adapter.run_program(with_noise)["counts"], {"0": 16})
+
     def test_reject_unsupported_control_flow_by_position(self):
         from qiskit import QuantumCircuit
 
@@ -110,6 +161,20 @@ measure q -> c;
                 capture_output=True, text=True, check=True,
             )
         self.assertEqual(json.loads(result.stdout)["counts"], {"01": 64})
+
+    def test_qasm2_register_condition(self):
+        from qiskit import qasm2
+
+        circuit = qasm2.loads('''OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[2];
+creg c[2];
+x q[0];
+measure q[0] -> c[1];
+if(c==2) x q[1];
+measure q[1] -> c[0];
+''')
+        self.assertEqual(adapter.simulate(circuit, shots=32)["counts"], {"11": 32})
 
     def test_noise_rules_require_executable_gate_names_and_operands(self):
         from qiskit import QuantumCircuit

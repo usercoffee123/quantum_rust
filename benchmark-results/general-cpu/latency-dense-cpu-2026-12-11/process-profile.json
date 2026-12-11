@@ -1,0 +1,93 @@
+{
+  "counters": {
+    "baseline": [
+      {
+        "ru_utime": 0.309075,
+        "ru_stime": 0.469621,
+        "ru_nvcsw": 5000,
+        "ru_nivcsw": 50911
+      },
+      {
+        "ru_utime": 0.297935,
+        "ru_stime": 0.47853999999999997,
+        "ru_nvcsw": 5000,
+        "ru_nivcsw": 47353
+      },
+      {
+        "ru_utime": 0.276427,
+        "ru_stime": 0.4266789999999999,
+        "ru_nvcsw": 5000,
+        "ru_nivcsw": 50493
+      },
+      {
+        "ru_utime": 0.2692840000000001,
+        "ru_stime": 0.414463,
+        "ru_nvcsw": 5000,
+        "ru_nivcsw": 49597
+      }
+    ],
+    "patched": [
+      {
+        "ru_utime": 0.087768,
+        "ru_stime": 0.009873999999999999,
+        "ru_nvcsw": 5000,
+        "ru_nivcsw": 47
+      },
+      {
+        "ru_utime": 0.08259499999999997,
+        "ru_stime": 0.011523999999999979,
+        "ru_nvcsw": 5000,
+        "ru_nivcsw": 184
+      },
+      {
+        "ru_utime": 0.08505299999999993,
+        "ru_stime": 0.010839000000000043,
+        "ru_nvcsw": 5000,
+        "ru_nivcsw": 125
+      },
+      {
+        "ru_utime": 0.08503600000000011,
+        "ru_stime": 0.009525999999999923,
+        "ru_nvcsw": 5000,
+        "ru_nivcsw": 17
+      }
+    ]
+  },
+  "request": {
+    "num_qubits": 12,
+    "gates": [
+      {
+        "gate": "h",
+        "target": 0
+      },
+      {
+        "gate": "cx",
+        "control": 0,
+        "target": 11
+      },
+      {
+        "gate": "ry",
+        "target": 0,
+        "theta": 0.31
+      },
+      {
+        "gate": "rz",
+        "target": 11,
+        "theta": 0.17
+      }
+    ],
+    "precision": "f64",
+    "fusion": true,
+    "include_state": false,
+    "include_norm": false,
+    "probe_indices": [
+      0,
+      1,
+      2048,
+      2049
+    ],
+    "threads": 4
+  },
+  "rounds": 4,
+  "repetitions": 5000
+}

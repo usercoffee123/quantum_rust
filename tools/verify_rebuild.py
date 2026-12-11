@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import platform
 import statistics
-import subprocess
 import sys
 import tempfile
 import time
@@ -22,36 +21,10 @@ import numpy as np
 import qiskit
 from qiskit import QuantumCircuit
 from qiskit.quantum_info import Statevector
+from rust_jsonl import RustSession
 
 ref.np, ref.qiskit, ref.QuantumCircuit, ref.Statevector = np, qiskit, QuantumCircuit, Statevector
 ROOT = ref.ROOT
-
-
-class Session:
-    def __init__(self, binary):
-        self.proc = subprocess.Popen([str(binary)], stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, text=True, bufsize=1)
-
-    def run(self, request):
-        payload = json.dumps(request) + '\n'
-        start = time.perf_counter()
-        self.proc.stdin.write(payload)
-        self.proc.stdin.flush()
-        line = self.proc.stdout.readline()
-        if not line:
-            raise RuntimeError('Rust worker exited unexpectedly')
-        value = json.loads(line)
-        elapsed = time.perf_counter() - start
-        if 'error' in value:
-            raise RuntimeError(value['error'])
-        return value, elapsed
-
-    def close(self):
-        self.proc.stdin.close()
-        self.proc.wait(timeout=30)
-        self.proc.stdout.close()
-        if self.proc.returncode:
-            raise RuntimeError('Rust worker returned nonzero exit status')
 
 
 def parity(session):
@@ -173,7 +146,7 @@ def main():
         tmp.write_text(json.dumps(result, indent=2) + '\n')
         tmp.replace(args.output)
 
-    session = Session(binary)
+    session = RustSession(binary)
     try:
         if args.mode in ('parity', 'all'):
             result['parity'] = parity(session)

@@ -121,40 +121,7 @@ impl<A: Amplitude> Runner<'_, A> {
         let mut word = 0u64;
         let mut rng = Rng::for_shot(self.seed, shot);
         let readout = &self.plan.readout;
-        for step in body {
-            match step {
-                Step::Gates(circuit) => executor.run_compiled(state, circuit)?,
-                Step::Measure(instruction) => {
-                    measure_into(state, *instruction, readout, &mut word, &mut rng)?
-                }
-                Step::Reset(q) => {
-                    if measure(state, *q, &mut rng)? {
-                        executor.run(state, &[Gate::X { target: *q }])?;
-                    }
-                }
-                Step::If {
-                    bit,
-                    value,
-                    yes,
-                    no,
-                } => {
-                    let branch = if (word >> bit & 1 != 0) == *value {
-                        yes
-                    } else {
-                        no
-                    };
-                    executor.run_compiled(state, &branch.gates)?;
-                    if branch.phase != 0. {
-                        let coefficient = A::coefficient(Complex64::from_polar(1., branch.phase));
-                        for a in &mut state.data {
-                            *a = A::store(coefficient * a.load());
-                        }
-                    }
-                }
-                Step::Save(label, query) => save(label, query, state)?,
-                Step::Channel(channel) => channel.apply(executor, state, &mut rng)?,
-            }
-        }
+        self.run_steps(body, executor, state, &mut word, &mut rng, &mut save)?;
         let norm = if self.joint_tail || !observations.is_empty() {
             valid_norm(state.norm_sqr())?
         } else {
@@ -180,6 +147,48 @@ impl<A: Amplitude> Runner<'_, A> {
             }
         }
         Ok(word)
+    }
+
+    fn run_steps(
+        &self,
+        body: &[Step<'_>],
+        executor: &CpuExecutor,
+        state: &mut TypedStateVector<A>,
+        word: &mut u64,
+        rng: &mut Rng,
+        save: &mut impl FnMut(&str, &Query, &TypedStateVector<A>) -> Result<(), SimError>,
+    ) -> Result<(), SimError> {
+        for step in body {
+            match step {
+                Step::Gates(circuit) => executor.run_compiled(state, circuit)?,
+                Step::Measure(instruction) => {
+                    measure_into(state, *instruction, &self.plan.readout, word, rng)?
+                }
+                Step::Reset(q) => {
+                    if measure(state, *q, rng)? {
+                        executor.run(state, &[Gate::X { target: *q }])?;
+                    }
+                }
+                Step::If {
+                    mask,
+                    value,
+                    yes,
+                    no,
+                } => {
+                    let branch = if *word & mask == *value { yes } else { no };
+                    self.run_steps(&branch.body, executor, state, word, rng, save)?;
+                    if branch.phase != 0. {
+                        let coefficient = A::coefficient(Complex64::from_polar(1., branch.phase));
+                        for a in &mut state.data {
+                            *a = A::store(coefficient * a.load());
+                        }
+                    }
+                }
+                Step::Save(label, query) => save(label, query, state)?,
+                Step::Channel(channel) => channel.apply(executor, state, rng)?,
+            }
+        }
+        Ok(())
     }
 
     pub fn run_parallel(

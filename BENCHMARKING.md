@@ -469,6 +469,40 @@ and 0.683 s and 0.685 s for phase-stride. These are two representative
 regression checks, not a full new suite.
 [Raw results](benchmark-results/program-v1-regression-2026-12-10/results.json)
 
+## December 11 CPU and Python latency checks
+
+The legacy CLI now skips Rayon pool creation below its existing parallel
+threshold. In 240 interleaved warm 12-qubit FP64 comparisons with four
+requested workers, median JSONL request time fell from 46.96 µs to 28.04 µs.
+The gate timer stayed at 9.58 µs and the probes matched exactly. Across bursts
+of 5,000 requests, median system CPU time fell from 448 ms to 10.4 ms. This
+measures thread startup and teardown overhead, not a faster gate kernel.
+[Legacy latency](benchmark-results/general-cpu/latency-dense-cpu-2026-12-11/legacy-latency.json) ·
+[Process counters](benchmark-results/general-cpu/latency-dense-cpu-2026-12-11/process-profile.json)
+
+Rust beat Aer in 18 of 18 matched dense CPU comparisons by median wall time
+(1.19× to 4.89×). The screen ran four 24-qubit workloads in FP32 and FP64 at
+one and four workers, plus a separate 20-qubit FP64 replay of 136 layers of
+random matching. Each case used three order-rotated trials and checked raw
+complex probes against Aer FP64. The closest case was 24-qubit mixed-global
+FP64 with four workers, at 365 ms for Rust versus 436 ms for Aer. The 29-qubit
+FP64, four-worker loss has not been retested. [Dense CPU screen](benchmark-results/general-cpu/latency-dense-cpu-2026-12-11/dense-summary.json)
+
+Python callers can amortize executable startup with `RustRunner`. For the
+same pre-lowered two-qubit Bell request at 64 shots, restarting the worker
+took 2.240 ms median versus 0.058 ms using an open worker in 31 alternating
+pairs. Seeded counts matched. An eight-circuit bound parameter sweep took
+18.188 ms using repeated one-shot calls and 0.455 ms using `run_many`, with
+Qiskit lowering alone taking 0.106 ms per sweep. Opening and closing the
+worker are excluded from the warm measurements. These are Rust adapter
+measurements, not comparisons with Aer. [Runner samples](benchmark-results/qiskit-runner/results.json)
+
+```sh
+cargo build --release --locked --offline --bin statevector
+.venv-rebuild/bin/python -B tools/benchmark_qiskit_runner.py \
+  --output benchmark-results/qiskit-runner/results.json
+```
+
 ## Shared prefixes and parallel trajectory shots
 
 [The trajectory benchmark](tools/benchmark_noisy_trajectories.py) runs the

@@ -26,6 +26,11 @@ import sys
 import tempfile
 import time
 
+if __package__:
+    from .rust_jsonl import RustSession
+else:
+    from rust_jsonl import RustSession
+
 ROOT = Path(__file__).resolve().parents[1]
 MIB = 1 << 20
 LIMITS = {'f64': (1e-10, 1e-10, 1e-10), 'f32': (3e-5, 3e-5, 1e-5),
@@ -213,40 +218,6 @@ def write_outputs(directory, report):
         if row.get('reason'):
             text.append(f"- {row['id']}: {row['status']}: {row['reason']}")
     (directory / 'REPORT.md').write_text('\n'.join(text) + '\n')
-
-
-class RustSession:
-    """One native process; each line creates a new state and execution context."""
-    def __init__(self, binary, *args):
-        self.proc = subprocess.Popen([str(binary), *map(str, args)], stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     text=True, bufsize=1)
-
-    def run(self, request):
-        encoded = json.dumps(request) + '\n'
-        start = time.perf_counter()
-        self.proc.stdin.write(encoded)
-        self.proc.stdin.flush()
-        line = self.proc.stdout.readline()
-        if not line:
-            raise RuntimeError('Rust worker stopped: ' + self.proc.stderr.read())
-        value = json.loads(line)
-        elapsed = time.perf_counter() - start
-        if 'error' in value:
-            raise RuntimeError(value['error'])
-        return value, elapsed
-
-    def close(self):
-        self.proc.stdin.close()
-        try:
-            self.proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            self.proc.kill()
-            self.proc.wait()
-        self.proc.stdout.close()
-        self.proc.stderr.close()
-        if self.proc.returncode:
-            raise RuntimeError(f'Rust exited {self.proc.returncode}')
 
 
 def accuracy(actual, expected, precision, norm=None):

@@ -1,0 +1,762 @@
+{
+  "24q-1t": {
+    "config": {
+      "qubits": 24,
+      "platform": "macOS-27.2.1-arm64-arm-64bit",
+      "threads": 1,
+      "rounds": 3,
+      "qiskit": "2.2.3",
+      "aer": "0.17.2",
+      "numpy": "2.0.2",
+      "git_head": "664a81bcb247a78198aa4ec43cfdab73afdbd3c1",
+      "rust_sha256": "db5e8cb0bc41244dc5afc2277e030431a5a3ace0840228e6bdca3b5db1c77966",
+      "workload_sha256": "7225b389a663d1581c088540b10cbfd7fba7447b49255e322a5736e79affee24",
+      "thread_environment": {
+        "OMP_NUM_THREADS": "1",
+        "OMP_THREAD_LIMIT": "1",
+        "OPENBLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "VECLIB_MAXIMUM_THREADS": "1",
+        "BLIS_NUM_THREADS": "1",
+        "RAYON_NUM_THREADS": "1"
+      }
+    },
+    "raw_results_sha256": "0c78dc8d30b0a49ccd58cb90801b2e0931f05198c3ab013fd30e8c7860c3c5a6",
+    "rows": [
+      {
+        "case": "cx_stride_phase_512",
+        "gates": 568,
+        "precision": "f64",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          33,
+          33,
+          33
+        ],
+        "aer_workers": [
+          1,
+          1,
+          1
+        ],
+        "rust_request_seconds": [
+          0.236641875,
+          0.19660866599999993,
+          0.197749167
+        ],
+        "aer_request_seconds": [
+          0.582857583,
+          0.5479679580000001,
+          0.5584094589999995
+        ],
+        "rust_gate_seconds": [
+          0.223558167,
+          0.193913042,
+          0.194964625
+        ],
+        "rust_median_seconds": 0.197749167,
+        "aer_median_seconds": 0.5584094589999995,
+        "aer_over_rust": 2.823827111241381,
+        "max_probe_error": 1.0408340855860843e-17,
+        "max_relative_l2_error": 3.3474483693592255e-16
+      },
+      {
+        "case": "cx_stride_phase_512",
+        "gates": 568,
+        "precision": "f32",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          33,
+          33,
+          33
+        ],
+        "aer_workers": [
+          1,
+          1,
+          1
+        ],
+        "rust_request_seconds": [
+          0.12827083299999997,
+          0.11880841700000033,
+          0.11347945899999967
+        ],
+        "aer_request_seconds": [
+          0.5539387920000001,
+          0.5461027089999999,
+          0.5471378329999999
+        ],
+        "rust_gate_seconds": [
+          0.118990083,
+          0.117413083,
+          0.112118583
+        ],
+        "rust_median_seconds": 0.11880841700000033,
+        "aer_median_seconds": 0.5471378329999999,
+        "aer_over_rust": 4.605211034837694,
+        "max_probe_error": 1.862645152700404e-09,
+        "max_relative_l2_error": 1.1920928951713813e-07
+      },
+      {
+        "case": "mixed-local",
+        "gates": 88,
+        "precision": "f64",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          28,
+          28,
+          28
+        ],
+        "aer_workers": [
+          1,
+          1,
+          1
+        ],
+        "rust_request_seconds": [
+          0.45518483300000057,
+          0.45668720900000004,
+          0.45989400000000025
+        ],
+        "aer_request_seconds": [
+          1.078996417,
+          1.0938813750000005,
+          1.0871732919999992
+        ],
+        "rust_gate_seconds": [
+          0.452473459,
+          0.454195875,
+          0.457359542
+        ],
+        "rust_median_seconds": 0.45668720900000004,
+        "aer_median_seconds": 1.0871732919999992,
+        "aer_over_rust": 2.3805643569053827,
+        "max_probe_error": 2.040634395914161e-18,
+        "max_relative_l2_error": 1.614679589631981e-15
+      },
+      {
+        "case": "mixed-local",
+        "gates": 88,
+        "precision": "f32",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          28,
+          28,
+          28
+        ],
+        "aer_workers": [
+          1,
+          1,
+          1
+        ],
+        "rust_request_seconds": [
+          0.33261845899999987,
+          0.33738266699999997,
+          0.33638866700000136
+        ],
+        "aer_request_seconds": [
+          1.050738,
+          1.0665815829999996,
+          1.0556113750000016
+        ],
+        "rust_gate_seconds": [
+          0.331211625,
+          0.33605475,
+          0.335044541
+        ],
+        "rust_median_seconds": 0.33638866700000136,
+        "aer_median_seconds": 1.0556113750000016,
+        "aer_over_rust": 3.1380705670443922,
+        "max_probe_error": 3.195064931839191e-10,
+        "max_relative_l2_error": 2.801644182428412e-07
+      },
+      {
+        "case": "mixed-global",
+        "gates": 88,
+        "precision": "f64",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          66,
+          66,
+          66
+        ],
+        "aer_workers": [
+          1,
+          1,
+          1
+        ],
+        "rust_request_seconds": [
+          0.4491453340000007,
+          0.4443924579999994,
+          0.4482519580000002
+        ],
+        "aer_request_seconds": [
+          1.3844396670000005,
+          1.3687858749999968,
+          1.3710927089999991
+        ],
+        "rust_gate_seconds": [
+          0.446597958,
+          0.441921042,
+          0.445706875
+        ],
+        "rust_median_seconds": 0.4482519580000002,
+        "aer_median_seconds": 1.3710927089999991,
+        "aer_over_rust": 3.0587545342077425,
+        "max_probe_error": 1.0127284044068508e-18,
+        "max_relative_l2_error": 1.2531972890427463e-15
+      },
+      {
+        "case": "mixed-global",
+        "gates": 88,
+        "precision": "f32",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          66,
+          66,
+          66
+        ],
+        "aer_workers": [
+          1,
+          1,
+          1
+        ],
+        "rust_request_seconds": [
+          0.28424900000000086,
+          0.28672908400000097,
+          0.2831052910000018
+        ],
+        "aer_request_seconds": [
+          1.3777753750000006,
+          1.3886150000000015,
+          1.3941624580000003
+        ],
+        "rust_gate_seconds": [
+          0.283017375,
+          0.285402792,
+          0.281641542
+        ],
+        "rust_median_seconds": 0.28424900000000086,
+        "aer_median_seconds": 1.3886150000000015,
+        "aer_over_rust": 4.885206280409069,
+        "max_probe_error": 1.109354964522666e-10,
+        "max_relative_l2_error": 2.0889589874736009e-07
+      },
+      {
+        "case": "random_matching_8_layers",
+        "gates": 504,
+        "precision": "f64",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          120,
+          120,
+          120
+        ],
+        "aer_workers": [
+          1,
+          1,
+          1
+        ],
+        "rust_request_seconds": [
+          1.5633741659999991,
+          1.5516982500000012,
+          1.5567192090000006
+        ],
+        "aer_request_seconds": [
+          4.575509209,
+          4.605033625000004,
+          4.604936875
+        ],
+        "rust_gate_seconds": [
+          1.560678792,
+          1.5490125,
+          1.5541227499999999
+        ],
+        "rust_median_seconds": 1.5567192090000006,
+        "aer_median_seconds": 4.604936875,
+        "aer_over_rust": 2.9581037147721085,
+        "max_probe_error": 1.0525699148512682e-18,
+        "max_relative_l2_error": 1.798808981319185e-15
+      },
+      {
+        "case": "random_matching_8_layers",
+        "gates": 504,
+        "precision": "f32",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          120,
+          120,
+          120
+        ],
+        "aer_workers": [
+          1,
+          1,
+          1
+        ],
+        "rust_request_seconds": [
+          1.464982874999997,
+          1.4861772080000009,
+          1.473111957999997
+        ],
+        "aer_request_seconds": [
+          4.5290824170000015,
+          4.53821825,
+          4.533633041999998
+        ],
+        "rust_gate_seconds": [
+          1.463513292,
+          1.484749584,
+          1.465791167
+        ],
+        "rust_median_seconds": 1.473111957999997,
+        "aer_median_seconds": 4.533633041999998,
+        "aer_over_rust": 3.077588921452505,
+        "max_probe_error": 3.282099681216937e-10,
+        "max_relative_l2_error": 5.93756090817326e-07
+      }
+    ]
+  },
+  "24q-4t": {
+    "config": {
+      "qubits": 24,
+      "platform": "macOS-27.2.1-arm64-arm-64bit",
+      "threads": 4,
+      "rounds": 3,
+      "qiskit": "2.2.3",
+      "aer": "0.17.2",
+      "numpy": "2.0.2",
+      "git_head": "664a81bcb247a78198aa4ec43cfdab73afdbd3c1",
+      "rust_sha256": "db5e8cb0bc41244dc5afc2277e030431a5a3ace0840228e6bdca3b5db1c77966",
+      "workload_sha256": "7225b389a663d1581c088540b10cbfd7fba7447b49255e322a5736e79affee24",
+      "thread_environment": {
+        "OMP_NUM_THREADS": "4",
+        "OMP_THREAD_LIMIT": "4",
+        "OPENBLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "VECLIB_MAXIMUM_THREADS": "1",
+        "BLIS_NUM_THREADS": "1",
+        "RAYON_NUM_THREADS": "1"
+      },
+      "aer_extension_sha256": "d7ffa2980dc6809a50b11cd0f89f59d140f1b6383099d9f2cd5055c25f44ee26"
+    },
+    "raw_results_sha256": "00378364487a3727b1d0a1862f656e3f56f1efa83055f6da919b24a4332d244d",
+    "rows": [
+      {
+        "case": "cx_stride_phase_512",
+        "gates": 568,
+        "precision": "f64",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          33,
+          33,
+          33
+        ],
+        "aer_workers": [
+          4,
+          4,
+          4
+        ],
+        "rust_request_seconds": [
+          0.15521175,
+          0.14616074999999995,
+          0.1462043340000001
+        ],
+        "aer_request_seconds": [
+          0.18041462500000005,
+          0.176430792,
+          0.17315220800000009
+        ],
+        "rust_gate_seconds": [
+          0.142429125,
+          0.143284625,
+          0.143548125
+        ],
+        "rust_median_seconds": 0.1462043340000001,
+        "aer_median_seconds": 0.176430792,
+        "aer_over_rust": 1.2067411900388663,
+        "max_probe_error": 1.0408340855860843e-17,
+        "max_relative_l2_error": 3.3474483693592255e-16
+      },
+      {
+        "case": "cx_stride_phase_512",
+        "gates": 568,
+        "precision": "f32",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          33,
+          33,
+          33
+        ],
+        "aer_workers": [
+          4,
+          4,
+          4
+        ],
+        "rust_request_seconds": [
+          0.07899716700000003,
+          0.0757138329999999,
+          0.07523233299999998
+        ],
+        "aer_request_seconds": [
+          0.17411716599999993,
+          0.1822290419999999,
+          0.1860227080000001
+        ],
+        "rust_gate_seconds": [
+          0.071611875,
+          0.074190208,
+          0.073553334
+        ],
+        "rust_median_seconds": 0.0757138329999999,
+        "aer_median_seconds": 0.1822290419999999,
+        "aer_over_rust": 2.4068130588501595,
+        "max_probe_error": 1.862645152700404e-09,
+        "max_relative_l2_error": 1.1920928951713813e-07
+      },
+      {
+        "case": "mixed-local",
+        "gates": 88,
+        "precision": "f64",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          28,
+          28,
+          28
+        ],
+        "aer_workers": [
+          4,
+          4,
+          4
+        ],
+        "rust_request_seconds": [
+          0.22254254200000023,
+          0.23640908399999994,
+          0.2711399590000001
+        ],
+        "aer_request_seconds": [
+          0.3315242920000001,
+          0.425863584,
+          0.5065980830000001
+        ],
+        "rust_gate_seconds": [
+          0.219977667,
+          0.233508708,
+          0.268342167
+        ],
+        "rust_median_seconds": 0.23640908399999994,
+        "aer_median_seconds": 0.425863584,
+        "aer_over_rust": 1.8013841803134778,
+        "max_probe_error": 2.040634395914161e-18,
+        "max_relative_l2_error": 1.614679589631981e-15
+      },
+      {
+        "case": "mixed-local",
+        "gates": 88,
+        "precision": "f32",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          28,
+          28,
+          28
+        ],
+        "aer_workers": [
+          4,
+          4,
+          4
+        ],
+        "rust_request_seconds": [
+          0.14069370800000014,
+          0.14730424999999991,
+          0.1669165829999999
+        ],
+        "aer_request_seconds": [
+          0.3487500419999998,
+          0.38207029199999987,
+          0.4459600419999994
+        ],
+        "rust_gate_seconds": [
+          0.138803416,
+          0.143492834,
+          0.164536625
+        ],
+        "rust_median_seconds": 0.14730424999999991,
+        "aer_median_seconds": 0.38207029199999987,
+        "aer_over_rust": 2.5937492774308963,
+        "max_probe_error": 3.195064931839191e-10,
+        "max_relative_l2_error": 2.801644182428412e-07
+      },
+      {
+        "case": "mixed-global",
+        "gates": 88,
+        "precision": "f64",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          66,
+          66,
+          66
+        ],
+        "aer_workers": [
+          4,
+          4,
+          4
+        ],
+        "rust_request_seconds": [
+          0.41609499999999944,
+          0.3646808330000004,
+          0.3236247499999987
+        ],
+        "aer_request_seconds": [
+          0.5073434169999995,
+          0.43577541599999847,
+          0.4350660830000006
+        ],
+        "rust_gate_seconds": [
+          0.412435,
+          0.361528375,
+          0.32061025
+        ],
+        "rust_median_seconds": 0.3646808330000004,
+        "aer_median_seconds": 0.43577541599999847,
+        "aer_over_rust": 1.1949501497381902,
+        "max_probe_error": 1.0127284044068508e-18,
+        "max_relative_l2_error": 1.2531972890427463e-15
+      },
+      {
+        "case": "mixed-global",
+        "gates": 88,
+        "precision": "f32",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          66,
+          66,
+          66
+        ],
+        "aer_workers": [
+          4,
+          4,
+          4
+        ],
+        "rust_request_seconds": [
+          0.19176679200000013,
+          0.21499620799999875,
+          0.16935845800000138
+        ],
+        "aer_request_seconds": [
+          0.5694239589999999,
+          0.5872600419999996,
+          0.431150542000001
+        ],
+        "rust_gate_seconds": [
+          0.190083,
+          0.21336125,
+          0.167928166
+        ],
+        "rust_median_seconds": 0.19176679200000013,
+        "aer_median_seconds": 0.5694239589999999,
+        "aer_over_rust": 2.969356441025511,
+        "max_probe_error": 1.109354964522666e-10,
+        "max_relative_l2_error": 2.0889589874736009e-07
+      },
+      {
+        "case": "random_matching_8_layers",
+        "gates": 504,
+        "precision": "f64",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          120,
+          120,
+          120
+        ],
+        "aer_workers": [
+          4,
+          4,
+          4
+        ],
+        "rust_request_seconds": [
+          0.6390611659999994,
+          0.6638711659999998,
+          1.728436000000002
+        ],
+        "aer_request_seconds": [
+          1.462519125,
+          1.455745541999999,
+          1.517175334000001
+        ],
+        "rust_gate_seconds": [
+          0.636342292,
+          0.660995917,
+          1.724865125
+        ],
+        "rust_median_seconds": 0.6638711659999998,
+        "aer_median_seconds": 1.462519125,
+        "aer_over_rust": 2.2030164885938133,
+        "max_probe_error": 1.0525699148512682e-18,
+        "max_relative_l2_error": 1.798808981319185e-15
+      },
+      {
+        "case": "random_matching_8_layers",
+        "gates": 504,
+        "precision": "f32",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          120,
+          120,
+          120
+        ],
+        "aer_workers": [
+          4,
+          4,
+          4
+        ],
+        "rust_request_seconds": [
+          0.4774810830000007,
+          0.4846418340000014,
+          0.4846442909999986
+        ],
+        "aer_request_seconds": [
+          1.480478957999999,
+          1.4388994160000017,
+          1.809512583
+        ],
+        "rust_gate_seconds": [
+          0.475755042,
+          0.483134333,
+          0.483061708
+        ],
+        "rust_median_seconds": 0.4846418340000014,
+        "aer_median_seconds": 1.480478957999999,
+        "aer_over_rust": 3.0547898553883295,
+        "max_probe_error": 3.282099681216937e-10,
+        "max_relative_l2_error": 5.93756090817326e-07
+      }
+    ]
+  },
+  "20q-long-1t": {
+    "config": {
+      "qubits": 20,
+      "platform": "macOS-27.2.1-arm64-arm-64bit",
+      "threads": 1,
+      "rounds": 3,
+      "qiskit": "2.2.3",
+      "aer": "0.17.2",
+      "numpy": "2.0.2",
+      "git_head": "664a81bcb247a78198aa4ec43cfdab73afdbd3c1",
+      "rust_sha256": "db5e8cb0bc41244dc5afc2277e030431a5a3ace0840228e6bdca3b5db1c77966",
+      "workload_sha256": "32ece9251879c174780975d2e758553488fe50517452824b75c71d63d50c16fa",
+      "thread_environment": {
+        "OMP_NUM_THREADS": "1",
+        "OMP_THREAD_LIMIT": "1",
+        "OPENBLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "VECLIB_MAXIMUM_THREADS": "1",
+        "BLIS_NUM_THREADS": "1",
+        "RAYON_NUM_THREADS": "1"
+      },
+      "precisions": [
+        "f64"
+      ]
+    },
+    "raw_results_sha256": "fc7bba06c4f8e29bcbc0c700e009699047f72a8eca1854677e1c9932401075f8",
+    "rows": [
+      {
+        "case": "random_matching_136_layers",
+        "gates": 6820,
+        "precision": "f64",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          1307,
+          1307,
+          1307
+        ],
+        "aer_workers": [
+          1,
+          1,
+          1
+        ],
+        "rust_request_seconds": [
+          1.871337208,
+          1.4451085,
+          1.3211482499999985
+        ],
+        "aer_request_seconds": [
+          6.157725833000001,
+          5.834121999999999,
+          3.994587667000001
+        ],
+        "rust_gate_seconds": [
+          1.868217666,
+          1.442282334,
+          1.319239125
+        ],
+        "rust_median_seconds": 1.4451085,
+        "aer_median_seconds": 5.834121999999999,
+        "aer_over_rust": 4.037151535680539,
+        "max_probe_error": 1.4885586489285576e-17,
+        "max_relative_l2_error": 6.856147731683192e-15
+      }
+    ]
+  },
+  "20q-long-4t": {
+    "config": {
+      "qubits": 20,
+      "platform": "macOS-27.2.1-arm64-arm-64bit",
+      "threads": 4,
+      "rounds": 3,
+      "qiskit": "2.2.3",
+      "aer": "0.17.2",
+      "numpy": "2.0.2",
+      "git_head": "664a81bcb247a78198aa4ec43cfdab73afdbd3c1",
+      "rust_sha256": "db5e8cb0bc41244dc5afc2277e030431a5a3ace0840228e6bdca3b5db1c77966",
+      "workload_sha256": "32ece9251879c174780975d2e758553488fe50517452824b75c71d63d50c16fa",
+      "thread_environment": {
+        "OMP_NUM_THREADS": "4",
+        "OMP_THREAD_LIMIT": "4",
+        "OPENBLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "VECLIB_MAXIMUM_THREADS": "1",
+        "BLIS_NUM_THREADS": "1",
+        "RAYON_NUM_THREADS": "1"
+      },
+      "aer_extension_sha256": "d7ffa2980dc6809a50b11cd0f89f59d140f1b6383099d9f2cd5055c25f44ee26",
+      "precisions": [
+        "f64"
+      ]
+    },
+    "raw_results_sha256": "39e0ab84aee43e6574273bb4e9754b620c3e9932923d892fbfcd582c82272d30",
+    "rows": [
+      {
+        "case": "random_matching_136_layers",
+        "gates": 6820,
+        "precision": "f64",
+        "probe_count": 67,
+        "rust_execution_operations": [
+          1307,
+          1307,
+          1307
+        ],
+        "aer_workers": [
+          4,
+          4,
+          4
+        ],
+        "rust_request_seconds": [
+          0.40226808299999994,
+          0.4392612910000002,
+          0.39994379200000063
+        ],
+        "aer_request_seconds": [
+          1.318382083,
+          1.3469287079999999,
+          1.3526911249999998
+        ],
+        "rust_gate_seconds": [
+          0.399258375,
+          0.43667525,
+          0.397638666
+        ],
+        "rust_median_seconds": 0.40226808299999994,
+        "aer_median_seconds": 1.3469287079999999,
+        "aer_over_rust": 3.348336010043332,
+        "max_probe_error": 1.4885586489285576e-17,
+        "max_relative_l2_error": 6.856147731683192e-15
+      }
+    ]
+  }
+}

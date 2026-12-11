@@ -3,6 +3,7 @@
 
 import argparse
 import json
+from operator import index as integer_index
 from pathlib import Path
 import subprocess
 
@@ -47,6 +48,25 @@ class _Lower:
             return {"gate": "u", "target": wires[0], "matrix": matrix}
         return None
 
+    def condition(self, circuit, bits, condition):
+        if not isinstance(condition, tuple):
+            raise UnsupportedInstruction("if_else needs a classical bit or register equality")
+        operand, value = condition
+        if isinstance(operand, self.clbit_type):
+            operand = (operand,)
+        elif not isinstance(operand, self.creg_type):
+            raise UnsupportedInstruction("if_else needs a classical bit or register equality")
+        value = integer_index(value)
+        if len(operand) == 0 or not 0 <= value < (1 << len(operand)):
+            raise UnsupportedInstruction("if_else value must fit the classical bit or register")
+        mask = positioned_value = 0
+        for index, bit in enumerate(operand):
+            flag = 1 << bits[circuit.find_bit(bit).index]
+            mask |= flag
+            if (value >> index) & 1:
+                positioned_value |= flag
+        return mask, positioned_value
+
     def lower(self, circuit, wires, bits, *, gates_only=False, basis_only=False):
         from qiskit.exceptions import QiskitError
 
@@ -67,19 +87,11 @@ class _Lower:
                 elif not gates_only and isinstance(op, self.reset_type):
                     result.append({"op": "reset", "qubit": qargs[0]})
                 elif not gates_only and isinstance(op, self.if_type):
-                    condition = op.condition
-                    if not isinstance(condition, tuple):
-                        raise UnsupportedInstruction("if_else needs a single classical-bit equality")
-                    bit, value = condition
-                    if isinstance(bit, self.creg_type) and len(bit) == 1:
-                        bit = bit[0]
-                    if not isinstance(bit, self.clbit_type) or value not in (0, 1):
-                        raise UnsupportedInstruction("if_else needs a single classical-bit equality")
-                    candidate = {"op": "if", "bit": bits[circuit.find_bit(bit).index],
-                                 "value": bool(value)}
+                    mask, value = self.condition(circuit, bits, op.condition)
+                    candidate = {"op": "if_else", "mask": mask, "value": value}
                     for branch, block in zip(("then", "else"), op.blocks):
-                        gates, branch_phase = self.lower(block, qargs, cargs, gates_only=True)
-                        candidate[f"{branch}_gates"] = [item["gate"] for item in gates]
+                        instructions, branch_phase = self.lower(block, qargs, cargs)
+                        candidate[f"{branch}_instructions"] = instructions
                         candidate[f"{branch}_phase"] = branch_phase
                     result.append(candidate)
                 elif isinstance(op, self.gate_type) and not basis_only and not cargs:
@@ -138,19 +150,32 @@ def attach_gate_noise(program, gate_errors):
     if set(gate_errors) - (set(BASIS) | {"u"}):
         raise ValueError("gate noise rules must name lowered Rust gates")
 
-    def applies(gate):
-        return gate["gate"] in gate_errors
-
-    instructions = []
-    for item in program["instructions"]:
-        instructions.append(item)
-        if item["op"] == "if" and any(applies(g) for g in
-                                      (*item["then_gates"], *item.get("else_gates", ()))):
-            raise UnsupportedInstruction("gate noise within a conditional branch is not supported")
-        if item["op"] == "gate" and applies(item["gate"]):
+    def with_noise(instructions):
+        for item in instructions:
+            if item["op"] == "if_else":
+                item = dict(item)
+                for branch in ("then_instructions", "else_instructions"):
+                    if branch in item:
+                        item[branch] = list(with_noise(item[branch]))
+            elif item["op"] == "if" and any(
+                gate["gate"] in gate_errors
+                for key in ("then_gates", "else_gates") for gate in item.get(key, ())
+            ):
+                # Upgrade a legacy gate-only conditional only when its body needs channels.
+                flag = 1 << item["bit"]
+                item = {
+                    "op": "if_else", "mask": flag, "value": flag if item["value"] else 0,
+                    **{key: item[key] for key in ("then_phase", "else_phase") if key in item},
+                    **{f"{branch}_instructions": list(with_noise(
+                        {"op": "gate", "gate": gate} for gate in item.get(f"{branch}_gates", ())
+                    )) for branch in ("then", "else")},
+                }
+            yield item
+            if item["op"] != "gate":
+                continue
             gate = item["gate"]
             wires = (gate["control"], gate["target"]) if "control" in gate else (gate["target"],)
-            for rule in gate_errors[gate["gate"]]:
+            for rule in gate_errors.get(gate["gate"], ()):
                 if "target" in rule:
                     raise ValueError("use an operand rather than a target in gate noise rules")
                 channel = dict(rule)
@@ -158,8 +183,8 @@ def attach_gate_noise(program, gate_errors):
                 if type(operand) is not int or not 0 <= operand < len(wires):
                     raise ValueError("gate noise operand outside gate")
                 channel["target"] = wires[operand]
-                instructions.append({"op": "channel", "channel": channel})
-    return dict(program, instructions=instructions)
+                yield {"op": "channel", "channel": channel}
+    return dict(program, instructions=list(with_noise(program["instructions"])))
 
 
 def format_counts(circuit, counts):
@@ -188,10 +213,15 @@ def run_program(program, *, binary=ROOT / "target/release/statevector"):
 
 def simulate(circuit, *, binary=ROOT / "target/release/statevector", gate_errors=None, **options):
     """Run a Qiskit circuit and return Rust results with Qiskit-style count groups."""
+    return _simulate(circuit, lambda program: run_program(program, binary=binary),
+                     gate_errors=gate_errors, **options)
+
+
+def _simulate(circuit, execute, *, gate_errors=None, **options):
     program = to_program(circuit, **options)
     if gate_errors:
         program = attach_gate_noise(program, gate_errors)
-    result = run_program(program, binary=binary)
+    result = execute(program)
     if "counts" in result:
         result["counts"] = format_counts(circuit, result["counts"])
     return result

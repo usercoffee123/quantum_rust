@@ -1,0 +1,112 @@
+"""Shared transport for long-lived statevector JSON-lines workers."""
+
+import json
+import os
+import subprocess
+import tempfile
+import time
+
+
+class RustRequestError(RuntimeError):
+    """One request was rejected. The worker can still accept more requests."""
+
+
+class RustWorkerError(RuntimeError):
+    """The process stopped or broke the request/response protocol."""
+
+
+class RustSession:
+    """One native process with synchronous, ordered request/response pairs.
+
+    Each line starts a fresh simulation. Use a separate session per caller
+    when sending requests concurrently.
+    """
+
+    def __init__(self, binary, *args):
+        # A pipe that isn't drained concurrently can deadlock the worker before
+        # it emits a response. Spool diagnostics to a file and read the tail on
+        # failure, keeping stderr out of the protocol.
+        self._stderr = tempfile.TemporaryFile()
+        try:
+            self._proc = subprocess.Popen([str(binary), *map(str, args)], stdin=subprocess.PIPE,
+                                          stdout=subprocess.PIPE, stderr=self._stderr,
+                                          encoding='utf-8', bufsize=1)
+        except BaseException:
+            self._stderr.close()
+            raise
+        self._closed = False
+        self._rejected = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        try:
+            self.close()
+        except RustWorkerError:
+            if exc_type is None:
+                raise
+
+    def run(self, request):
+        """Return the response and elapsed seconds, excluding JSON encoding."""
+        if self._closed:
+            raise RustWorkerError('Rust session is closed')
+        encoded = json.dumps(request, allow_nan=False) + '\n'
+        start = time.perf_counter()
+        try:
+            self._proc.stdin.write(encoded)
+            self._proc.stdin.flush()
+            line = self._proc.stdout.readline()
+        except (OSError, UnicodeError) as exc:
+            raise self._stop('Rust worker I/O failed') from exc
+        if not line:
+            raise self._stop('Rust worker stopped before responding')
+        try:
+            if not line.endswith('\n'):
+                raise ValueError('unterminated JSON line')
+            value = json.loads(line)
+            if not isinstance(value, dict):
+                raise ValueError('expected a JSON object')
+        except ValueError as exc:
+            raise self._stop(f'Invalid Rust worker response ({exc})', abort=True) from exc
+        elapsed = time.perf_counter() - start
+        if 'error' in value:
+            self._rejected = True
+            raise RustRequestError(value['error'])
+        return value, elapsed
+
+    def _stop(self, reason=None, *, abort=False):
+        self._closed = True
+        try:
+            if abort:
+                self._proc.kill()
+            try:
+                self._proc.stdin.close()
+            except OSError:
+                pass  # A failed write may also fail when closing the pipe.
+            try:
+                status = self._proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self._proc.kill()
+                status = self._proc.wait()
+                reason = reason or 'Rust worker did not exit after stdin closed'
+
+            # The CLI uses exit 1 at EOF if any line was rejected. Its error
+            # was already reported inline and doesn't invalidate later results.
+            if reason is None and (status == 0 or (status == 1 and self._rejected)):
+                return None
+            self._stderr.seek(0, os.SEEK_END)
+            self._stderr.seek(max(0, self._stderr.tell() - 4096))
+            details = self._stderr.read().decode('utf-8', errors='replace').strip()
+            message = f'{reason or "Rust worker failed"} (exit {status})'
+            return RustWorkerError(f'{message}: {details}' if details else message)
+        finally:
+            self._proc.stdout.close()
+            self._stderr.close()
+
+    def close(self):
+        """Close the child, reporting unexpected exit statuses once."""
+        if not self._closed:
+            error = self._stop()
+            if error is not None:
+                raise error

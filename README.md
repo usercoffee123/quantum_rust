@@ -123,9 +123,9 @@ probability reductions remain serial FP64. Threaded gate results are tested for
 exact agreement with the serial implementation in all three storage modes.
 
 The CLI accepts `"threads":4` and optional `"parallel_threshold":65536`. The default
-remains one thread. A request creates one executor outside the timed region and
-reuses its workers for preflight, warmup, and benchmark repetitions. Each request
-reports the configured pool size; a small state can still take the serial fallback.
+remains one thread. A request creates an executor outside the timed region and
+reuses it for preflight, warmup, and benchmark repetitions. States below the
+threshold skip pool creation. The response still reports the requested thread count.
 
 ## Run the Rust code
 
@@ -497,9 +497,14 @@ The joint sampler is reproducible at a fixed seed across worker counts, but
 does not use the same random draws as earlier versions that collapsed each bit.
 
 - A measurement takes a qubit and destination bit. `{"op":"reset","qubit":0}`
-  resets one qubit by measuring it internally. An `if` instruction takes
-  `bit`, Boolean `value`, `then_gates`, and optional `else_gates`. Branches
-  contain ordinary gates, not nested classical or noise instructions.
+  resets one qubit by measuring it internally. An `if_else` compares
+  `(classical_word & mask) == value`. Use `"mask":5,"value":4` to require bit 2
+  to be one and bit 0 to be zero. `then_instructions` and optional
+  `else_instructions` can include gates, measurement, reset, channels, and
+  nested conditionals (up to 32 levels), but not snapshots. Optional
+  `then_phase` and `else_phase` apply at the end of the selected branch.
+  Version-1 gate-only `if` requests with `bit`, Boolean `value`, `then_gates`,
+  and optional `else_gates` remain supported.
 - A `channel` instruction wraps `{"kind":"pauli","target":0,"x":0.01}`,
   `amplitude_damping`, or `phase_damping`. Damping takes `target` and
   `gamma`. Pauli errors take `x`, `y`, and `z` probabilities, with remaining
@@ -565,6 +570,8 @@ cargo build --release --locked --offline
 ```
 
 The adapter delegates gate decomposition and OpenQASM parsing to Qiskit.
+It supports classical-bit and register equality in Qiskit's `if_test` and
+OpenQASM 2 `if(c==value)`. Classical expressions and loops are not supported.
 For QASM 3, pass `--qasm-version 3` with Qiskit's QASM 3 importer installed.
 Python callers can use `simulate(circuit, shots=1024, seed=42)`, or use
 `to_program(circuit)` to edit the native instructions before running them.
@@ -572,7 +579,20 @@ Both functions accept `estimates=[{"label": "z", "terms": [{"pauli": "Z"}]}]`
 for a one-qubit circuit.
 Pass trajectory options through `backend_options`.
 Adapter gate-noise rules name the lowered gates and insert channels before
-Rust optimization. Rust callers can deserialize
+Rust optimization, including in conditional branches. For sweeps, reuse one
+worker across bound circuits instead of launching a process for each call.
+
+```python
+from tools.qiskit_rust_runner import RustRunner
+
+with RustRunner() as runner:
+    outputs = list(runner.run_many(bound_circuits, shots=1024, seed=42))
+```
+
+Each circuit still starts a fresh simulation. `run_many` is lazy and preserves
+input order. When iterating manually, catch `RustRequestError` around `next()`
+to continue after a rejected request. The one-shot `simulate` function is
+still available. Rust callers can deserialize
 `qiskit_rust::program::Program` and call `run()` directly.
 This API does not implement a native QASM parser, a full Qiskit backend, or
 additional production simulation methods such as density matrix or MPS.

@@ -131,6 +131,76 @@ fn readout_error_changes_classical_feedback_not_the_collapsed_state() {
 }
 
 #[test]
+fn nested_branches_share_measurement_feedback_and_seed_across_workers() {
+    let mut request = json!({
+        "schema_version":1,"num_qubits":2,"num_clbits":4,"shots":513,"seed":27,
+        "trajectory_parallelism":"shots",
+        "instructions":[gate("h",0),measure(0,3),
+            {"op":"if_else","mask":9,"value":8,"then_instructions":[
+                {"op":"reset","qubit":0},
+                {"op":"channel","channel":{"kind":"pauli","target":1,"x":1.}},
+                measure(1,2),
+                {"op":"if_else","mask":4,"value":4,"then_instructions":[measure(0,1)]}],
+             "else_instructions":[gate("x",0),measure(0,0)]}]
+    });
+    let serial = execute(request.clone());
+    request["threads"] = json!(4);
+    let parallel = execute(request);
+    assert_eq!(parallel["trajectory"]["shot_workers"], 4);
+    assert_eq!(parallel["execution_mode"], "trajectory");
+    assert_eq!(parallel["counts"], serial["counts"]);
+    assert_eq!(count(&serial, "1100") + count(&serial, "0001"), 513);
+    close(count(&serial, "1100") as f64 / 513., 0.5, 0.08);
+}
+
+#[test]
+fn conditionals_validate_both_branches_and_can_use_classical_bit_63() {
+    let mut request = json!({
+        "schema_version":1,"num_qubits":1,"num_clbits":64,"shots":1,
+        "instructions":[{"op":"if_else","mask":1u64 << 63,"value":1u64 << 63,
+            "then_phase":0.5,"then_instructions":[measure(0,63)],
+            "else_phase":0.75,"else_instructions":[gate("x",0)]}],
+        "results":[{"label":"final","query":{"kind":"amplitudes","indices":[1]}}]
+    });
+    let output = execute(request.clone());
+    assert_eq!(count(&output, &"0".repeat(64)), 1);
+    let amplitude = &output["results"]["final"][0];
+    close(amplitude[0].as_f64().unwrap(), 0.75_f64.cos(), 1e-14);
+    close(amplitude[1].as_f64().unwrap(), 0.75_f64.sin(), 1e-14);
+
+    request["num_clbits"] = json!(63);
+    reject(request.clone(), "mask must select bits inside");
+    request["num_clbits"] = json!(64);
+    request["instructions"][0]["mask"] = json!(0);
+    reject(request.clone(), "mask must select bits inside");
+    request["instructions"][0]["mask"] = json!(1);
+    reject(request.clone(), "value sets bits outside");
+    request["instructions"][0]["value"] = json!(1);
+    request["instructions"][0]["then_instructions"] = json!([measure(1, 63)]);
+    reject(request.clone(), "qubit outside register");
+    request["instructions"][0]["then_instructions"] =
+        json!([{"op":"save","label":"branch","query":{"kind":"statevector"}}]);
+    reject(
+        request,
+        "snapshots inside conditional branches are not supported",
+    );
+}
+
+#[test]
+fn conditional_nesting_limit_applies_before_execution() {
+    let wrap = |inner| json!({"op":"if_else","mask":1,"value":0,"then_instructions":[inner]});
+    let mut branch = measure(0, 0);
+    for _ in 0..32 {
+        branch = wrap(branch);
+    }
+    let mut request = json!({"schema_version":1,"num_qubits":1,"num_clbits":1,"shots":2,
+        "instructions":[branch]});
+    assert_eq!(execute(request.clone())["counts"], json!({"0":2}));
+    request["instructions"][0] = wrap(branch);
+    reject(request, "conditional nesting exceeds 32 levels");
+}
+
+#[test]
 fn noisy_tail_samples_correlated_bits_and_applies_ordered_independent_readouts() {
     let mut request = json!({"schema_version":1,"num_qubits":2,"num_clbits":5,
         "shots":8192,"seed":91,"parallel_threshold":0,"workspace_limit_bytes":0,

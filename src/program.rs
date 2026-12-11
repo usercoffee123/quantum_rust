@@ -42,6 +42,7 @@ fn enabled() -> bool {
     true
 }
 const NORM_TOLERANCE: f64 = 1e-6;
+const MAX_CONDITIONAL_DEPTH: usize = 32;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -124,6 +125,18 @@ pub enum Instruction {
         #[serde(default)]
         else_phase: f64,
     },
+    /// Compare the selected classical bits to an already positioned value.
+    IfElse {
+        mask: u64,
+        value: u64,
+        then_instructions: Vec<Instruction>,
+        #[serde(default)]
+        else_instructions: Vec<Instruction>,
+        #[serde(default)]
+        then_phase: f64,
+        #[serde(default)]
+        else_phase: f64,
+    },
     Save {
         label: String,
         query: Query,
@@ -163,17 +176,17 @@ enum Step<'a> {
     Measure(Measurement),
     Reset(usize),
     If {
-        bit: usize,
-        value: bool,
-        yes: Branch,
-        no: Branch,
+        mask: u64,
+        value: u64,
+        yes: Branch<'a>,
+        no: Branch<'a>,
     },
     Save(&'a str, &'a Query),
     Channel(&'a Channel),
 }
 
-struct Branch {
-    gates: Box<CompiledCircuit>,
+struct Branch<'a> {
+    body: Vec<Step<'a>>,
     phase: f64,
 }
 
@@ -184,6 +197,150 @@ struct Plan<'a> {
     counts: bool,
     readout: Vec<Option<ReadoutError>>,
     estimates: Vec<(&'a str, Observable)>,
+}
+
+#[derive(Default)]
+struct PlanCompiler<'a> {
+    labels: BTreeSet<&'a str>,
+    counts: bool,
+    has_snapshots: bool,
+    dynamic: bool,
+}
+
+impl<'a> PlanCompiler<'a> {
+    fn register_label(&mut self, label: &'a str) -> Result<(), SimError> {
+        if label.is_empty() || !self.labels.insert(label) {
+            return Err(error(
+                "result, snapshot and estimate labels must be nonempty and unique",
+            ));
+        }
+        Ok(())
+    }
+
+    fn conditional(&mut self, depth: usize, phases: [f64; 2]) -> Result<(), SimError> {
+        if depth >= MAX_CONDITIONAL_DEPTH {
+            return Err(error(format!(
+                "conditional nesting exceeds {MAX_CONDITIONAL_DEPTH} levels"
+            )));
+        }
+        if !phases.into_iter().all(f64::is_finite) {
+            return Err(error("conditional phase must be finite"));
+        }
+        self.dynamic = true;
+        Ok(())
+    }
+
+    fn compile_body(
+        &mut self,
+        program: &'a Program,
+        instructions: &'a [Instruction],
+        depth: usize,
+    ) -> Result<Vec<Step<'a>>, SimError> {
+        let mut body = Vec::new();
+        let mut pending = Vec::new();
+        for instruction in instructions {
+            if let Instruction::Gate { gate } = instruction {
+                pending.push(gate.clone());
+                continue;
+            }
+            if !pending.is_empty() {
+                body.push(Step::Gates(program.compile(&pending)?));
+                pending.clear();
+            }
+            let step = match instruction {
+                Instruction::Gate { .. } => unreachable!(),
+                Instruction::Measure { qubit, bit } => {
+                    program.validate_measurement(*qubit, *bit)?;
+                    self.dynamic = true;
+                    self.counts = true;
+                    Step::Measure((*qubit, *bit))
+                }
+                Instruction::Reset { qubit } => {
+                    program.validate_qubit(*qubit)?;
+                    self.dynamic = true;
+                    Step::Reset(*qubit)
+                }
+                Instruction::If {
+                    bit,
+                    value,
+                    then_gates,
+                    else_gates,
+                    then_phase,
+                    else_phase,
+                } => {
+                    program.validate_bit(*bit)?;
+                    self.conditional(depth, [*then_phase, *else_phase])?;
+                    let compile_branch = |gates: &[Gate], phase| {
+                        let mut body = Vec::new();
+                        if !gates.is_empty() {
+                            body.push(Step::Gates(program.compile(gates)?));
+                        }
+                        Ok(Branch { body, phase })
+                    };
+                    Step::If {
+                        mask: 1 << bit,
+                        value: u64::from(*value) << bit,
+                        yes: compile_branch(then_gates, *then_phase)?,
+                        no: compile_branch(else_gates, *else_phase)?,
+                    }
+                }
+                Instruction::IfElse {
+                    mask,
+                    value,
+                    then_instructions,
+                    else_instructions,
+                    then_phase,
+                    else_phase,
+                } => {
+                    if *mask == 0 || mask.checked_shr(program.num_clbits as u32).unwrap_or(0) != 0 {
+                        return Err(error(
+                            "conditional mask must select bits inside the classical register",
+                        ));
+                    }
+                    if value & !mask != 0 {
+                        return Err(error("conditional value sets bits outside its mask"));
+                    }
+                    self.conditional(depth, [*then_phase, *else_phase])?;
+                    Step::If {
+                        mask: *mask,
+                        value: *value,
+                        yes: Branch {
+                            body: self.compile_body(program, then_instructions, depth + 1)?,
+                            phase: *then_phase,
+                        },
+                        no: Branch {
+                            body: self.compile_body(program, else_instructions, depth + 1)?,
+                            phase: *else_phase,
+                        },
+                    }
+                }
+                Instruction::Save { label, query } => {
+                    if depth != 0 {
+                        return Err(error(
+                            "snapshots inside conditional branches are not supported",
+                        ));
+                    }
+                    self.register_label(label)?;
+                    query.validate(program.num_qubits)?;
+                    self.has_snapshots = true;
+                    Step::Save(label, query)
+                }
+                Instruction::Channel { channel } => {
+                    if program.precision == Precision::F16 {
+                        return Err(error("noisy trajectories require f32 or f64 state storage"));
+                    }
+                    channel.validate(program.num_qubits)?;
+                    self.dynamic = true;
+                    Step::Channel(channel)
+                }
+            };
+            body.push(step);
+        }
+        if !pending.is_empty() {
+            body.push(Step::Gates(program.compile(&pending)?));
+        }
+        Ok(body)
+    }
 }
 
 fn physical(gate: &Gate) -> Result<(), SimError> {
@@ -258,22 +415,21 @@ impl Program {
             .iter()
             .rposition(|op| !matches!(op, Instruction::Measure { .. }))
             .map_or(0, |i| i + 1);
-        let dynamic = self.instructions[..tail_start].iter().any(|op| {
-            matches!(
-                op,
-                Instruction::Measure { .. }
-                    | Instruction::Reset { .. }
-                    | Instruction::If { .. }
-                    | Instruction::Channel { .. }
-            )
-        });
-        let counts = self
-            .instructions
-            .iter()
-            .any(|op| matches!(op, Instruction::Measure { .. }));
         if self.shots == Some(0) {
             return Err(error("shots must be positive"));
         }
+        let mut compiler = PlanCompiler::default();
+        let body = compiler.compile_body(self, &self.instructions[..tail_start], 0)?;
+        let mut terminal = Vec::new();
+        for instruction in &self.instructions[tail_start..] {
+            let Instruction::Measure { qubit, bit } = instruction else {
+                unreachable!();
+            };
+            self.validate_measurement(*qubit, *bit)?;
+            terminal.push((*qubit, *bit));
+        }
+        let dynamic = compiler.dynamic;
+        let counts = compiler.counts || !terminal.is_empty();
         if (dynamic || counts || !self.estimates.is_empty()) != self.shots.is_some() {
             return Err(error(
                 "shots are required for measurement, dynamic instructions or estimates, and omitted otherwise",
@@ -285,118 +441,21 @@ impl Program {
                     "multiple dynamic shots require at least one measurement or estimate",
                 ));
             }
-            if !self.results.is_empty()
-                || self
-                    .instructions
-                    .iter()
-                    .any(|op| matches!(op, Instruction::Save { .. }))
-            {
+            if !self.results.is_empty() || compiler.has_snapshots {
                 return Err(error(
                     "dynamic multi-shot programs return counts or estimates, not state results or snapshots",
                 ));
             }
         }
-        let mut labels = BTreeSet::new();
-        let mut register_label = |label: &str| -> Result<(), SimError> {
-            if label.is_empty() || !labels.insert(label.to_owned()) {
-                return Err(error(
-                    "result, snapshot and estimate labels must be nonempty and unique",
-                ));
-            }
-            Ok(())
-        };
         for result in &self.results {
-            register_label(&result.label)?;
+            compiler.register_label(&result.label)?;
             result.query.validate(self.num_qubits)?;
         }
         let mut estimates = Vec::new();
         for request in &self.estimates {
-            register_label(&request.label)?;
+            compiler.register_label(&request.label)?;
             Observable::validate(&request.terms, self.num_qubits)?;
             estimates.push((request.label.as_str(), Observable::new(&request.terms)));
-        }
-        let qubit = |q| {
-            if q < self.num_qubits {
-                Ok(())
-            } else {
-                Err(error("qubit outside register"))
-            }
-        };
-        let bit = |b| {
-            if b < self.num_clbits {
-                Ok(())
-            } else {
-                Err(error("classical bit outside register"))
-            }
-        };
-        let branch = |gates: &[Gate], phase: f64| {
-            if !phase.is_finite() {
-                return Err(error("conditional phase must be finite"));
-            }
-            Ok(Branch {
-                gates: Box::new(self.compile(gates)?),
-                phase,
-            })
-        };
-        let mut body = Vec::new();
-        let mut terminal = Vec::new();
-        let mut pending = Vec::new();
-        for (i, step) in self.instructions.iter().enumerate() {
-            if let Instruction::Gate { gate } = step {
-                pending.push(gate.clone());
-                continue;
-            }
-            if !pending.is_empty() {
-                body.push(Step::Gates(self.compile(&pending)?));
-                pending.clear();
-            }
-            match step {
-                Instruction::Gate { .. } => unreachable!(),
-                Instruction::Measure { qubit: q, bit: c } => {
-                    qubit(*q)?;
-                    bit(*c)?;
-                    if i >= tail_start {
-                        terminal.push((*q, *c));
-                    } else {
-                        body.push(Step::Measure((*q, *c)));
-                    }
-                }
-                Instruction::Reset { qubit: q } => {
-                    qubit(*q)?;
-                    body.push(Step::Reset(*q));
-                }
-                Instruction::If {
-                    bit: c,
-                    value,
-                    then_gates,
-                    else_gates,
-                    then_phase,
-                    else_phase,
-                } => {
-                    bit(*c)?;
-                    body.push(Step::If {
-                        bit: *c,
-                        value: *value,
-                        yes: branch(then_gates, *then_phase)?,
-                        no: branch(else_gates, *else_phase)?,
-                    });
-                }
-                Instruction::Save { label, query } => {
-                    register_label(label)?;
-                    query.validate(self.num_qubits)?;
-                    body.push(Step::Save(label, query));
-                }
-                Instruction::Channel { channel } => {
-                    if self.precision == Precision::F16 {
-                        return Err(error("noisy trajectories require f32 or f64 state storage"));
-                    }
-                    channel.validate(self.num_qubits)?;
-                    body.push(Step::Channel(channel));
-                }
-            }
-        }
-        if !pending.is_empty() {
-            body.push(Step::Gates(self.compile(&pending)?));
         }
         Ok(Plan {
             body,
@@ -406,6 +465,25 @@ impl Program {
             readout,
             estimates,
         })
+    }
+
+    fn validate_qubit(&self, qubit: usize) -> Result<(), SimError> {
+        if qubit >= self.num_qubits {
+            return Err(error("qubit outside register"));
+        }
+        Ok(())
+    }
+
+    fn validate_bit(&self, bit: usize) -> Result<(), SimError> {
+        if bit >= self.num_clbits {
+            return Err(error("classical bit outside register"));
+        }
+        Ok(())
+    }
+
+    fn validate_measurement(&self, qubit: usize, bit: usize) -> Result<(), SimError> {
+        self.validate_qubit(qubit)?;
+        self.validate_bit(bit)
     }
 
     fn run_typed<A: Amplitude>(
