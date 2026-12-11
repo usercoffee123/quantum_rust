@@ -538,22 +538,78 @@ cargo build --release --locked --offline --bin statevector
 .venv-rebuild/bin/python -B tools/benchmark_shot_memory.py --threads 4 --out /tmp/shot-memory-4t.json
 ```
 
-### Next feature and performance checks
+## Shared terminal Pauli sampling
 
-- **State preparation and results.** Map leading full-register Qiskit
-  `initialize` into the native initial state without synthesizing an
-  isometry. Preserve operand order and phase. Add positioned Pauli saves
-  next, and keep exact state queries separate from trajectory averages.
-- **Noisy readout.** On the 16-qubit, 192-shot terminal Pauli fixture,
-  Rust's trajectory path took 48.62 ms against Aer's 2,184.90 ms at one
-  worker. An equivalent readout-only diagnostic on that fixture took under
-  1 ms in Rust. This shows room for one shared prefix distribution, not a
-  measured speedup for a new noise implementation. Test correlation across
-  repeated writes and preserve the noise/readout RNG draw order. [Pauli baseline](benchmark-results/general-cpu/shot-memory-2026-12-11/16q-pauli-baseline.json)
-- **Correlated noise.** Start with an ordered two-qubit Pauli mixture. A
-  joint `II`/`XX` error on `00` should produce only `00` and `11`. Then import
-  the supported Aer noise subset with explicit placement on native gates and
-  local rules taking precedence over defaults.
+The opt-in `terminal_pauli_sampling` path builds the prefix distribution
+once, samples it for each shot, and applies its one- or two-wire Pauli flips
+before readout.
+It preserves the relative order of noise draws, basis sampling, and readout
+draws. Exact seeded bitstrings can differ from the trajectory path because
+the basis distribution is sampled in a different order. Counts and shot
+memory are both supported. Requests needing quantum trajectory results or
+more scratch than allowed fall back to the ordinary path.
+
+These are median wall times in milliseconds for 16 qubits, FP64, 192 shots
+with memory, five rotated trials and one warmup per configuration. Aer
+automatic selected stabilizer. Forced statevector is shown separately.
+
+| Worker budget | Rust trajectories | Rust shared | Aer automatic | Aer statevector |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 44.914 | 0.607 | 3.660 | 2,017.835 |
+| 4 | 14.475 | 0.607 | 3.214 | 908.490 |
+
+The opt-out trajectory counts and shot memory matched the `488da28` binary
+exactly. The shared run passed Bell parity, marginal, and memory histogram
+checks. [Raw timings](benchmark-results/general-cpu/terminal-pauli-2026-12-11/16q-memory.json)
+
+In a separate 14-qubit, 256-shot, one-worker check, an imported two-qubit
+depolarizing error took 0.102 ms with shared sampling versus 1.421 ms with
+Aer automatic. Adding an RX gate after the noise made Rust fall back to
+trajectories. That case took 17.575 ms in Rust and 88.785 ms in Aer
+statevector. [Imported-pair samples](benchmark-results/general-cpu/terminal-pauli-2026-12-11/14q-imported-pair.json)
+
+```sh
+cargo build --release --locked --offline --bin statevector
+.venv-rebuild/bin/python -B tools/benchmark_terminal_pauli.py --memory --out /tmp/terminal-pauli.json
+```
+
+## Multi-term Pauli expectations
+
+Diagonal terms now share one probability read for up to eight terms. Each
+term retains its compensated sum and the results are combined in the original
+weight order. X/Y terms keep the existing path. This adds no workspace or
+state-sized precomputed table.
+
+These are median wall times in milliseconds for a 14-qubit, FP64, 96-shot
+circuit with amplitude damping, with five rotated trials per configuration.
+Both engines ran on CPU. Aer used statevector and the same thread cap. The
+reproducer checks estimates against an independent two-Kraus oracle.
+
+| Workers | Diagonal terms | Previous Rust | Grouped Rust | Aer |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1 | 12.70 | 12.55 | 44.15 |
+| 1 | 64 | 254.06 | 45.85 | 214.19 |
+| 1 | 96 | 411.08 | 76.68 | 394.31 |
+| 4 | 64 | 83.17 | 18.09 | 88.00 |
+| 4 | 96 | 108.70 | 19.67 | 86.10 |
+
+A 32-term mixed X/Y/Z control took 133.44 ms before and 131.61 ms after.
+All 40 paired seeded Rust results had identical means, standard errors, and
+sample counts. [One-worker samples](benchmark-results/general-cpu/pauli-observables-2026-12-11/diagonal-1t.json) ·
+[Four-worker samples](benchmark-results/general-cpu/pauli-observables-2026-12-11/diagonal-4t.json) ·
+[Mixed control](benchmark-results/general-cpu/pauli-observables-2026-12-11/mixed-1t.json)
+
+```sh
+.venv-rebuild/bin/python -B tools/benchmark_pauli_observables.py \
+  --terms 1 8 32 64 96 --out /tmp/pauli-observables.json
+```
+
+### Remaining feature priorities
+
+- **Positioned saves.** Leading full-register Qiskit `initialize` and the
+  bounded Aer Pauli noise importer are now available. Next, support saving
+  weighted Pauli expectations at specified circuit points without confusing
+  exact state queries with trajectory averages.
 - **Wider Clifford circuits.** Stabilizer is a separate coverage target.
   Aer took 11.48 ms for 128 shots of a 41-qubit repetition circuit with six
   measurement/reset rounds, where one FP64 statevector would take 32 TiB.

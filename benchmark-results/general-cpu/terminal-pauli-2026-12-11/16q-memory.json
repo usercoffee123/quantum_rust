@@ -1,0 +1,945 @@
+{
+  "config": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "qubits": 16,
+    "threads": [
+      1,
+      4
+    ],
+    "shots": 192,
+    "rounds": 5,
+    "warmup_rounds": 1,
+    "seed": 11,
+    "precision": "f64",
+    "memory": true,
+    "qiskit": "2.2.3",
+    "aer": "0.17.2",
+    "thread_environment": {
+      "OMP_NUM_THREADS": "4",
+      "OMP_THREAD_LIMIT": "4",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1",
+      "BLIS_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1"
+    },
+    "rust_sha256": "c2eff1d4ba92cbf48d4f9c9011dee518ab4cee6eeb2a09f37716edfbacbdc2b8",
+    "baseline_sha256": "d23a920c0bb07a924dc2ad2b7741cdea82f1831aadda03d30090610919df8309",
+    "aer_extension_sha256": "d7ffa2980dc6809a50b11cd0f89f59d140f1b6383099d9f2cd5055c25f44ee26"
+  },
+  "summary": [
+    {
+      "threads": 1,
+      "median_wall_seconds": {
+        "rust_trajectory": 0.044913750000000974,
+        "rust_shared": 0.0006067500000002113,
+        "aer_statevector": 2.017834500000001,
+        "aer_automatic": 0.0036601659999995206,
+        "rust_baseline": 0.04516708300000083
+      }
+    },
+    {
+      "threads": 4,
+      "median_wall_seconds": {
+        "rust_trajectory": 0.014475084000000749,
+        "rust_shared": 0.0006070410000020843,
+        "aer_statevector": 0.908489792000001,
+        "aer_automatic": 0.0032137500000004593,
+        "rust_baseline": 0.015597290999998847
+      }
+    }
+  ],
+  "runs": [
+    {
+      "engine": "rust_trajectory",
+      "threads": 1,
+      "round": 0,
+      "seed": 11,
+      "seconds": 0.040932209000000164,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.040795084,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 1,
+          "state_buffers": 2
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_shared",
+      "threads": 1,
+      "round": 0,
+      "seed": 11,
+      "seconds": 0.0005668749999996336,
+      "metadata": {
+        "execution_mode": "terminal_pauli_sampling",
+        "execution_seconds": 0.000474459
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_statevector",
+      "threads": 1,
+      "round": 0,
+      "seed": 11,
+      "seconds": 1.9945160829999997,
+      "metadata": {
+        "method": "statevector",
+        "parallel_shots": 1,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5677083333333334,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_automatic",
+      "threads": 1,
+      "round": 0,
+      "seed": 11,
+      "seconds": 0.003522665999999397,
+      "metadata": {
+        "method": "stabilizer",
+        "parallel_shots": 1,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5677083333333334,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_baseline",
+      "threads": 1,
+      "round": 0,
+      "seed": 11,
+      "seconds": 0.04069854199999945,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.040562,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 1,
+          "state_buffers": 2
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_shared",
+      "threads": 1,
+      "round": 1,
+      "seed": 12,
+      "seconds": 0.0006067500000002113,
+      "metadata": {
+        "execution_mode": "terminal_pauli_sampling",
+        "execution_seconds": 0.000484125
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "engine": "aer_statevector",
+      "threads": 1,
+      "round": 1,
+      "seed": 12,
+      "seconds": 2.0209632089999996,
+      "metadata": {
+        "method": "statevector",
+        "parallel_shots": 1,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_automatic",
+      "threads": 1,
+      "round": 1,
+      "seed": 12,
+      "seconds": 0.0036601659999995206,
+      "metadata": {
+        "method": "stabilizer",
+        "parallel_shots": 1,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_baseline",
+      "threads": 1,
+      "round": 1,
+      "seed": 12,
+      "seconds": 0.04516708300000083,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.0450375,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 1,
+          "state_buffers": 2
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "engine": "rust_trajectory",
+      "threads": 1,
+      "round": 1,
+      "seed": 12,
+      "seconds": 0.04580795800000104,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.0456785,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 1,
+          "state_buffers": 2
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "engine": "aer_statevector",
+      "threads": 1,
+      "round": 2,
+      "seed": 13,
+      "seconds": 1.988343167,
+      "metadata": {
+        "method": "statevector",
+        "parallel_shots": 1,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5572916666666666,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_automatic",
+      "threads": 1,
+      "round": 2,
+      "seed": 13,
+      "seconds": 0.0036794580000005794,
+      "metadata": {
+        "method": "stabilizer",
+        "parallel_shots": 1,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5572916666666666,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_baseline",
+      "threads": 1,
+      "round": 2,
+      "seed": 13,
+      "seconds": 0.04481237499999935,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.044678583,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 1,
+          "state_buffers": 2
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "engine": "rust_trajectory",
+      "threads": 1,
+      "round": 2,
+      "seed": 13,
+      "seconds": 0.04455020899999873,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.044410417,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 1,
+          "state_buffers": 2
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "engine": "rust_shared",
+      "threads": 1,
+      "round": 2,
+      "seed": 13,
+      "seconds": 0.0006146249999989806,
+      "metadata": {
+        "execution_mode": "terminal_pauli_sampling",
+        "execution_seconds": 0.00051525
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "engine": "aer_automatic",
+      "threads": 1,
+      "round": 3,
+      "seed": 14,
+      "seconds": 0.0035721659999996547,
+      "metadata": {
+        "method": "stabilizer",
+        "parallel_shots": 1,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_baseline",
+      "threads": 1,
+      "round": 3,
+      "seed": 14,
+      "seconds": 0.045847999999999445,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.045740125,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 1,
+          "state_buffers": 2
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "engine": "rust_trajectory",
+      "threads": 1,
+      "round": 3,
+      "seed": 14,
+      "seconds": 0.044913750000000974,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.044811125,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 1,
+          "state_buffers": 2
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "engine": "rust_shared",
+      "threads": 1,
+      "round": 3,
+      "seed": 14,
+      "seconds": 0.0006054160000008579,
+      "metadata": {
+        "execution_mode": "terminal_pauli_sampling",
+        "execution_seconds": 0.000514958
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "engine": "aer_statevector",
+      "threads": 1,
+      "round": 3,
+      "seed": 14,
+      "seconds": 2.1052651250000007,
+      "metadata": {
+        "method": "statevector",
+        "parallel_shots": 1,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_baseline",
+      "threads": 1,
+      "round": 4,
+      "seed": 15,
+      "seconds": 0.045730708000000675,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.045597209,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 1,
+          "state_buffers": 2
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "engine": "rust_trajectory",
+      "threads": 1,
+      "round": 4,
+      "seed": 15,
+      "seconds": 0.04562358399999944,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.045478375,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 1,
+          "state_buffers": 2
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "engine": "rust_shared",
+      "threads": 1,
+      "round": 4,
+      "seed": 15,
+      "seconds": 0.0006197080000003297,
+      "metadata": {
+        "execution_mode": "terminal_pauli_sampling",
+        "execution_seconds": 0.000522333
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "engine": "aer_statevector",
+      "threads": 1,
+      "round": 4,
+      "seed": 15,
+      "seconds": 2.017834500000001,
+      "metadata": {
+        "method": "statevector",
+        "parallel_shots": 1,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_automatic",
+      "threads": 1,
+      "round": 4,
+      "seed": 15,
+      "seconds": 0.003681665999998529,
+      "metadata": {
+        "method": "stabilizer",
+        "parallel_shots": 1,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_shared",
+      "threads": 4,
+      "round": 0,
+      "seed": 11,
+      "seconds": 0.0006615839999994932,
+      "metadata": {
+        "execution_mode": "terminal_pauli_sampling",
+        "execution_seconds": 0.000491291
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_statevector",
+      "threads": 4,
+      "round": 0,
+      "seed": 11,
+      "seconds": 0.9557952920000012,
+      "metadata": {
+        "method": "statevector",
+        "parallel_shots": 4,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5677083333333334,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_automatic",
+      "threads": 4,
+      "round": 0,
+      "seed": 11,
+      "seconds": 0.0032011670000002823,
+      "metadata": {
+        "method": "stabilizer",
+        "parallel_shots": 4,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5677083333333334,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_baseline",
+      "threads": 4,
+      "round": 0,
+      "seed": 11,
+      "seconds": 0.014835999999998961,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.014671916,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 4,
+          "state_buffers": 5
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_trajectory",
+      "threads": 4,
+      "round": 0,
+      "seed": 11,
+      "seconds": 0.014384749999997837,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.014241375,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 4,
+          "state_buffers": 5
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_statevector",
+      "threads": 4,
+      "round": 1,
+      "seed": 12,
+      "seconds": 0.7700525829999982,
+      "metadata": {
+        "method": "statevector",
+        "parallel_shots": 4,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_automatic",
+      "threads": 4,
+      "round": 1,
+      "seed": 12,
+      "seconds": 0.0032445840000008275,
+      "metadata": {
+        "method": "stabilizer",
+        "parallel_shots": 4,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_baseline",
+      "threads": 4,
+      "round": 1,
+      "seed": 12,
+      "seconds": 0.015597290999998847,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.01546475,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 4,
+          "state_buffers": 5
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "engine": "rust_trajectory",
+      "threads": 4,
+      "round": 1,
+      "seed": 12,
+      "seconds": 0.01588599999999829,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.015756333,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 4,
+          "state_buffers": 5
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "engine": "rust_shared",
+      "threads": 4,
+      "round": 1,
+      "seed": 12,
+      "seconds": 0.0006070410000020843,
+      "metadata": {
+        "execution_mode": "terminal_pauli_sampling",
+        "execution_seconds": 0.000458458
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "engine": "aer_automatic",
+      "threads": 4,
+      "round": 2,
+      "seed": 13,
+      "seconds": 0.0032137500000004593,
+      "metadata": {
+        "method": "stabilizer",
+        "parallel_shots": 4,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5572916666666666,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_baseline",
+      "threads": 4,
+      "round": 2,
+      "seed": 13,
+      "seconds": 0.015841999999999246,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.015671333,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 4,
+          "state_buffers": 5
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "engine": "rust_trajectory",
+      "threads": 4,
+      "round": 2,
+      "seed": 13,
+      "seconds": 0.014663250000001682,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.01453025,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 4,
+          "state_buffers": 5
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "engine": "rust_shared",
+      "threads": 4,
+      "round": 2,
+      "seed": 13,
+      "seconds": 0.0005883329999996079,
+      "metadata": {
+        "execution_mode": "terminal_pauli_sampling",
+        "execution_seconds": 0.000461958
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "engine": "aer_statevector",
+      "threads": 4,
+      "round": 2,
+      "seed": 13,
+      "seconds": 0.908489792000001,
+      "metadata": {
+        "method": "statevector",
+        "parallel_shots": 4,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5572916666666666,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_baseline",
+      "threads": 4,
+      "round": 3,
+      "seed": 14,
+      "seconds": 0.01461458300000018,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.01448325,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 4,
+          "state_buffers": 5
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "engine": "rust_trajectory",
+      "threads": 4,
+      "round": 3,
+      "seed": 14,
+      "seconds": 0.014475084000000749,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.014332542,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 4,
+          "state_buffers": 5
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "engine": "rust_shared",
+      "threads": 4,
+      "round": 3,
+      "seed": 14,
+      "seconds": 0.0005867080000001579,
+      "metadata": {
+        "execution_mode": "terminal_pauli_sampling",
+        "execution_seconds": 0.000454875
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "engine": "aer_statevector",
+      "threads": 4,
+      "round": 3,
+      "seed": 14,
+      "seconds": 0.8403742909999998,
+      "metadata": {
+        "method": "statevector",
+        "parallel_shots": 4,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_automatic",
+      "threads": 4,
+      "round": 3,
+      "seed": 14,
+      "seconds": 0.00271470800000273,
+      "metadata": {
+        "method": "stabilizer",
+        "parallel_shots": 4,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_trajectory",
+      "threads": 4,
+      "round": 4,
+      "seed": 15,
+      "seconds": 0.012837292000000389,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.012678166,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 4,
+          "state_buffers": 5
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "engine": "rust_shared",
+      "threads": 4,
+      "round": 4,
+      "seed": 15,
+      "seconds": 0.0006294159999988835,
+      "metadata": {
+        "execution_mode": "terminal_pauli_sampling",
+        "execution_seconds": 0.000480167
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "engine": "aer_statevector",
+      "threads": 4,
+      "round": 4,
+      "seed": 15,
+      "seconds": 1.0016036249999978,
+      "metadata": {
+        "method": "statevector",
+        "parallel_shots": 4,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "aer_automatic",
+      "threads": 4,
+      "round": 4,
+      "seed": 15,
+      "seconds": 0.003719707999998434,
+      "metadata": {
+        "method": "stabilizer",
+        "parallel_shots": 4,
+        "parallel_state_update": 1,
+        "device": "CPU"
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "engine": "rust_baseline",
+      "threads": 4,
+      "round": 4,
+      "seed": 15,
+      "seconds": 0.022656707999999526,
+      "metadata": {
+        "execution_mode": "trajectory",
+        "execution_seconds": 0.022373083,
+        "trajectory": {
+          "checkpoint": true,
+          "shot_workers": 4,
+          "state_buffers": 5
+        }
+      },
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    }
+  ],
+  "complete": true
+}

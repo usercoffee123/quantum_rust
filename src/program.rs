@@ -6,7 +6,7 @@ mod results;
 mod trajectory;
 
 pub use measurement::{ReadoutError, ShotMemory};
-pub use noise::Channel;
+pub use noise::{Channel, PauliPairTerm};
 pub use results::{Estimate, EstimateRequest, PauliTerm, Query, ResultRequest, ResultValue};
 pub use trajectory::{TrajectoryExecution, TrajectoryParallelism};
 
@@ -88,6 +88,10 @@ pub struct Program {
     pub trajectory_checkpoint: bool,
     #[serde(default)]
     pub trajectory_parallelism: TrajectoryParallelism,
+    /// Reuse a single basis distribution for eligible trailing Pauli noise.
+    /// Opt-in because a fixed seed may produce a different sample in this mode.
+    #[serde(default)]
+    pub terminal_pauli_sampling: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -201,6 +205,20 @@ struct Plan<'a> {
     counts: bool,
     readout: Vec<Option<ReadoutError>>,
     estimates: Vec<(&'a str, Observable)>,
+}
+
+impl<'a> Plan<'a> {
+    fn terminal_pauli(&self) -> Option<(Option<&CompiledCircuit>, &[Step<'a>])> {
+        let (prefix, noise) = match self.body.split_first() {
+            Some((Step::Gates(prefix), suffix)) => (Some(prefix), suffix),
+            _ => (None, self.body.as_slice()),
+        };
+        (!noise.is_empty()
+            && noise.iter().all(
+                |step| matches!(step, Step::Channel(channel) if channel.has_terminal_bit_flips()),
+            ))
+        .then_some((prefix, noise))
+    }
 }
 
 #[derive(Default)]
@@ -509,8 +527,33 @@ impl Program {
         )?;
         let mut state =
             TypedStateVector::<A>::with_memory_limit(self.num_qubits, self.memory_limit_bytes)?;
-        let schedule = Schedule::new(self, &plan, state.state_bytes());
-        let gate_workers = if schedule.workers == 1 && state.data.len() >= self.parallel_threshold {
+        let terminal = (!plan.terminal.is_empty()).then(|| TerminalSampling {
+            instructions: &plan.terminal,
+            readout: &plan.readout,
+            shots: self.shots.unwrap(),
+            seed: self.seed,
+            workspace_bytes: self.workspace_limit_bytes,
+        });
+        let pauli_tail = if self.terminal_pauli_sampling
+            && self.shots.is_some_and(|shots| shots > 1)
+            && self.results.is_empty()
+            && plan.estimates.is_empty()
+            && terminal
+                .as_ref()
+                .is_some_and(TerminalSampling::fits_workspace)
+        {
+            plan.terminal_pauli()
+        } else {
+            None
+        };
+        let schedule = pauli_tail
+            .is_none()
+            .then(|| Schedule::new(self, &plan, state.state_bytes()));
+        let parallel_gates = match &schedule {
+            Some(schedule) => schedule.workers == 1,
+            None => pauli_tail.is_some_and(|(prefix, _)| prefix.is_some()),
+        };
+        let gate_workers = if parallel_gates && state.data.len() >= self.parallel_threshold {
             self.threads
         } else {
             1
@@ -524,79 +567,96 @@ impl Program {
             moments.push(Moments::default());
         }
         let start = Instant::now();
-        let execution_mode = if plan.dynamic {
+        let execution_mode = if pauli_tail.is_some() {
+            "terminal_pauli_sampling"
+        } else if plan.dynamic {
             "trajectory"
         } else if plan.counts {
             "terminal_sampling"
         } else {
             "ideal"
         };
-        let repeats = if plan.dynamic { self.shots.unwrap() } else { 1 };
-        let checkpoint = if schedule.prefix {
-            let mut checkpoint =
-                TypedStateVector::<A>::with_memory_limit(self.num_qubits, state.state_bytes())?;
-            self.initial_state
-                .prepare(self.global_phase, &mut checkpoint);
-            let Step::Gates(prefix) = &plan.body[0] else {
-                unreachable!("checkpoint requires a gate prefix")
+        if let Some((prefix, noise)) = pauli_tail {
+            self.initial_state.prepare(self.global_phase, &mut state);
+            if let Some(prefix) = prefix {
+                executor.run_compiled(&mut state, prefix)?;
+            }
+            // An X or Y permutes the basis outcomes. Z and global phases leave
+            // their probabilities unchanged, so no per-shot state is needed.
+            terminal
+                .as_ref()
+                .unwrap()
+                .sample(&state, &mut shot_results, &mut budget, |rng| {
+                    noise.iter().fold(0, |flips, step| {
+                        let Step::Channel(channel) = step else {
+                            unreachable!("terminal Pauli plan contains only channels")
+                        };
+                        flips ^ channel.terminal_bit_flips(rng)
+                    })
+                })?;
+        } else if let Some(schedule) = &schedule {
+            let repeats = if plan.dynamic { self.shots.unwrap() } else { 1 };
+            let checkpoint = if schedule.prefix {
+                let mut checkpoint =
+                    TypedStateVector::<A>::with_memory_limit(self.num_qubits, state.state_bytes())?;
+                self.initial_state
+                    .prepare(self.global_phase, &mut checkpoint);
+                let Step::Gates(prefix) = &plan.body[0] else {
+                    unreachable!("checkpoint requires a gate prefix")
+                };
+                executor.run_compiled(&mut checkpoint, prefix)?;
+                Some(checkpoint)
+            } else {
+                None
             };
-            executor.run_compiled(&mut checkpoint, prefix)?;
-            Some(checkpoint)
-        } else {
-            None
-        };
-        let runner = Runner {
-            plan: &plan,
-            checkpoint: checkpoint.as_ref(),
-            initial: &self.initial_state,
-            phase: self.global_phase,
-            seed: self.seed,
-            joint_tail: plan.dynamic && !plan.terminal.is_empty() && self.results.is_empty(),
-        };
-        let mut accumulate =
-            |shot, word, observations: &[f64], budget: &mut Budget| -> Result<(), SimError> {
-                for (stats, &value) in moments.iter_mut().zip(observations) {
-                    stats.push(value)?;
-                }
-                if plan.dynamic && plan.counts {
-                    shot_results.record(shot, word, budget)?;
-                }
-                Ok(())
+            let runner = Runner {
+                plan: &plan,
+                checkpoint: checkpoint.as_ref(),
+                initial: &self.initial_state,
+                phase: self.global_phase,
+                seed: self.seed,
+                joint_tail: plan.dynamic && !plan.terminal.is_empty() && self.results.is_empty(),
             };
-        if schedule.workers > 1 {
-            runner.run_parallel(
-                &schedule,
-                &executor,
-                &mut state,
-                repeats,
-                |shot, word, values| accumulate(shot, word, values, &mut budget),
-            )?;
-        } else {
-            let mut values = vec![0.; plan.estimates.len()];
-            for shot in 0..repeats {
-                let word = runner.run_one(
+            let mut accumulate =
+                |shot, word, observations: &[f64], budget: &mut Budget| -> Result<(), SimError> {
+                    for (stats, &value) in moments.iter_mut().zip(observations) {
+                        stats.push(value)?;
+                    }
+                    if plan.dynamic && plan.counts {
+                        shot_results.record(shot, word, budget)?;
+                    }
+                    Ok(())
+                };
+            if schedule.workers > 1 {
+                runner.run_parallel(
+                    schedule,
                     &executor,
                     &mut state,
-                    shot,
-                    &mut values,
-                    |label, query, state| {
-                        budget.take(label.len() + 64)?;
-                        snapshots.insert(label.to_owned(), query.evaluate(state, &mut budget)?);
-                        Ok(())
-                    },
+                    repeats,
+                    |shot, word, values| accumulate(shot, word, values, &mut budget),
                 )?;
-                accumulate(shot, word, &values, &mut budget)?;
+            } else {
+                let mut values = vec![0.; plan.estimates.len()];
+                for shot in 0..repeats {
+                    let word = runner.run_one(
+                        &executor,
+                        &mut state,
+                        shot,
+                        &mut values,
+                        |label, query, state| {
+                            budget.take(label.len() + 64)?;
+                            snapshots.insert(label.to_owned(), query.evaluate(state, &mut budget)?);
+                            Ok(())
+                        },
+                    )?;
+                    accumulate(shot, word, &values, &mut budget)?;
+                }
             }
-        }
-        if !plan.dynamic && !plan.terminal.is_empty() {
-            TerminalSampling {
-                instructions: &plan.terminal,
-                readout: &plan.readout,
-                shots: self.shots.unwrap(),
-                seed: self.seed,
-                workspace_bytes: self.workspace_limit_bytes,
+            if !plan.dynamic
+                && let Some(terminal) = &terminal
+            {
+                terminal.sample(&state, &mut shot_results, &mut budget, |_| 0)?;
             }
-            .sample(&state, &mut shot_results, &mut budget)?;
         }
         let mut results = BTreeMap::new();
         for result in &self.results {
@@ -623,7 +683,9 @@ impl Program {
             memory,
             results,
             snapshots,
-            trajectory: plan.dynamic.then(|| schedule.metadata()),
+            trajectory: schedule
+                .filter(|_| plan.dynamic)
+                .map(|schedule| schedule.metadata()),
             estimates: plan
                 .estimates
                 .into_iter()

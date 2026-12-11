@@ -16,6 +16,12 @@ pub enum Channel {
         #[serde(default)]
         z: f64,
     },
+    /// An explicit probability distribution over two-qubit Pauli products.
+    PauliPair {
+        /// The rightmost Pauli acts on `targets[0]` (Aer label order).
+        targets: [usize; 2],
+        terms: Vec<PauliPairTerm>,
+    },
     AmplitudeDamping {
         target: usize,
         gamma: f64,
@@ -24,6 +30,14 @@ pub enum Channel {
         target: usize,
         gamma: f64,
     },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PauliPairTerm {
+    /// Exactly two upper-case `I`, `X`, `Y`, or `Z` factors.
+    pub pauli: String,
+    pub probability: f64,
 }
 
 pub(super) fn probability(p: f64) -> bool {
@@ -41,6 +55,14 @@ impl Channel {
                 }
                 target
             }
+            Self::PauliPair { targets, ref terms } => {
+                if targets[0] == targets[1] || targets.iter().any(|&q| q >= n) {
+                    return Err(error(
+                        "Pauli pair targets must be distinct qubits inside the register",
+                    ));
+                }
+                return validate_pauli_pair(terms);
+            }
             Self::AmplitudeDamping { target, gamma } | Self::PhaseDamping { target, gamma } => {
                 if !probability(gamma) {
                     return Err(error("damping gamma must be in [0, 1]"));
@@ -54,6 +76,23 @@ impl Channel {
         Ok(())
     }
 
+    /// True when a sampled Pauli product is just a basis-index XOR for terminal readout.
+    pub(super) fn has_terminal_bit_flips(&self) -> bool {
+        matches!(self, Self::Pauli { .. } | Self::PauliPair { .. })
+    }
+
+    pub(super) fn terminal_bit_flips(&self, rng: &mut Rng) -> usize {
+        let flips = |factor| usize::from(matches!(factor, b'X' | b'Y'));
+        match *self {
+            Self::Pauli { target, x, y, z } => flips(draw_pauli(x, y, z, rng)) << target,
+            Self::PauliPair { targets, ref terms } => {
+                let pauli = draw_pauli_pair(terms, rng).as_bytes();
+                (flips(pauli[1]) << targets[0]) | (flips(pauli[0]) << targets[1])
+            }
+            _ => unreachable!("terminal sampling only supports Pauli channels"),
+        }
+    }
+
     pub(super) fn apply<A: Amplitude>(
         &self,
         executor: &CpuExecutor,
@@ -61,18 +100,19 @@ impl Channel {
         rng: &mut Rng,
     ) -> Result<(), SimError> {
         match *self {
-            Self::Pauli { target, x, y, z } => {
-                let u = rng.uniform();
-                let gate = if u < x {
-                    Gate::X { target }
-                } else if u < x + y {
-                    Gate::Y { target }
-                } else if u < x + y + z {
-                    Gate::Z { target }
-                } else {
-                    return Ok(());
-                };
-                executor.run(state, &[gate])
+            Self::Pauli { target, x, y, z } => match pauli_gate(draw_pauli(x, y, z, rng), target) {
+                Some(gate) => executor.run(state, &[gate]),
+                None => Ok(()),
+            },
+            Self::PauliPair { targets, ref terms } => {
+                let pauli = draw_pauli_pair(terms, rng).as_bytes();
+                let low = pauli_gate(pauli[1], targets[0]);
+                let high = pauli_gate(pauli[0], targets[1]);
+                match (low, high) {
+                    (Some(low), Some(high)) => executor.run(state, &[low, high]),
+                    (Some(gate), None) | (None, Some(gate)) => executor.run(state, &[gate]),
+                    (None, None) => Ok(()),
+                }
             }
             Self::AmplitudeDamping { target, gamma } => {
                 damp(executor, state, rng, target, gamma, true)
@@ -81,6 +121,91 @@ impl Channel {
                 damp(executor, state, rng, target, gamma, false)
             }
         }
+    }
+}
+
+fn draw_pauli(x: f64, y: f64, z: f64, rng: &mut Rng) -> u8 {
+    let u = rng.uniform();
+    if u < x {
+        b'X'
+    } else if u < x + y {
+        b'Y'
+    } else if u < x + y + z {
+        b'Z'
+    } else {
+        b'I'
+    }
+}
+
+fn pauli_id(label: u8) -> Option<u32> {
+    match label {
+        b'I' => Some(0),
+        b'X' => Some(1),
+        b'Y' => Some(2),
+        b'Z' => Some(3),
+        _ => None,
+    }
+}
+
+fn validate_pauli_pair(terms: &[PauliPairTerm]) -> Result<(), SimError> {
+    if !(1..=16).contains(&terms.len()) {
+        return Err(error(
+            "Pauli pair requires from one to sixteen explicit terms",
+        ));
+    }
+    let mut seen = 0u16;
+    let mut total = 0.;
+    for term in terms {
+        let factors = match term.pauli.as_bytes() {
+            &[left, right] => pauli_id(left).zip(pauli_id(right)),
+            _ => None,
+        };
+        let (left, right) = factors.ok_or_else(|| {
+            error("Pauli pair labels must contain exactly two I, X, Y, or Z factors")
+        })?;
+        let flag = 1 << (4 * left + right);
+        if seen & flag != 0 {
+            return Err(error("duplicate Pauli pair label"));
+        }
+        seen |= flag;
+        if !probability(term.probability) {
+            return Err(error(
+                "Pauli pair probabilities must be finite and in [0, 1]",
+            ));
+        }
+        total += term.probability;
+    }
+    if (total - 1.).abs() > 1e-12 {
+        return Err(error("Pauli pair probabilities must sum to one"));
+    }
+    Ok(())
+}
+
+fn draw_pauli_pair<'a>(terms: &'a [PauliPairTerm], rng: &mut Rng) -> &'a str {
+    let total: f64 = terms.iter().map(|term| term.probability).sum();
+    let draw = rng.uniform() * total;
+    let mut cdf = 0.;
+    let mut last = None;
+    for term in terms {
+        if term.probability > 0. {
+            last = Some(term.pauli.as_str());
+            cdf += term.probability;
+            if draw < cdf {
+                return &term.pauli;
+            }
+        }
+    }
+    // The upper endpoint may round up to the total, but a zero-weight term can never occur.
+    last.expect("validated Pauli pair must have a positive term")
+}
+
+fn pauli_gate(factor: u8, target: usize) -> Option<Gate> {
+    match factor {
+        b'I' => None,
+        b'X' => Some(Gate::X { target }),
+        b'Y' => Some(Gate::Y { target }),
+        b'Z' => Some(Gate::Z { target }),
+        _ => unreachable!("validated Pauli factor"),
     }
 }
 

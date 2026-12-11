@@ -1,0 +1,458 @@
+{
+  "config": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "qubits": 14,
+    "shots": 96,
+    "rounds": 5,
+    "threads": 4,
+    "mixed": false,
+    "qiskit": "2.2.3",
+    "aer": "0.17.2",
+    "rust_sha256": "c828fce11d27a1d957e913d9f5e2fee0c2ee82c62166b9a6a548f7e354bd1cfa",
+    "baseline_sha256": "d23a920c0bb07a924dc2ad2b7741cdea82f1831aadda03d30090610919df8309"
+  },
+  "cases": {
+    "64": {
+      "median_ms": {
+        "rust": 18.094500000000124,
+        "baseline": 83.16533400000003,
+        "aer": 88.00020800000009
+      },
+      "expected": -1.2994480437848182,
+      "samples": {
+        "rust": [
+          {
+            "seconds": 0.017706584000000025,
+            "estimate": {
+              "mean": -1.320248845396323,
+              "standard_error": 0.07433338046065513,
+              "samples": 96
+            },
+            "seed": 907,
+            "execution_seconds": 0.01738825,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.02128674999999991,
+            "estimate": {
+              "mean": -1.4209629994531767,
+              "standard_error": 0.06834672911730132,
+              "samples": 96
+            },
+            "seed": 908,
+            "execution_seconds": 0.020976,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.018094500000000124,
+            "estimate": {
+              "mean": -1.2698917683678967,
+              "standard_error": 0.07663198078487778,
+              "samples": 96
+            },
+            "seed": 909,
+            "execution_seconds": 0.017819083,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.02132041600000001,
+            "estimate": {
+              "mean": -1.4209629994531765,
+              "standard_error": 0.06834672911730133,
+              "samples": 96
+            },
+            "seed": 910,
+            "execution_seconds": 0.0211185,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.014418374999999983,
+            "estimate": {
+              "mean": -1.3202488453963233,
+              "standard_error": 0.07433338046065516,
+              "samples": 96
+            },
+            "seed": 911,
+            "execution_seconds": 0.014219375,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          }
+        ],
+        "baseline": [
+          {
+            "seconds": 0.083733791,
+            "estimate": {
+              "mean": -1.320248845396323,
+              "standard_error": 0.07433338046065513,
+              "samples": 96
+            },
+            "seed": 907,
+            "execution_seconds": 0.083507792,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.08115712499999994,
+            "estimate": {
+              "mean": -1.4209629994531767,
+              "standard_error": 0.06834672911730132,
+              "samples": 96
+            },
+            "seed": 908,
+            "execution_seconds": 0.080741417,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.08316533400000004,
+            "estimate": {
+              "mean": -1.2698917683678967,
+              "standard_error": 0.07663198078487778,
+              "samples": 96
+            },
+            "seed": 909,
+            "execution_seconds": 0.082951042,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.0866946249999998,
+            "estimate": {
+              "mean": -1.4209629994531765,
+              "standard_error": 0.06834672911730133,
+              "samples": 96
+            },
+            "seed": 910,
+            "execution_seconds": 0.086443458,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.078540834,
+            "estimate": {
+              "mean": -1.3202488453963233,
+              "standard_error": 0.07433338046065516,
+              "samples": 96
+            },
+            "seed": 911,
+            "execution_seconds": 0.078288375,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          }
+        ],
+        "aer": [
+          {
+            "seconds": 0.10911075000000003,
+            "estimate": {
+              "mean": -1.4545343841388005
+            },
+            "seed": 907,
+            "aer_shot_state_workers": [
+              4,
+              1
+            ]
+          },
+          {
+            "seconds": 0.08800020800000008,
+            "estimate": {
+              "mean": -1.4377486917959914
+            },
+            "seed": 908,
+            "aer_shot_state_workers": [
+              4,
+              1
+            ]
+          },
+          {
+            "seconds": 0.09553183300000001,
+            "estimate": {
+              "mean": -1.4377486917959914
+            },
+            "seed": 909,
+            "aer_shot_state_workers": [
+              4,
+              1
+            ]
+          },
+          {
+            "seconds": 0.08355112500000006,
+            "estimate": {
+              "mean": -1.4377486917959914
+            },
+            "seed": 910,
+            "aer_shot_state_workers": [
+              4,
+              1
+            ]
+          },
+          {
+            "seconds": 0.06231900000000001,
+            "estimate": {
+              "mean": -1.4209629994531827
+            },
+            "seed": 911,
+            "aer_shot_state_workers": [
+              4,
+              1
+            ]
+          }
+        ]
+      }
+    },
+    "96": {
+      "median_ms": {
+        "rust": 19.66612500000009,
+        "baseline": 108.69637500000007,
+        "aer": 86.10479199999999
+      },
+      "expected": -1.375297384993715,
+      "samples": {
+        "rust": [
+          {
+            "seconds": 0.01761145900000005,
+            "estimate": {
+              "mean": -1.3960981866052198,
+              "standard_error": 0.07433338046065513,
+              "samples": 96
+            },
+            "seed": 907,
+            "execution_seconds": 0.017380583,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.01966612500000009,
+            "estimate": {
+              "mean": -1.4968123406620735,
+              "standard_error": 0.06834672911730132,
+              "samples": 96
+            },
+            "seed": 908,
+            "execution_seconds": 0.019451375,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.02119787499999992,
+            "estimate": {
+              "mean": -1.3457411095767935,
+              "standard_error": 0.07663198078487778,
+              "samples": 96
+            },
+            "seed": 909,
+            "execution_seconds": 0.020906709,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.019292291999999822,
+            "estimate": {
+              "mean": -1.4968123406620732,
+              "standard_error": 0.06834672911730133,
+              "samples": 96
+            },
+            "seed": 910,
+            "execution_seconds": 0.019078917,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.02121504200000013,
+            "estimate": {
+              "mean": -1.39609818660522,
+              "standard_error": 0.07433338046065516,
+              "samples": 96
+            },
+            "seed": 911,
+            "execution_seconds": 0.021019166,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          }
+        ],
+        "baseline": [
+          {
+            "seconds": 0.1011922919999999,
+            "estimate": {
+              "mean": -1.3960981866052198,
+              "standard_error": 0.07433338046065513,
+              "samples": 96
+            },
+            "seed": 907,
+            "execution_seconds": 0.100977042,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.10869637500000007,
+            "estimate": {
+              "mean": -1.4968123406620735,
+              "standard_error": 0.06834672911730132,
+              "samples": 96
+            },
+            "seed": 908,
+            "execution_seconds": 0.10850475,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.10920545799999992,
+            "estimate": {
+              "mean": -1.3457411095767935,
+              "standard_error": 0.07663198078487778,
+              "samples": 96
+            },
+            "seed": 909,
+            "execution_seconds": 0.108951084,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.09904058399999993,
+            "estimate": {
+              "mean": -1.4968123406620732,
+              "standard_error": 0.06834672911730133,
+              "samples": 96
+            },
+            "seed": 910,
+            "execution_seconds": 0.09884625,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          },
+          {
+            "seconds": 0.1096960410000003,
+            "estimate": {
+              "mean": -1.39609818660522,
+              "standard_error": 0.07433338046065516,
+              "samples": 96
+            },
+            "seed": 911,
+            "execution_seconds": 0.109499167,
+            "trajectory": {
+              "checkpoint": true,
+              "shot_workers": 4,
+              "state_buffers": 5
+            }
+          }
+        ],
+        "aer": [
+          {
+            "seconds": 0.086052083,
+            "estimate": {
+              "mean": -1.5303837253476977
+            },
+            "seed": 907,
+            "aer_shot_state_workers": [
+              4,
+              1
+            ]
+          },
+          {
+            "seconds": 0.08610479199999999,
+            "estimate": {
+              "mean": -1.5135980330048886
+            },
+            "seed": 908,
+            "aer_shot_state_workers": [
+              4,
+              1
+            ]
+          },
+          {
+            "seconds": 0.10685570899999997,
+            "estimate": {
+              "mean": -1.5135980330048886
+            },
+            "seed": 909,
+            "aer_shot_state_workers": [
+              4,
+              1
+            ]
+          },
+          {
+            "seconds": 0.08677800000000024,
+            "estimate": {
+              "mean": -1.5135980330048886
+            },
+            "seed": 910,
+            "aer_shot_state_workers": [
+              4,
+              1
+            ]
+          },
+          {
+            "seconds": 0.0854482919999997,
+            "estimate": {
+              "mean": -1.4968123406620795
+            },
+            "seed": 911,
+            "aer_shot_state_workers": [
+              4,
+              1
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

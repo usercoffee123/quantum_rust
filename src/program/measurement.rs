@@ -267,25 +267,50 @@ pub(super) struct TerminalSampling<'a> {
 }
 
 impl TerminalSampling<'_> {
+    fn measured_qubits(&self) -> usize {
+        self.instructions
+            .iter()
+            .fold(0, |mask, &(q, _)| mask | (1 << q))
+    }
+
+    fn uses_cdf(&self, qubits: usize) -> bool {
+        qubits <= 16 && (size_of::<f64>() << qubits) <= self.workspace_bytes
+    }
+
+    pub(super) fn fits_workspace(&self) -> bool {
+        self.uses_cdf(self.measured_qubits().count_ones() as usize)
+            || self.shots <= self.workspace_bytes / size_of::<(f64, usize)>()
+    }
+
     pub fn sample<A: Amplitude>(
         &self,
         state: &TypedStateVector<A>,
         results: &mut ShotResults,
         budget: &mut Budget,
+        draw_flips: impl Fn(&mut Rng) -> usize,
     ) -> Result<(), SimError> {
-        let mut qubits: Vec<_> = self.instructions.iter().map(|&(q, _)| q).collect();
-        qubits.sort_unstable();
-        qubits.dedup();
-        let compact_index = |i: usize| {
-            qubits
-                .iter()
-                .enumerate()
-                .fold(0usize, |key, (pos, &q)| key | ((i >> q) & 1) << pos)
-        };
-        if qubits.len() <= 16 && (size_of::<f64>() << qubits.len()) <= self.workspace_bytes {
-            let mut cdf = vec![0.; 1 << qubits.len()];
-            for (i, &amplitude) in state.data.iter().enumerate() {
-                cdf[compact_index(i)] += amplitude.as_complex64().norm_sqr();
+        let mut measured = self.measured_qubits();
+        let width = measured.count_ones() as usize;
+        if self.uses_cdf(width) {
+            let mut qubits = Vec::with_capacity(width);
+            while measured != 0 {
+                qubits.push(measured.trailing_zeros() as usize);
+                measured &= measured - 1;
+            }
+            let mut cdf = vec![0.; 1 << width];
+            if cdf.len() == state.data.len() {
+                // In full-register measurement, each CDF bin is already in basis order.
+                for (bin, &amplitude) in cdf.iter_mut().zip(&state.data) {
+                    *bin = amplitude.as_complex64().norm_sqr();
+                }
+            } else {
+                for (i, &amplitude) in state.data.iter().enumerate() {
+                    let compact = qubits
+                        .iter()
+                        .enumerate()
+                        .fold(0usize, |key, (pos, &q)| key | ((i >> q) & 1) << pos);
+                    cdf[compact] += amplitude.as_complex64().norm_sqr();
+                }
             }
             let mut total = Sum::default();
             let mut previous: f64 = 0.;
@@ -302,11 +327,13 @@ impl TerminalSampling<'_> {
                 .collect();
             for shot in 0..self.shots {
                 let mut rng = Rng::for_shot(self.seed, shot);
+                let flips = draw_flips(&mut rng);
                 let threshold = rng.uniform() * norm;
                 let sample = cdf.partition_point(|&p| p <= threshold).min(last);
                 let mut word = 0;
                 for &(q, pos, c) in &mappings {
-                    let value = report_bit(self.readout, q, sample >> pos & 1 != 0, &mut rng);
+                    let bit = ((sample >> pos) ^ (flips >> q)) & 1 != 0;
+                    let value = report_bit(self.readout, q, bit, &mut rng);
                     write_bit(&mut word, c, value);
                 }
                 results.record(shot, word, budget)?;
@@ -322,13 +349,19 @@ impl TerminalSampling<'_> {
             ));
         }
         let mut draws: Vec<_> = (0..self.shots)
-            .map(|shot| (Rng::for_shot(self.seed, shot).uniform() * norm, shot))
+            .map(|shot| {
+                let mut rng = Rng::for_shot(self.seed, shot);
+                draw_flips(&mut rng);
+                (rng.uniform() * norm, shot)
+            })
             .collect();
         draws.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let mut draws = draws.into_iter().peekable();
         let record = |index: usize, shot| {
             let mut rng = Rng::for_shot(self.seed, shot);
-            rng.uniform(); // The first draw selected the basis index.
+            // Replay the noise and threshold draws instead of saving RNG state per shot.
+            let index = index ^ draw_flips(&mut rng);
+            rng.uniform();
             let mut word = 0;
             for &(q, c) in self.instructions {
                 let value = report_bit(self.readout, q, index >> q & 1 != 0, &mut rng);

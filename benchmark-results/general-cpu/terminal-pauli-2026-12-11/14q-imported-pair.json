@@ -1,0 +1,112 @@
+{
+  "qubits": 14,
+  "shots": 256,
+  "threads": 1,
+  "seed": 117,
+  "noise": "cx: two-qubit depolarizing",
+  "depolarizing_rate": 0.2,
+  "cases": {
+    "terminal": {
+      "expected_odd": 0.09999999999999998,
+      "observed_odd": {
+        "rust_auto": 0.09765625,
+        "rust_trajectory": 0.09765625,
+        "aer_statevector": 0.109375,
+        "aer_automatic": 0.109375
+      },
+      "samples_ms": {
+        "rust_auto": [
+          0.13016700000001435,
+          0.10150000000003212,
+          0.10470899999992511,
+          0.08470799999993339,
+          0.09258400000000666
+        ],
+        "rust_trajectory": [
+          14.304083000000023,
+          14.149791000000022,
+          14.088207999999991,
+          14.038375000000048,
+          14.112707999999973
+        ],
+        "aer_statevector": [
+          80.43770800000006,
+          81.66462499999999,
+          81.75687499999995,
+          90.85504200000005,
+          89.87741599999998
+        ],
+        "aer_automatic": [
+          1.370584000000008,
+          1.431291999999973,
+          1.4838750000000234,
+          1.3302499999999773,
+          1.4207499999999706
+        ]
+      },
+      "selected_modes": {
+        "rust_auto": "terminal_pauli_sampling",
+        "rust_trajectory": "trajectory",
+        "aer_statevector": "statevector",
+        "aer_automatic": "stabilizer"
+      },
+      "median_ms": {
+        "rust_auto": 0.10150000000003212,
+        "rust_trajectory": 14.112707999999973,
+        "aer_statevector": 81.75687499999995,
+        "aer_automatic": 1.4207499999999706
+      }
+    },
+    "interleaved": {
+      "expected_odd": 0.1270690617575862,
+      "observed_odd": {
+        "rust_auto": 0.10546875,
+        "rust_trajectory": 0.10546875,
+        "aer_statevector": 0.15234375,
+        "aer_automatic": 0.15234375
+      },
+      "samples_ms": {
+        "rust_auto": [
+          17.455,
+          17.891749999999984,
+          18.07479100000009,
+          17.57508399999996,
+          17.438333999999944
+        ],
+        "rust_trajectory": [
+          17.380375000000114,
+          18.028625000000133,
+          17.95204100000003,
+          18.472083000000026,
+          17.74037500000003
+        ],
+        "aer_statevector": [
+          88.57995799999996,
+          89.5684160000001,
+          88.92929199999999,
+          88.2930420000001,
+          88.78475000000007
+        ],
+        "aer_automatic": [
+          89.01608299999997,
+          89.04241600000007,
+          88.55100000000004,
+          90.018916,
+          88.55450000000009
+        ]
+      },
+      "selected_modes": {
+        "rust_auto": "trajectory",
+        "rust_trajectory": "trajectory",
+        "aer_statevector": "statevector",
+        "aer_automatic": "statevector"
+      },
+      "median_ms": {
+        "rust_auto": 17.57508399999996,
+        "rust_trajectory": 17.95204100000003,
+        "aer_statevector": 88.78475000000007,
+        "aer_automatic": 89.01608299999997
+      }
+    }
+  }
+}

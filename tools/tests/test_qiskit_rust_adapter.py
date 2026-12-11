@@ -215,6 +215,49 @@ measure q[1] -> c[0];
         self.assertLess(abs(actual["counts"]["1"] / 15000 - 0.59), 0.02)
 
     @unittest.skipUnless(HAS_AER, "requires Aer")
+    def test_aer_noise_preserves_native_gate_labels(self):
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import XGate
+        from qiskit_aer import AerSimulator
+        from qiskit_aer.noise import NoiseModel, pauli_error
+
+        noise = NoiseModel()
+        noise.add_all_qubit_quantum_error(pauli_error([("X", 1.0)]), "x")
+        aer = AerSimulator(method="statevector", noise_model=noise, max_parallel_threads=1)
+        for label, expected in ((None, "0"), ("preparation", "1")):
+            with self.subTest(label=label):
+                circuit = QuantumCircuit(1, 1)
+                circuit.append(XGate(label=label), [0])
+                circuit.measure(0, 0)
+                result = adapter.simulate(circuit, shots=8, noise_model=noise)
+                self.assertEqual(result["counts"], {expected: 8})
+                self.assertEqual(result["counts"], aer.run(circuit, shots=8).result().get_counts())
+
+        with self.assertRaisesRegex(ValueError, "either gate_errors or an Aer noise_model"):
+            adapter.simulate(circuit, shots=8, noise_model=noise,
+                             gate_errors={"x": [{"kind": "pauli", "operand": 0, "x": 1.0}]})
+
+    @unittest.skipUnless(HAS_AER, "requires Aer")
+    def test_initialize_with_imported_pair_noise_and_shared_shot_memory(self):
+        from qiskit import QuantumCircuit
+        from qiskit_aer import AerSimulator
+        from qiskit_aer.noise import NoiseModel, pauli_error
+
+        circuit = QuantumCircuit(3, 3)
+        circuit.initialize(4, [2, 0, 1])
+        circuit.cx(2, 0)
+        circuit.measure(range(3), range(3))
+        noise = NoiseModel()
+        noise.add_quantum_error(pauli_error([("XX", 1.0)]), "cx", [2, 0])
+        aer = AerSimulator(method="statevector", noise_model=noise, max_parallel_threads=1)
+        expected = aer.run(circuit, shots=8, memory=True).result()
+        actual = adapter.simulate(circuit, shots=8, memory=True, noise_model=noise,
+                                  backend_options={"terminal_pauli_sampling": True})
+        self.assertEqual(actual["execution_mode"], "terminal_pauli_sampling")
+        self.assertEqual(actual["counts"], {"111": 8})
+        self.assertEqual(actual["memory"], expected.get_memory())
+
+    @unittest.skipUnless(HAS_AER, "requires Aer")
     def test_noisy_pauli_estimate_tracks_aer_without_measurements(self):
         from qiskit import QuantumCircuit
         from qiskit.quantum_info import Pauli

@@ -3,6 +3,7 @@
 
 import argparse
 import json
+from itertools import islice
 from operator import index as integer_index
 from pathlib import Path
 import subprocess
@@ -17,7 +18,7 @@ class UnsupportedInstruction(ValueError):
 
 
 class _Lower:
-    def __init__(self):
+    def __init__(self, noise=None):
         from qiskit import QuantumCircuit, transpile
         from qiskit.circuit import Barrier, ClassicalRegister, Clbit, Gate, IfElseOp, Measure, Reset
         from qiskit.circuit import library
@@ -31,8 +32,15 @@ class _Lower:
         self.clbit_type = Clbit
         self.creg_type = ClassicalRegister
         self.unitary_type = library.UnitaryGate
+        self.initialize_type = library.Initialize
         self.noops = (Barrier, library.IGate)
         self.native = {getattr(library, name.upper() + "Gate"): name for name in BASIS}
+        self.noise = noise
+
+    @staticmethod
+    def noise_key(op):
+        # Aer matches a labeled gate by its label instead of its operation name.
+        return getattr(op, "label", None) or op.name
 
     def gate(self, op, wires):
         name = self.native.get(op.base_class)
@@ -67,21 +75,99 @@ class _Lower:
                 positioned_value |= flag
         return mask, positioned_value
 
-    def lower(self, circuit, wires, bits, *, gates_only=False, basis_only=False):
+    def leading_initialize(self, circuit, initial_state):
+        """Extract a leading initialize without synthesizing its reset or isometry."""
+        for index, item in enumerate(circuit.data):
+            op = item.operation
+            noop = isinstance(op, self.noops)
+            initialize = isinstance(op, self.initialize_type) and op.base_class is self.initialize_type
+            if self.noise is not None and (noop or initialize):
+                wires = tuple(circuit.find_bit(q).index for q in item.qubits)
+                self.noise.channel(self.noise_key(op), wires, native=False)
+            if noop:
+                continue
+            if not initialize:
+                break
+            prefix = f"instruction {index} (initialize): "
+            if initial_state is not None:
+                raise UnsupportedInstruction(prefix + "conflicts with explicit initial_state")
+            wires = tuple(circuit.find_bit(q).index for q in item.qubits)
+            if not wires or sorted(wires) != list(range(circuit.num_qubits)):
+                raise UnsupportedInstruction(prefix + "must act on the full quantum register")
+            try:
+                return self.initialize_state(op.params, wires), index + 1
+            except (TypeError, ValueError) as exc:
+                raise UnsupportedInstruction(prefix + str(exc)) from exc
+        return initial_state, 0
+
+    @staticmethod
+    def initialize_state(params, wires):
+        width = len(wires)
+        if params and isinstance(params[0], str):
+            label = "".join(params)
+            if len(label) != width or any(bit not in "01" for bit in label):
+                raise UnsupportedInstruction("only binary initialize labels are supported")
+            basis = int(label, 2)
+        elif len(params) == 1:
+            raw = params[0]
+            if isinstance(raw, int):
+                basis = raw
+            else:
+                # Qiskit stores the integer bitmap as a complex parameter.
+                value = complex(raw)
+                if value.imag or not value.real.is_integer():
+                    raise UnsupportedInstruction("initialize needs an integer basis index")
+                basis = int(value.real)
+        else:
+            import numpy as np
+
+            values = np.asarray(params, dtype=np.complex128)
+            if values.shape != (1 << width,) or not np.isfinite(values).all():
+                raise UnsupportedInstruction("initialize needs a finite full-register statevector")
+            if wires != tuple(range(width)):
+                # Qiskit argument k is the local index bit k. NumPy tensor axes run MSB first.
+                axes = [0] * width
+                for local, physical in enumerate(wires):
+                    axes[width - 1 - physical] = width - 1 - local
+                values = values.reshape((2,) * width).transpose(axes).reshape(-1)
+            pairs = np.ascontiguousarray(values).view(np.float64).reshape(-1, 2)
+            return {"kind": "amplitudes", "values": pairs.tolist()}
+
+        if not 0 <= basis < 1 << width:
+            raise UnsupportedInstruction("initialize basis index must fit the quantum register")
+        physical_index = sum(((basis >> local) & 1) << wire for local, wire in enumerate(wires))
+        return {"kind": "basis", "index": physical_index}
+
+    def lower(self, circuit, wires, bits, *, gates_only=False, basis_only=False, start=0):
         from qiskit.exceptions import QiskitError
 
         phase = float(circuit.global_phase)
         result = []
-        for index, item in enumerate(circuit.data):
+        for index, item in enumerate(islice(circuit.data, start, None), start):
             op = item.operation
             qargs = [wires[circuit.find_bit(q).index] for q in item.qubits]
             cargs = [bits[circuit.find_bit(c).index] for c in item.clbits]
             try:
-                if isinstance(op, self.noops):
+                noop = isinstance(op, self.noops)
+                gate = None if noop else self.gate(op, qargs)
+                channel = None
+                if self.noise is not None and not basis_only:
+                    native_name = None if gate is None else gate["gate"]
+                    if native_name == "u":
+                        native_name = "unitary"
+                    channel = self.noise.channel(
+                        self.noise_key(op), qargs, native=op.name == native_name,
+                    )
+                if noop:
                     continue
-                gate = self.gate(op, qargs)
+                if isinstance(op, self.initialize_type) and op.base_class is self.initialize_type:
+                    raise UnsupportedInstruction(
+                        "initialize must be the first nontrivial operation of the circuit"
+                    )
                 if gate is not None:
                     result.append({"op": "gate", "gate": gate})
+                    if channel is not None:
+                        result.append({"op": "channel", "channel": channel})
                 elif not gates_only and isinstance(op, self.measure_type):
                     result.append({"op": "measure", "qubit": qargs[0], "bit": cargs[0]})
                 elif not gates_only and isinstance(op, self.reset_type):
@@ -112,18 +198,33 @@ class _Lower:
 
 
 def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", threads=1,
-               results=(), estimates=(), initial_state=None, readout_errors=(), backend_options=None):
+               results=(), estimates=(), initial_state=None, readout_errors=(), noise_model=None,
+               backend_options=None):
     """Lower a bound QuantumCircuit with optional native results and Pauli estimates."""
     if circuit.parameters:
         raise ValueError("bind all circuit parameters before sending the circuit to Rust")
-    instructions, phase = _Lower().lower(
-        circuit, range(circuit.num_qubits), range(circuit.num_clbits)
+    readout_errors = list(readout_errors)
+    noise = None
+    if noise_model is not None:
+        if __package__:
+            from .qiskit_rust_noise import AerPauliNoise
+        else:
+            from qiskit_rust_noise import AerPauliNoise
+
+        noise = AerPauliNoise(noise_model, circuit.num_qubits, {*BASIS, "unitary"})
+        if {rule["qubit"] for rule in readout_errors} & {rule["qubit"] for rule in noise.readout_errors}:
+            raise ValueError("explicit readout_errors overlap the Aer noise model")
+        readout_errors.extend(noise.readout_errors)
+    lower = _Lower(noise)
+    initial_state, start = lower.leading_initialize(circuit, initial_state)
+    instructions, phase = lower.lower(
+        circuit, range(circuit.num_qubits), range(circuit.num_clbits), start=start
     )
     program = {
         "schema_version": 1, "num_qubits": circuit.num_qubits, "num_clbits": circuit.num_clbits,
         "instructions": instructions, "global_phase": phase, "precision": precision,
         "threads": threads, "seed": seed, "results": list(results),
-        "readout_errors": list(readout_errors),
+        "readout_errors": readout_errors,
     }
     if shots is not None:
         program["shots"] = shots
@@ -136,7 +237,7 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
     if backend_options:
         allowed = {"parallel_threshold", "memory_limit_bytes", "workspace_limit_bytes",
                    "result_limit_bytes", "optimize", "fusion", "trajectory_checkpoint",
-                   "trajectory_parallelism"}
+                   "trajectory_parallelism", "terminal_pauli_sampling"}
         if set(backend_options) - allowed:
             raise ValueError("unknown Rust backend option")
         program.update(backend_options)
@@ -226,6 +327,8 @@ def simulate(circuit, *, binary=ROOT / "target/release/statevector", gate_errors
 
 
 def _simulate(circuit, execute, *, gate_errors=None, **options):
+    if gate_errors and options.get("noise_model") is not None:
+        raise ValueError("use either gate_errors or an Aer noise_model")
     program = to_program(circuit, **options)
     if gate_errors:
         program = attach_gate_noise(program, gate_errors)

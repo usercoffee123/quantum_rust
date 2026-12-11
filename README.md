@@ -511,9 +511,13 @@ does not use the same random draws as earlier versions that collapsed each bit.
   Version-1 gate-only `if` requests with `bit`, Boolean `value`, `then_gates`,
   and optional `else_gates` remain supported.
 - A `channel` instruction wraps `{"kind":"pauli","target":0,"x":0.01}`,
-  `amplitude_damping`, or `phase_damping`. Damping takes `target` and
+  `pauli_pair`, `amplitude_damping`, or `phase_damping`. Damping takes `target` and
   `gamma`. Pauli errors take `x`, `y`, and `z` probabilities, with remaining
-  probability assigned to identity. Noisy trajectories use FP32 or FP64
+  probability assigned to identity. For a correlated error, use
+  `{"kind":"pauli_pair","targets":[2,0],"terms":[{"pauli":"II","probability":0.9},{"pauli":"IX","probability":0.1}]}`.
+  The rightmost Pauli acts on the first target, so `IX` applies X to qubit 2
+  here. The pair draws once from the joint distribution, whose explicit
+  probabilities must sum to one. Noisy trajectories use FP32 or FP64
   storage. An optional `readout_errors` array takes `qubit`, `p_1_given_0`,
   and `p_0_given_1` for each affected qubit. Readout errors change the
   reported classical bit, not the state collapse.
@@ -565,6 +569,15 @@ output reports `checkpoint`, `shot_workers`, and `state_buffers`, while
 `state_bytes` still describes one state vector. Shot seeds and estimate
 aggregation follow the original shot order.
 
+`terminal_pauli_sampling: true` reuses a single sampling distribution when
+an ideal prefix is followed only by Pauli channels and terminal measurements.
+Counts and shot memory both work. If the circuit needs quantum results,
+non-Pauli trajectories, or more sampling workspace than allowed, it falls
+back to ordinary trajectories. The option is off by default because enabling
+it can change the exact outcomes for an existing seed, even though it samples
+the same distribution. With it enabled, a fixed seed and sampler are still
+reproducible across worker counts.
+
 The [Qiskit adapter](tools/qiskit_rust_adapter.py) lowers bound
 `QuantumCircuit` objects to this program format and formats counts by
 classical register. For a QASM 2 circuit with measurements, run:
@@ -580,6 +593,11 @@ OpenQASM 2 `if(c==value)`. Classical expressions and loops are not supported.
 For QASM 3, pass `--qasm-version 3` with Qiskit's QASM 3 importer installed.
 Python callers can use `simulate(circuit, shots=1024, seed=42)`, or use
 `to_program(circuit)` to edit the native instructions before running them.
+The first nontrivial circuit operation can be a full-register Qiskit
+`initialize` with an integer, binary label, or amplitude vector. The adapter
+maps operand order to the native initial state without decomposing it into
+gates. Partial or later initialization and nonbinary text labels are not
+supported.
 Pass `memory=True` (or `--memory` on the adapter CLI) for shot memory. When
 classical registers unambiguously cover the bits, the adapter groups memory
 strings the same way it groups counts.
@@ -587,7 +605,13 @@ Both functions accept `estimates=[{"label": "z", "terms": [{"pauli": "Z"}]}]`
 for a one-qubit circuit.
 Pass trajectory options through `backend_options`.
 Adapter gate-noise rules name the lowered gates and insert channels before
-Rust optimization, including in conditional branches. For sweeps, reuse one
+Rust optimization, including in conditional branches. Alternatively, pass
+`noise_model=...` to import an Aer model with one- or two-qubit Pauli rules
+on native gates and independent single-qubit readout errors. Local quantum
+rules match the original ordered operands and override defaults. Unsupported
+gates, channels, custom noise passes, and correlated readout are rejected
+rather than dropped. Do not combine `noise_model` with `gate_errors`.
+For sweeps, reuse one
 worker across bound circuits instead of launching a process for each call.
 
 ```python

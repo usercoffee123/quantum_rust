@@ -206,14 +206,68 @@ impl Observable {
         norm: f64,
     ) -> Result<f64, SimError> {
         let mut total = Sum::default();
-        for term in &self.0 {
-            total.add(term.weight * (term.expectation(state) / norm));
+        let mut terms = self.0.as_slice();
+        while let Some((first, rest)) = terms.split_first() {
+            if first.flip != 0 {
+                total.add(first.weight * (first.expectation(state) / norm));
+                terms = rest;
+                continue;
+            }
+            let end = rest
+                .iter()
+                .position(|term| term.flip != 0)
+                .map_or(terms.len(), |i| i + 1);
+            let (mut diagonal, remaining) = terms.split_at(end);
+            // Reuse one amplitude probability for a small group of diagonal terms.
+            // Each term retains its own compensated sum in the original basis order,
+            // and terms are weighted and combined in the original input order.
+            while let Some((group, tail)) = diagonal.split_first_chunk::<8>() {
+                diagonal_expectations(group, state, norm, &mut total);
+                diagonal = tail;
+            }
+            for term in diagonal {
+                let mut sum = Sum::default();
+                for (i, &a) in state.data.iter().enumerate() {
+                    sum.add(signed_probability(
+                        i,
+                        term.sign,
+                        a.as_complex64().norm_sqr(),
+                    ));
+                }
+                total.add(term.weight * (sum.get() / norm));
+            }
+            terms = remaining;
         }
         if total.get().is_finite() {
             Ok(total.get())
         } else {
             Err(error("Pauli expectation overflows"))
         }
+    }
+}
+
+#[inline]
+fn signed_probability(index: usize, sign: usize, probability: f64) -> f64 {
+    let parity = (index & sign).count_ones() as u64 & 1;
+    f64::from_bits(probability.to_bits() ^ (parity << 63))
+}
+
+fn diagonal_expectations<A: Amplitude, const N: usize>(
+    terms: &[PauliMask; N],
+    state: &TypedStateVector<A>,
+    norm: f64,
+    total: &mut Sum,
+) {
+    let mut sums = [Sum::default(); N];
+    let signs = terms.each_ref().map(|term| term.sign);
+    for (i, &a) in state.data.iter().enumerate() {
+        let probability = a.as_complex64().norm_sqr();
+        for (sum, sign) in sums.iter_mut().zip(signs) {
+            sum.add(signed_probability(i, sign, probability));
+        }
+    }
+    for (term, sum) in terms.iter().zip(sums) {
+        total.add(term.weight * (sum.get() / norm));
     }
 }
 
@@ -265,5 +319,86 @@ impl PauliMask {
             });
         }
         total.get()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Complex16, Complex32};
+
+    fn scalar_reference<A: Amplitude>(
+        observable: &Observable,
+        state: &TypedStateVector<A>,
+        norm: f64,
+    ) -> f64 {
+        let mut total = Sum::default();
+        for term in &observable.0 {
+            total.add(term.weight * (term.expectation(state) / norm));
+        }
+        total.get()
+    }
+
+    fn diagonal_reductions_match_reference<A: Amplitude>() {
+        let n = 6;
+        let mut state = TypedStateVector::<A>::with_memory_limit(n, 4096).unwrap();
+        for (i, value) in state.data.iter_mut().enumerate() {
+            let phase = 0.71 * i as f64;
+            let radius = ((i * 17) % 41) as f64 / 127.0;
+            *value = A::store(A::coefficient(Complex64::from_polar(radius, phase)));
+        }
+        let mut terms: Vec<_> = (0..19)
+            .map(|j| {
+                let mask = j * 23 % (1 << n);
+                PauliTerm {
+                    pauli: (0..n)
+                        .rev()
+                        .map(|q| if mask & (1 << q) != 0 { 'Z' } else { 'I' })
+                        .collect(),
+                    weight: if j % 3 == 1 { -0.25 } else { 0.125 } / (j + 1) as f64,
+                }
+            })
+            .collect();
+        for mixed in [false, true] {
+            if mixed {
+                // Two batched diagonal runs separated by a Y/X-containing term.
+                terms[9].pauli = "ZIYXIZ".into();
+            }
+            let observable = Observable::new(&terms);
+            for norm in [1.0, state.norm_sqr()] {
+                let actual = observable.evaluate(&state, norm).unwrap();
+                let expected = scalar_reference(&observable, &state, norm);
+                assert_eq!(actual.to_bits(), expected.to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn grouped_diagonal_terms_preserve_compensation_in_all_precisions() {
+        diagonal_reductions_match_reference::<Complex64>();
+        diagonal_reductions_match_reference::<Complex32>();
+        diagonal_reductions_match_reference::<Complex16>();
+    }
+
+    #[test]
+    fn grouped_diagonal_terms_preserve_weight_order_and_overflow() {
+        let state = TypedStateVector::<Complex64>::with_memory_limit(1, 64).unwrap();
+        let mut terms = vec![
+            PauliTerm {
+                pauli: "Z".into(),
+                weight: 0.0
+            };
+            8
+        ];
+        terms[0].weight = f64::MAX;
+        terms[3].weight = -f64::MAX;
+        terms[6].weight = 0.625;
+        assert_eq!(
+            Observable::new(&terms).evaluate(&state, 1.0).unwrap(),
+            0.625
+        );
+
+        terms[3].weight = f64::MAX;
+        assert!(Observable::new(&terms).evaluate(&state, 1.0).is_err());
     }
 }
