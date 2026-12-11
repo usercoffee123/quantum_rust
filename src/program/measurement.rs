@@ -1,6 +1,6 @@
 use super::results::Budget;
 use crate::{Amplitude, Complex64, SimError, TypedStateVector, error};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize, Serializer, ser::SerializeSeq};
 use std::collections::{BTreeMap, btree_map::Entry};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -155,20 +155,85 @@ pub(super) fn sample_trajectory<A: Amplitude>(
     }
 }
 
-pub(super) struct Counts {
+/// One final classical word per shot, in shot order.
+///
+/// Serialization emits fixed-width binary strings with bit zero on the right.
+#[derive(Debug)]
+pub struct ShotMemory {
     width: usize,
-    values: BTreeMap<u64, u64>,
+    words: Vec<u64>,
 }
 
-impl Counts {
-    pub fn new(width: usize) -> Self {
-        Self {
-            width,
-            values: BTreeMap::new(),
-        }
+impl ShotMemory {
+    pub fn bit_width(&self) -> usize {
+        self.width
     }
 
-    pub fn record(&mut self, word: u64, budget: &mut Budget) -> Result<(), SimError> {
+    pub fn words(&self) -> &[u64] {
+        &self.words
+    }
+}
+
+impl Serialize for ShotMemory {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        struct BitString {
+            word: u64,
+            width: usize,
+        }
+
+        impl Serialize for BitString {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                let Self { word, width } = *self;
+                serializer.collect_str(&format_args!("{word:0width$b}"))
+            }
+        }
+
+        let mut seq = serializer.serialize_seq(Some(self.words.len()))?;
+        for &word in &self.words {
+            seq.serialize_element(&BitString {
+                word,
+                width: self.width,
+            })?;
+        }
+        seq.end()
+    }
+}
+
+pub(super) struct ShotResults {
+    width: usize,
+    values: BTreeMap<u64, u64>,
+    memory: Option<ShotMemory>,
+}
+
+impl ShotResults {
+    pub fn new(
+        width: usize,
+        memory_shots: Option<usize>,
+        budget: &mut Budget,
+    ) -> Result<Self, SimError> {
+        let memory = if let Some(shots) = memory_shots {
+            // Account for packed words and their compact JSON representation.
+            let bytes = shots
+                .checked_mul(size_of::<u64>() + width + 3)
+                .ok_or_else(|| error("shot memory exceeds result_limit_bytes"))?;
+            budget.take(bytes)?;
+            let mut words = Vec::new();
+            words
+                .try_reserve_exact(shots)
+                .map_err(|_| error("cannot allocate shot memory"))?;
+            words.resize(shots, 0);
+            Some(ShotMemory { width, words })
+        } else {
+            None
+        };
+        Ok(Self {
+            width,
+            values: BTreeMap::new(),
+            memory,
+        })
+    }
+
+    pub fn record(&mut self, shot: usize, word: u64, budget: &mut Budget) -> Result<(), SimError> {
         match self.values.entry(word) {
             Entry::Occupied(mut value) => *value.get_mut() += 1,
             Entry::Vacant(entry) => {
@@ -176,15 +241,20 @@ impl Counts {
                 entry.insert(1);
             }
         }
+        if let Some(memory) = &mut self.memory {
+            memory.words[shot] = word;
+        }
         Ok(())
     }
 
-    pub fn finish(self) -> BTreeMap<String, u64> {
+    pub fn finish(self) -> (BTreeMap<String, u64>, Option<ShotMemory>) {
         let width = self.width;
-        self.values
+        let counts = self
+            .values
             .into_iter()
             .map(|(bits, count)| (format!("{bits:0width$b}"), count))
-            .collect()
+            .collect();
+        (counts, self.memory)
     }
 }
 
@@ -200,7 +270,7 @@ impl TerminalSampling<'_> {
     pub fn sample<A: Amplitude>(
         &self,
         state: &TypedStateVector<A>,
-        counts: &mut Counts,
+        results: &mut ShotResults,
         budget: &mut Budget,
     ) -> Result<(), SimError> {
         let mut qubits: Vec<_> = self.instructions.iter().map(|&(q, _)| q).collect();
@@ -239,7 +309,7 @@ impl TerminalSampling<'_> {
                     let value = report_bit(self.readout, q, sample >> pos & 1 != 0, &mut rng);
                     write_bit(&mut word, c, value);
                 }
-                counts.record(word, budget)?;
+                results.record(shot, word, budget)?;
             }
             return Ok(());
         }
@@ -275,7 +345,7 @@ impl TerminalSampling<'_> {
             }
             let total = sum.add(p);
             while let Some((_, shot)) = draws.next_if(|&(threshold, _)| threshold < total) {
-                counts.record(record(i, shot), budget)?;
+                results.record(shot, record(i, shot), budget)?;
             }
             if draws.peek().is_none() {
                 return Ok(());
@@ -283,7 +353,7 @@ impl TerminalSampling<'_> {
         }
         // A positive final bin absorbs any rounding at the upper endpoint.
         for (_, shot) in draws {
-            counts.record(record(last, shot), budget)?;
+            results.record(shot, record(last, shot), budget)?;
         }
         Ok(())
     }

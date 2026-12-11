@@ -487,6 +487,11 @@ The result has seeded `counts`, using fixed-width bitstrings with classical
 bit zero on the right. The default seed is zero. If the measurements are all
 at the end and there is no state-changing noise or classical control, Rust
 evolves the circuit once and samples without changing the final state.
+Set `"memory": true` to also return one final classical bitstring per shot,
+in shot order, including with parallel execution. Repeated writes to one bit
+leave its last value. The memory histogram matches `counts` and enabling it
+does not change the sampled values. Shot memory requires a measurement and
+is charged to `result_limit_bytes` before allocating its buffer.
 `workspace_limit_bytes` (default 32 MiB) bounds scratch for terminal
 sampling and parallel shot result batches. Full readouts can stream over the
 state without a second state-sized probability table. On noisy or dynamic circuits, each trajectory
@@ -575,6 +580,9 @@ OpenQASM 2 `if(c==value)`. Classical expressions and loops are not supported.
 For QASM 3, pass `--qasm-version 3` with Qiskit's QASM 3 importer installed.
 Python callers can use `simulate(circuit, shots=1024, seed=42)`, or use
 `to_program(circuit)` to edit the native instructions before running them.
+Pass `memory=True` (or `--memory` on the adapter CLI) for shot memory. When
+classical registers unambiguously cover the bits, the adapter groups memory
+strings the same way it groups counts.
 Both functions accept `estimates=[{"label": "z", "terms": [{"pauli": "Z"}]}]`
 for a one-qubit circuit.
 Pass trajectory options through `backend_options`.

@@ -56,11 +56,13 @@ class QiskitRustAdapterTests(unittest.TestCase):
         qc.measure(q[0], a[1])
         qc.measure(q[1], b[0])
         options = dict(shots=64, seed=12)
-        expected = AerSimulator().run(qc, shots=64, seed_simulator=12).result().get_counts()
-        measured = adapter.simulate(qc, **options)
+        expected = AerSimulator().run(qc, shots=64, seed_simulator=12, memory=True).result()
+        measured = adapter.simulate(qc, memory=True, **options)
         self.assertEqual(measured["execution_mode"], "terminal_sampling")
-        self.assertEqual(measured["counts"], expected)
+        self.assertEqual(measured["counts"], expected.get_counts())
         self.assertEqual(measured["counts"], {"1 10": 64})
+        self.assertEqual(measured["memory"], expected.get_memory())
+        self.assertNotIn("memory", adapter.simulate(qc, **options))
 
     def test_measured_bit_reset_else_and_then(self):
         from qiskit import QuantumCircuit

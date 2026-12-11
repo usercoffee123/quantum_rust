@@ -1,0 +1,919 @@
+{
+  "config": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "qubits": 16,
+    "precision": "f64",
+    "shots": 192,
+    "rounds": 5,
+    "warmup_rounds": 1,
+    "seed": 11,
+    "threads": [
+      1,
+      4
+    ],
+    "cases": [
+      "pauli"
+    ],
+    "aer": "0.17.2",
+    "qiskit": "2.2.3",
+    "aer_extension_sha256": "d7ffa2980dc6809a50b11cd0f89f59d140f1b6383099d9f2cd5055c25f44ee26",
+    "thread_environment": {
+      "OMP_NUM_THREADS": "4",
+      "OMP_THREAD_LIMIT": "4",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1",
+      "BLIS_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1"
+    },
+    "rust_sha256": "44185de4d5b22d2c2b27e3117e8dc17b6cb0d3832723b5c865abab5c9c1a1182",
+    "baseline_sha256": null
+  },
+  "summary": [
+    {
+      "case": "pauli",
+      "threads": 1,
+      "median_wall_seconds": {
+        "rust-replay": 0.10548712499999979,
+        "rust-state": 0.046009125000001205,
+        "rust-shots": 0.048109791999999985,
+        "rust-auto": 0.0486212909999999,
+        "aer": 2.1849036670000004
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "median_wall_seconds": {
+        "rust-replay": 0.11206287499999945,
+        "rust-state": 0.05201408300000132,
+        "rust-shots": 0.015949666000000917,
+        "rust-auto": 0.015908333000000496,
+        "aer": 0.8334907079999994
+      }
+    }
+  ],
+  "runs": [
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 0,
+      "seed": 11,
+      "engine": "rust-replay",
+      "execution_seconds": 0.102641625,
+      "trajectory": {
+        "checkpoint": false,
+        "shot_workers": 1,
+        "state_buffers": 1
+      },
+      "wall_seconds": 0.10281316599999979,
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 0,
+      "seed": 11,
+      "engine": "rust-state",
+      "execution_seconds": 0.04521375,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.04538895799999976,
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 0,
+      "seed": 11,
+      "engine": "rust-shots",
+      "execution_seconds": 0.044992667,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.045126957999999995,
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 0,
+      "seed": 11,
+      "engine": "rust-auto",
+      "execution_seconds": 0.045018625,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.04514162499999985,
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 0,
+      "seed": 11,
+      "engine": "aer",
+      "parallel_shots": 1,
+      "parallel_state_update": 1,
+      "wall_seconds": 2.0909457500000004,
+      "validation": {
+        "bit_zero_one_frequency": 0.5677083333333334,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 1,
+      "seed": 12,
+      "engine": "rust-state",
+      "execution_seconds": 0.046393417,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.04659683399999981,
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 1,
+      "seed": 12,
+      "engine": "rust-shots",
+      "execution_seconds": 0.048128709,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.04829191600000016,
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 1,
+      "seed": 12,
+      "engine": "rust-auto",
+      "execution_seconds": 0.057089083,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.05726229199999988,
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 1,
+      "seed": 12,
+      "engine": "aer",
+      "parallel_shots": 1,
+      "parallel_state_update": 1,
+      "wall_seconds": 2.182784291,
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 1,
+      "seed": 12,
+      "engine": "rust-replay",
+      "execution_seconds": 0.108295084,
+      "trajectory": {
+        "checkpoint": false,
+        "shot_workers": 1,
+        "state_buffers": 1
+      },
+      "wall_seconds": 0.1085690829999999,
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 2,
+      "seed": 13,
+      "engine": "rust-shots",
+      "execution_seconds": 0.047870375,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.048109791999999985,
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 2,
+      "seed": 13,
+      "engine": "rust-auto",
+      "execution_seconds": 0.051739458,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.05201320799999998,
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 2,
+      "seed": 13,
+      "engine": "aer",
+      "parallel_shots": 1,
+      "parallel_state_update": 1,
+      "wall_seconds": 2.2021185830000007,
+      "validation": {
+        "bit_zero_one_frequency": 0.5572916666666666,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 2,
+      "seed": 13,
+      "engine": "rust-replay",
+      "execution_seconds": 0.105278625,
+      "trajectory": {
+        "checkpoint": false,
+        "shot_workers": 1,
+        "state_buffers": 1
+      },
+      "wall_seconds": 0.10548712499999979,
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 2,
+      "seed": 13,
+      "engine": "rust-state",
+      "execution_seconds": 0.045489625,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.045662666999998436,
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 3,
+      "seed": 14,
+      "engine": "rust-auto",
+      "execution_seconds": 0.045968209,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.04613608299999861,
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 3,
+      "seed": 14,
+      "engine": "aer",
+      "parallel_shots": 1,
+      "parallel_state_update": 1,
+      "wall_seconds": 2.1849036670000004,
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 3,
+      "seed": 14,
+      "engine": "rust-replay",
+      "execution_seconds": 0.114708834,
+      "trajectory": {
+        "checkpoint": false,
+        "shot_workers": 1,
+        "state_buffers": 1
+      },
+      "wall_seconds": 0.1149962079999991,
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 3,
+      "seed": 14,
+      "engine": "rust-state",
+      "execution_seconds": 0.051483042,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.05171104100000079,
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 3,
+      "seed": 14,
+      "engine": "rust-shots",
+      "execution_seconds": 0.063138083,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.06339599999999912,
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 4,
+      "seed": 15,
+      "engine": "aer",
+      "parallel_shots": 1,
+      "parallel_state_update": 1,
+      "wall_seconds": 2.2048531669999996,
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 4,
+      "seed": 15,
+      "engine": "rust-replay",
+      "execution_seconds": 0.104957708,
+      "trajectory": {
+        "checkpoint": false,
+        "shot_workers": 1,
+        "state_buffers": 1
+      },
+      "wall_seconds": 0.10515337500000044,
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 4,
+      "seed": 15,
+      "engine": "rust-state",
+      "execution_seconds": 0.045850958,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.046009125000001205,
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 4,
+      "seed": 15,
+      "engine": "rust-shots",
+      "execution_seconds": 0.047418625,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.04757058300000061,
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 1,
+      "round": 4,
+      "seed": 15,
+      "engine": "rust-auto",
+      "execution_seconds": 0.048451291,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.0486212909999999,
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 0,
+      "seed": 11,
+      "engine": "rust-state",
+      "execution_seconds": 0.051635416,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.05201408300000132,
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 0,
+      "seed": 11,
+      "engine": "rust-shots",
+      "execution_seconds": 0.016456417,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 4,
+        "state_buffers": 5
+      },
+      "wall_seconds": 0.01667837499999969,
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 0,
+      "seed": 11,
+      "engine": "rust-auto",
+      "execution_seconds": 0.015677292,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 4,
+        "state_buffers": 5
+      },
+      "wall_seconds": 0.015908333000000496,
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 0,
+      "seed": 11,
+      "engine": "aer",
+      "parallel_shots": 4,
+      "parallel_state_update": 1,
+      "wall_seconds": 0.808554333,
+      "validation": {
+        "bit_zero_one_frequency": 0.5677083333333334,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 0,
+      "seed": 11,
+      "engine": "rust-replay",
+      "execution_seconds": 0.111765458,
+      "trajectory": {
+        "checkpoint": false,
+        "shot_workers": 1,
+        "state_buffers": 1
+      },
+      "wall_seconds": 0.11206287499999945,
+      "validation": {
+        "bit_zero_one_frequency": 0.546875,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 1,
+      "seed": 12,
+      "engine": "rust-shots",
+      "execution_seconds": 0.014633083,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 4,
+        "state_buffers": 5
+      },
+      "wall_seconds": 0.014843207999998498,
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 1,
+      "seed": 12,
+      "engine": "rust-auto",
+      "execution_seconds": 0.016141625,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 4,
+        "state_buffers": 5
+      },
+      "wall_seconds": 0.016338375000000127,
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 1,
+      "seed": 12,
+      "engine": "aer",
+      "parallel_shots": 4,
+      "parallel_state_update": 1,
+      "wall_seconds": 0.8201412919999989,
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 1,
+      "seed": 12,
+      "engine": "rust-replay",
+      "execution_seconds": 0.107499625,
+      "trajectory": {
+        "checkpoint": false,
+        "shot_workers": 1,
+        "state_buffers": 1
+      },
+      "wall_seconds": 0.1078537500000003,
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 1,
+      "seed": 12,
+      "engine": "rust-state",
+      "execution_seconds": 0.049572166,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.04998124999999831,
+      "validation": {
+        "bit_zero_one_frequency": 0.5,
+        "odd_parity_frequency": 0.14583333333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 2,
+      "seed": 13,
+      "engine": "rust-auto",
+      "execution_seconds": 0.015701708,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 4,
+        "state_buffers": 5
+      },
+      "wall_seconds": 0.01589241699999988,
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 2,
+      "seed": 13,
+      "engine": "aer",
+      "parallel_shots": 4,
+      "parallel_state_update": 1,
+      "wall_seconds": 0.8759507089999978,
+      "validation": {
+        "bit_zero_one_frequency": 0.5572916666666666,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 2,
+      "seed": 13,
+      "engine": "rust-replay",
+      "execution_seconds": 0.117380083,
+      "trajectory": {
+        "checkpoint": false,
+        "shot_workers": 1,
+        "state_buffers": 1
+      },
+      "wall_seconds": 0.11777525000000111,
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 2,
+      "seed": 13,
+      "engine": "rust-state",
+      "execution_seconds": 0.052392917,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.05272304200000022,
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 2,
+      "seed": 13,
+      "engine": "rust-shots",
+      "execution_seconds": 0.015735667,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 4,
+        "state_buffers": 5
+      },
+      "wall_seconds": 0.015949666000000917,
+      "validation": {
+        "bit_zero_one_frequency": 0.4947916666666667,
+        "odd_parity_frequency": 0.13020833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 3,
+      "seed": 14,
+      "engine": "aer",
+      "parallel_shots": 4,
+      "parallel_state_update": 1,
+      "wall_seconds": 0.845490625,
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 3,
+      "seed": 14,
+      "engine": "rust-replay",
+      "execution_seconds": 0.107058667,
+      "trajectory": {
+        "checkpoint": false,
+        "shot_workers": 1,
+        "state_buffers": 1
+      },
+      "wall_seconds": 0.10729920900000067,
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 3,
+      "seed": 14,
+      "engine": "rust-state",
+      "execution_seconds": 0.051463958,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.051697125000000455,
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 3,
+      "seed": 14,
+      "engine": "rust-shots",
+      "execution_seconds": 0.015903375,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 4,
+        "state_buffers": 5
+      },
+      "wall_seconds": 0.016084292000002165,
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 3,
+      "seed": 14,
+      "engine": "rust-auto",
+      "execution_seconds": 0.016123458,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 4,
+        "state_buffers": 5
+      },
+      "wall_seconds": 0.016304749999999757,
+      "validation": {
+        "bit_zero_one_frequency": 0.4635416666666667,
+        "odd_parity_frequency": 0.140625
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 4,
+      "seed": 15,
+      "engine": "rust-replay",
+      "execution_seconds": 0.112378458,
+      "trajectory": {
+        "checkpoint": false,
+        "shot_workers": 1,
+        "state_buffers": 1
+      },
+      "wall_seconds": 0.11258837499999785,
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 4,
+      "seed": 15,
+      "engine": "rust-state",
+      "execution_seconds": 0.052823916,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 1,
+        "state_buffers": 2
+      },
+      "wall_seconds": 0.0530337920000008,
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 4,
+      "seed": 15,
+      "engine": "rust-shots",
+      "execution_seconds": 0.015385291,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 4,
+        "state_buffers": 5
+      },
+      "wall_seconds": 0.015528458999998662,
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 4,
+      "seed": 15,
+      "engine": "rust-auto",
+      "execution_seconds": 0.015672334,
+      "trajectory": {
+        "checkpoint": true,
+        "shot_workers": 4,
+        "state_buffers": 5
+      },
+      "wall_seconds": 0.015808165999999346,
+      "validation": {
+        "bit_zero_one_frequency": 0.515625,
+        "odd_parity_frequency": 0.16145833333333334
+      }
+    },
+    {
+      "case": "pauli",
+      "threads": 4,
+      "round": 4,
+      "seed": 15,
+      "engine": "aer",
+      "parallel_shots": 4,
+      "parallel_state_update": 1,
+      "wall_seconds": 0.8334907079999994,
+      "validation": {
+        "bit_zero_one_frequency": 0.5625,
+        "odd_parity_frequency": 0.109375
+      }
+    }
+  ],
+  "complete": true
+}

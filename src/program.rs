@@ -5,7 +5,7 @@ mod noise;
 mod results;
 mod trajectory;
 
-pub use measurement::ReadoutError;
+pub use measurement::{ReadoutError, ShotMemory};
 pub use noise::Channel;
 pub use results::{Estimate, EstimateRequest, PauliTerm, Query, ResultRequest, ResultValue};
 pub use trajectory::{TrajectoryExecution, TrajectoryParallelism};
@@ -14,7 +14,7 @@ use crate::{
     Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuExecutor, Gate,
     Precision, SimError, TypedStateVector, error,
 };
-use measurement::{Counts, Measurement, Sum, TerminalSampling};
+use measurement::{Measurement, ShotResults, Sum, TerminalSampling};
 use results::{Budget, Moments, Observable};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -74,6 +74,8 @@ pub struct Program {
     pub fusion: bool,
     #[serde(default)]
     pub shots: Option<usize>,
+    #[serde(default)]
+    pub memory: bool,
     #[serde(default)]
     pub seed: u64,
     #[serde(default)]
@@ -163,6 +165,8 @@ pub struct ProgramOutput {
     pub seed: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub counts: Option<BTreeMap<String, u64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<ShotMemory>,
     pub results: BTreeMap<String, ResultValue>,
     pub snapshots: BTreeMap<String, ResultValue>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -430,6 +434,9 @@ impl Program {
         }
         let dynamic = compiler.dynamic;
         let counts = compiler.counts || !terminal.is_empty();
+        if self.memory && !counts {
+            return Err(error("shot memory requires at least one measurement"));
+        }
         if (dynamic || counts || !self.estimates.is_empty()) != self.shots.is_some() {
             return Err(error(
                 "shots are required for measurement, dynamic instructions or estimates, and omitted otherwise",
@@ -494,6 +501,12 @@ impl Program {
         if self.threads == 0 {
             return Err(error("threads must be positive"));
         }
+        let mut budget = Budget::new(self.result_limit_bytes);
+        let mut shot_results = ShotResults::new(
+            self.num_clbits,
+            self.memory.then(|| self.shots.unwrap()),
+            &mut budget,
+        )?;
         let mut state =
             TypedStateVector::<A>::with_memory_limit(self.num_qubits, self.memory_limit_bytes)?;
         let schedule = Schedule::new(self, &plan, state.state_bytes());
@@ -504,9 +517,7 @@ impl Program {
         };
         let executor =
             CpuExecutor::new(gate_workers)?.with_parallel_threshold(self.parallel_threshold);
-        let mut budget = Budget::new(self.result_limit_bytes);
         let mut snapshots = BTreeMap::new();
-        let mut counts = Counts::new(self.num_clbits);
         let mut moments = Vec::new();
         for (label, _) in &plan.estimates {
             budget.take(label.len().saturating_add(128))?;
@@ -543,19 +554,23 @@ impl Program {
             joint_tail: plan.dynamic && !plan.terminal.is_empty() && self.results.is_empty(),
         };
         let mut accumulate =
-            |word, observations: &[f64], budget: &mut Budget| -> Result<(), SimError> {
+            |shot, word, observations: &[f64], budget: &mut Budget| -> Result<(), SimError> {
                 for (stats, &value) in moments.iter_mut().zip(observations) {
                     stats.push(value)?;
                 }
                 if plan.dynamic && plan.counts {
-                    counts.record(word, budget)?;
+                    shot_results.record(shot, word, budget)?;
                 }
                 Ok(())
             };
         if schedule.workers > 1 {
-            runner.run_parallel(&schedule, &executor, &mut state, repeats, |word, values| {
-                accumulate(word, values, &mut budget)
-            })?;
+            runner.run_parallel(
+                &schedule,
+                &executor,
+                &mut state,
+                repeats,
+                |shot, word, values| accumulate(shot, word, values, &mut budget),
+            )?;
         } else {
             let mut values = vec![0.; plan.estimates.len()];
             for shot in 0..repeats {
@@ -570,7 +585,7 @@ impl Program {
                         Ok(())
                     },
                 )?;
-                accumulate(word, &values, &mut budget)?;
+                accumulate(shot, word, &values, &mut budget)?;
             }
         }
         if !plan.dynamic && !plan.terminal.is_empty() {
@@ -581,7 +596,7 @@ impl Program {
                 seed: self.seed,
                 workspace_bytes: self.workspace_limit_bytes,
             }
-            .sample(&state, &mut counts, &mut budget)?;
+            .sample(&state, &mut shot_results, &mut budget)?;
         }
         let mut results = BTreeMap::new();
         for result in &self.results {
@@ -591,6 +606,7 @@ impl Program {
                 result.query.evaluate(&state, &mut budget)?,
             );
         }
+        let (counts, memory) = shot_results.finish();
         Ok(ProgramOutput {
             schema_version: 1,
             num_qubits: self.num_qubits,
@@ -603,7 +619,8 @@ impl Program {
             execution_seconds: start.elapsed().as_secs_f64(),
             shots: self.shots,
             seed: self.shots.map(|_| self.seed),
-            counts: plan.counts.then(|| counts.finish()),
+            counts: plan.counts.then_some(counts),
+            memory,
             results,
             snapshots,
             trajectory: plan.dynamic.then(|| schedule.metadata()),

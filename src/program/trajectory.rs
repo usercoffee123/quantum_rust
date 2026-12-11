@@ -197,7 +197,7 @@ impl<A: Amplitude> Runner<'_, A> {
         serial: &CpuExecutor,
         first_state: &mut TypedStateVector<A>,
         shots: usize,
-        mut observe: impl FnMut(u64, &[f64]) -> Result<(), SimError>,
+        mut observe: impl FnMut(usize, u64, &[f64]) -> Result<(), SimError>,
     ) -> Result<(), SimError> {
         let mut other_states = (1..schedule.workers)
             .map(|_| {
@@ -250,7 +250,8 @@ impl<A: Amplitude> Runner<'_, A> {
             for (lane, (_, words, values)) in lanes.iter().enumerate() {
                 let len = len.saturating_sub(lane * per_worker).min(per_worker);
                 for (i, &word) in words[..len].iter().enumerate() {
-                    observe(word, &values[i * estimates..(i + 1) * estimates])?;
+                    let shot = first + lane * per_worker + i;
+                    observe(shot, word, &values[i * estimates..(i + 1) * estimates])?;
                 }
             }
             first += len;

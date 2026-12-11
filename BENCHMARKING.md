@@ -507,6 +507,62 @@ cargo build --release --locked --offline --bin statevector
   --output benchmark-results/qiskit-runner/results.json
 ```
 
+## Ordered shot memory
+
+This replay uses 1,024 shots per request and five order-rotated trials, with
+one warmup per configuration. Rust and Aer both use CPU statevector in FP64
+under the same thread cap. Timings include Rust JSON round trips or Aer job
+submission and result extraction. They exclude process startup, Qiskit
+lowering and correctness checks. The benchmark checks the expected outcome
+support and marginal, memory histograms, and unchanged seeded counts when
+memory is enabled. Repeated Rust requests must also agree in shot order.
+
+| Case | Thread cap | Rust memory (ms) | Aer memory (ms) | Aer / Rust |
+| --- | ---: | ---: | ---: | ---: |
+| 16 qubits, compact terminal readout | 1 | 0.243 | 1.592 | 6.54× |
+| 17 qubits, streamed full readout | 1 | 0.729 | 2.043 | 2.80× |
+| 10 qubits, mid-circuit feedback | 1 | 6.702 | 24.375 | 3.64× |
+| 16 qubits, compact terminal readout | 4 | 0.270 | 1.485 | 5.49× |
+| 17 qubits, streamed full readout | 4 | 0.730 | 1.693 | 2.32× |
+| 10 qubits, mid-circuit feedback | 4 | 2.883 | 12.209 | 4.23× |
+
+Without memory, counts matched the `e8f80b0` binary and median times stayed
+near baseline. Rust stores memory as packed words and streams the binary
+strings without an intermediate JSON tree. Both terminal and trajectory paths
+produce the same seeded counts with or without memory. [One-worker samples](benchmark-results/general-cpu/shot-memory-2026-12-11/1t.json) ·
+[Four-worker samples](benchmark-results/general-cpu/shot-memory-2026-12-11/4t.json)
+
+```sh
+cargo build --release --locked --offline --bin statevector
+.venv-rebuild/bin/python -B tools/benchmark_shot_memory.py --out /tmp/shot-memory-1t.json
+.venv-rebuild/bin/python -B tools/benchmark_shot_memory.py --threads 4 --out /tmp/shot-memory-4t.json
+```
+
+### Next feature and performance checks
+
+- **State preparation and results.** Map leading full-register Qiskit
+  `initialize` into the native initial state without synthesizing an
+  isometry. Preserve operand order and phase. Add positioned Pauli saves
+  next, and keep exact state queries separate from trajectory averages.
+- **Noisy readout.** On the 16-qubit, 192-shot terminal Pauli fixture,
+  Rust's trajectory path took 48.62 ms against Aer's 2,184.90 ms at one
+  worker. An equivalent readout-only diagnostic on that fixture took under
+  1 ms in Rust. This shows room for one shared prefix distribution, not a
+  measured speedup for a new noise implementation. Test correlation across
+  repeated writes and preserve the noise/readout RNG draw order. [Pauli baseline](benchmark-results/general-cpu/shot-memory-2026-12-11/16q-pauli-baseline.json)
+- **Correlated noise.** Start with an ordered two-qubit Pauli mixture. A
+  joint `II`/`XX` error on `00` should produce only `00` and `11`. Then import
+  the supported Aer noise subset with explicit placement on native gates and
+  local rules taking precedence over defaults.
+- **Wider Clifford circuits.** Stabilizer is a separate coverage target.
+  Aer took 11.48 ms for 128 shots of a 41-qubit repetition circuit with six
+  measurement/reset rounds, where one FP64 statevector would take 32 TiB.
+  At 13 qubits and 32 shots, Aer stabilizer took 1.19 ms versus 159.30 ms for
+  Aer statevector. Start with an explicit packed tableau for terminal
+  sampling, then add reset and mid-circuit feedback. These are Aer-only
+  diagnostics, not a new Rust simulation method. [Method samples](benchmark-results/general-cpu/shot-memory-2026-12-11/aer-simulation-methods.jsonl) ·
+  [Method reproducer](benchmark-results/general-cpu/shot-memory-2026-12-11/aer_simulation_methods.py)
+
 ## Shared prefixes and parallel trajectory shots
 
 [The trajectory benchmark](tools/benchmark_noisy_trajectories.py) runs the

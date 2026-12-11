@@ -2,8 +2,8 @@ use qiskit_rust::{
     Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuExecutor, Gate,
     Precision, SimError, TypedStateVector,
 };
-use serde::Deserialize;
 use serde::de::IgnoredAny;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     io::{self, BufRead, BufWriter, Write},
@@ -153,7 +153,14 @@ fn run<A: Amplitude>(r: Request) -> Result<Value, Box<dyn std::error::Error>> {
     }
     Ok(result)
 }
-fn process(line: &str) -> Result<Value, Box<dyn std::error::Error>> {
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Response {
+    Legacy(Value),
+    Program(Box<qiskit_rust::program::ProgramOutput>),
+}
+
+fn process(line: &str) -> Result<Response, Box<dyn std::error::Error>> {
     // Do not buffer or reparse successful legacy gate requests.
     let r: Request = match serde_json::from_str(line) {
         Ok(r) => r,
@@ -168,7 +175,8 @@ fn process(line: &str) -> Result<Value, Box<dyn std::error::Error>> {
             }
             if serde_json::from_str::<ProgramHeader>(line).is_ok_and(|h| h.schema_version) {
                 let program: qiskit_rust::program::Program = serde_json::from_str(line)?;
-                return Ok(serde_json::to_value(program.run()?)?);
+                // Stream large versioned results directly without a JSON value tree.
+                return Ok(Response::Program(Box::new(program.run()?)));
             }
             return Err(legacy_error.into());
         }
@@ -178,6 +186,7 @@ fn process(line: &str) -> Result<Value, Box<dyn std::error::Error>> {
         Precision::F32 => run::<Complex32>(r),
         Precision::F16 => run::<Complex16>(r),
     }
+    .map(Response::Legacy)
 }
 fn main() {
     let mut failed = false;
@@ -191,10 +200,12 @@ fn main() {
             Ok(v) => v,
             Err(e) => {
                 failed = true;
-                json!({"error":e.to_string()})
+                Response::Legacy(json!({"error":e.to_string()}))
             }
         };
-        if writeln!(out, "{value}").and_then(|_| out.flush()).is_err() {
+        if serde_json::to_writer(&mut out, &value).is_err()
+            || out.write_all(b"\n").and_then(|_| out.flush()).is_err()
+        {
             std::process::exit(1);
         }
     }

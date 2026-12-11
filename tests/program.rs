@@ -94,6 +94,61 @@ fn streamed_sampling_uses_small_workspace_and_classical_writes_are_ordered() {
     assert_eq!(overwritten["counts"], json!({"000":9}));
 }
 
+fn check_memory_histogram(output: &Value, shots: usize) {
+    let memory = output["memory"].as_array().unwrap();
+    assert_eq!(memory.len(), shots);
+    let mut histogram = std::collections::BTreeMap::new();
+    for word in memory {
+        *histogram.entry(word.as_str().unwrap()).or_insert(0) += 1;
+    }
+    assert_eq!(output["counts"], json!(histogram));
+}
+
+#[test]
+fn terminal_memory_scattered_from_sorted_thresholds_in_seeded_shot_order() {
+    let mut instructions = vec![gate("h", 0), cx(0, 12), gate("x", 4)];
+    instructions.extend((0..13).map(|q| measure(q, 12 - q)));
+    instructions.push(measure(4, 7)); // Repeat a qubit and overwrite a classical bit.
+    let mut request = json!({"schema_version":1,"num_qubits":13,"num_clbits":13,
+        "shots":257,"seed":113,"memory":true,"instructions":instructions});
+    let compact = execute(request.clone());
+    request["workspace_limit_bytes"] = json!(8192);
+    let streamed = execute(request.clone());
+    check_memory_histogram(&streamed, 257);
+    assert_eq!(streamed["memory"], compact["memory"]);
+    let memory = streamed["memory"].as_array().unwrap();
+    assert!(memory.windows(2).any(|w| w[0] != w[1]));
+    assert!(
+        memory
+            .iter()
+            .all(|x| x.as_str().unwrap().as_bytes()[5] == b'1')
+    );
+    request["memory"] = json!(false);
+    let counts_only = execute(request);
+    assert!(counts_only.get("memory").is_none());
+    assert_eq!(counts_only["counts"], streamed["counts"]);
+}
+
+#[test]
+fn shot_memory_checks_budget_before_allocation_and_requires_measurement() {
+    let mut request = json!({"schema_version":1,"num_qubits":1,"num_clbits":64,
+        "shots":3,"memory":true,"instructions":[gate("x",0),measure(0,63)]});
+    let program: Program = serde_json::from_value(request.clone()).unwrap();
+    let memory = program.run().unwrap().memory.unwrap();
+    assert_eq!(memory.bit_width(), 64);
+    assert_eq!(memory.words(), &[1 << 63; 3]);
+    assert_eq!(
+        execute(request.clone())["memory"][0],
+        format!("1{}", "0".repeat(63))
+    );
+    request["result_limit_bytes"] = json!(8);
+    reject(request.clone(), "result_limit_bytes");
+    request["shots"] = json!(usize::MAX);
+    reject(request.clone(), "shot memory exceeds result_limit_bytes");
+    request["instructions"] = json!([gate("x", 0)]);
+    reject(request, "shot memory requires at least one measurement");
+}
+
 #[test]
 fn repeated_mid_circuit_measurement_entangled_reset_and_feedback() {
     let mut value = json!({
@@ -321,6 +376,23 @@ fn checkpoint_fixture() -> Value {
             measure(2,1),measure(1,2),measure(3,1)],
         "estimates":[{"label":"z2","terms":[{"pauli":"IIIZII"}]},
                      {"label":"y1","terms":[{"pauli":"IIIIYI","weight":-0.5}]}]})
+}
+
+#[test]
+fn trajectory_shot_memory_preserves_parallel_order_and_readout() {
+    let mut request = checkpoint_fixture();
+    request["memory"] = json!(true);
+    request["trajectory_checkpoint"] = json!(false);
+    let serial = execute(request.clone());
+    check_memory_histogram(&serial, 259);
+    request["threads"] = json!(4);
+    request["trajectory_checkpoint"] = json!(true);
+    request["trajectory_parallelism"] = json!("shots");
+    let parallel = execute(request);
+    assert_eq!(parallel["trajectory"]["shot_workers"], 4);
+    assert_eq!(serial["memory"], parallel["memory"]);
+    assert_eq!(serial["counts"], parallel["counts"]);
+    assert_eq!(serial["estimates"], parallel["estimates"]);
 }
 
 #[test]

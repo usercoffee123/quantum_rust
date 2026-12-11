@@ -111,7 +111,7 @@ class _Lower:
         return result, phase
 
 
-def to_program(circuit, *, shots=None, seed=0, precision="f64", threads=1,
+def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", threads=1,
                results=(), estimates=(), initial_state=None, readout_errors=(), backend_options=None):
     """Lower a bound QuantumCircuit with optional native results and Pauli estimates."""
     if circuit.parameters:
@@ -127,6 +127,8 @@ def to_program(circuit, *, shots=None, seed=0, precision="f64", threads=1,
     }
     if shots is not None:
         program["shots"] = shots
+    if memory:
+        program["memory"] = memory
     if estimate_requests := list(estimates):
         program["estimates"] = estimate_requests
     if initial_state is not None:
@@ -187,14 +189,20 @@ def attach_gate_noise(program, gate_errors):
     return dict(program, instructions=list(with_noise(program["instructions"])))
 
 
-def format_counts(circuit, counts):
-    """Group canonical Rust bitstrings by classical register when unambiguous."""
+def _outcome_labels(circuit, outcomes):
     groups = [[circuit.find_bit(bit).index for bit in reversed(reg)]
               for reg in reversed(circuit.cregs)]
-    if sorted(index for group in groups for index in group) != list(range(circuit.num_clbits)):
-        return counts
-    return {" ".join("".join(bits[-1 - index] for index in group) for group in groups): count
-            for bits, count in counts.items()}
+    canonical = list(range(circuit.num_clbits))
+    if groups == [canonical[::-1]] or sorted(index for group in groups for index in group) != canonical:
+        return None
+    return {bits: " ".join("".join(bits[-1 - index] for index in group) for group in groups)
+            for bits in outcomes}
+
+
+def format_counts(circuit, counts):
+    """Group canonical Rust bitstrings by classical register when unambiguous."""
+    labels = _outcome_labels(circuit, counts)
+    return counts if labels is None else {labels[bits]: count for bits, count in counts.items()}
 
 
 def run_program(program, *, binary=ROOT / "target/release/statevector"):
@@ -223,7 +231,11 @@ def _simulate(circuit, execute, *, gate_errors=None, **options):
         program = attach_gate_noise(program, gate_errors)
     result = execute(program)
     if "counts" in result:
-        result["counts"] = format_counts(circuit, result["counts"])
+        labels = _outcome_labels(circuit, result["counts"])
+        if labels is not None:
+            result["counts"] = {labels[bits]: count for bits, count in result["counts"].items()}
+            if "memory" in result:
+                result["memory"] = [labels[bits] for bits in result["memory"]]
     return result
 
 
@@ -232,6 +244,7 @@ def main():
     parser.add_argument("circuit", type=Path, help="OpenQASM circuit")
     parser.add_argument("--qasm-version", type=int, choices=(2, 3), default=2)
     parser.add_argument("--shots", type=int)
+    parser.add_argument("--memory", action="store_true", help="return the final classical bits per shot")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--precision", choices=("f64", "f32", "f16"), default="f64")
@@ -245,7 +258,7 @@ def main():
 
     results = [{"label": "final", "query": {"kind": "statevector"}}] if args.statevector else []
     print(json.dumps(simulate(
-        qasm.load(str(args.circuit)), binary=args.binary, shots=args.shots,
+        qasm.load(str(args.circuit)), binary=args.binary, shots=args.shots, memory=args.memory,
         seed=args.seed, threads=args.threads, precision=args.precision, results=results,
     ), indent=2))
 
