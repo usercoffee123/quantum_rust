@@ -1,12 +1,50 @@
 # Simulator roadmap
 
-Performance review of `5478a46` on December 13, 2026. Start with active-qubit compaction and noisy-shot scheduling. For circuits that exercise the full statevector, start with four-worker FP64 scaling on `mixed-global`.
+Roadmap for the simulator at `25c5cba`. Start with a Qiskit `BackendV2` integration and an end-to-end parameter-sweep benchmark. The completed CPU work gives that integration a measured baseline.
 
-The Rust engine stores a dense CPU statevector in FP16, FP32, or FP64. It updates amplitudes in place, specializes common gates, compresses CX/Z runs, batches phases, and fuses or tiles gate sequences. The program API adds terminal sampling, mid-circuit measurement and reset, classical feedback, and noisy trajectories. The vendored Qiskit `quantum_info.Statevector` uses NumPy tensor contractions for generic evolution. Aer’s native CPU statevector backend is the performance baseline. The open 17-qubit JSONL records numerical errors for old and new plans. [Rust execution](src/execution.rs) · [Rust fusion](src/fusion.rs) · [Program API](src/program.rs) · [Qiskit operator evolution](vendor/qiskit/qiskit/quantum_info/states/statevector.py#L957) · [17-qubit correctness checks](benchmark-results/general-cpu/17q-dependency-correctness.jsonl)
+Rust provides dense CPU statevectors in FP16, FP32, and FP64, a packed Clifford tableau, and an FP64 matrix product state method. It supports terminal sampling, dynamic circuits, noisy trajectories, and opt-in dense shot branching. The matched Aer 0.17.2 Linux CPU screen favored Rust in all 18 comparisons by **1.22×–2.48×**. The 40-qubit depth-two MPS fixture used bond dimension 2 and took **0.81 ms Rust vs. 20.13 ms Aer**. These are results for the tested workloads. [Program API](src/program.rs) · [Linux results](https://github.com/usercoffee123/quantum_rust/actions/runs/49193863689) · [Sampling benchmark](tools/benchmark_sampling_methods.py)
 
-## 1. Compact inactive qubits
+## Open work
 
-Rust sizes its state from the declared quantum register. Aer enables truncation by default and can remove wires irrelevant to the requested output. The matched dense replay sets `enable_truncation=False` to compare execution at the same state width.
+### 1. Integrate with Qiskit workflows
+
+- [ ] Add a `BackendV2` wrapper and a `Target` that advertises supported instructions, parameters, and control flow. Verify `transpile(circuit, backend)` and `backend.run(circuits)` with Qiskit job and result objects, including counts and shot memory.
+- [ ] Package the Python adapter and simulator binary. Test installation and a backend smoke test in a clean Python environment on Linux and macOS.
+- [ ] Validate `SamplerV2` and `EstimatorV2` workflows, including observable layout, parameter broadcasting, shot counts, and result ordering. Start with supported ideal circuits and expand coverage based on differential tests against Aer.
+- [ ] Reuse a lowered and prepared circuit across parameter sets. Compare a bound parameter sweep through the new backend with the current JSONL adapter and Aer. Measure Python lowering, binding, transport, and execution separately before choosing an in-process binding.
+- [ ] Broaden lowering where representative Qiskit circuits require it, including classical expressions and loops. Continue using the Qiskit QASM importer for existing workflows.
+
+[Current adapter](tools/qiskit_rust_adapter.py) · [Batch runner](tools/qiskit_rust_runner.py) · [Qiskit custom backend guide](https://quantum.cloud.ibm.com/docs/guides/custom-backend)
+
+### 2. Make simulation method selection automatic
+
+- [ ] Add an explicit `automatic` method. Start with eligible Clifford circuits, then consider dense, MPS, and shot branching using instructions, requested outputs, estimated state size, and memory budgets. Return the selected method and check that explicitly requested methods still work.
+- [ ] Add MPS bond limits and a configurable truncation threshold with discarded-weight reporting. Keep the current roundoff-scale default, and check approximate samples and observables against dense references as circuit depth and bond dimension grow.
+- [ ] Test method selection on shallow line circuits, highly entangled circuits, and dynamic circuits. Record the method actually used, peak memory, and observable or sample agreement.
+
+[Current method dispatch](src/program.rs) · [MPS implementation](src/mps.rs) · [Aer method options](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html#simulation-method-option)
+
+### 3. Expand noise and observable coverage
+
+- [ ] Import calibrated backend noise models, including supported relaxation and delay semantics and correlated readout. Verify gate placement and qubit order against Aer on circuits transpiled to the same backend target.
+- [ ] Add a small-circuit density-matrix method for exact noisy expectations and marginals. Start with the independent noisy Bell oracle and report numerical error and memory. A 12-qubit FP64 density matrix needs 256 MiB before workspace.
+- [ ] Add Pauli expectations for MPS and stabilizer through the program API and Python adapter. Validate weighted observables and subsets against dense results on small circuits and against analytic cases above the dense width limit.
+
+[Native channels](src/program/noise.rs) · [Aer noise importer](tools/qiskit_rust_noise.py) · [Density-matrix oracle](tests/program.rs) · [Aer backend noise models](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.noise.NoiseModel.html)
+
+### 4. Measure harder circuits and larger machines
+
+- [ ] Replay the historical 25-qubit, 700-layer scrambled Bell circuit on current Rust and Aer. Use matched FP64, CPU workers, and probe outputs. The later deep replay covered the 350-layer case.
+- [ ] Extend the shared benchmark suite to routed MPS circuits with higher bond dimensions, variational parameter batches, calibrated noisy circuits, and more than four CPU workers. Run matched explicit methods and default configurations, and record wall time, peak memory, accuracy, and setup costs.
+- [ ] If GPU or multi-device workloads become a target, measure where Metal overtakes Rust CPU on Apple hardware. For an Aer GPU comparison, match the accelerator hardware, precision, circuit, and output handling. Measure transfer and initialization separately from gate execution.
+
+[Historical 700-layer case](BENCHMARK_CHECKPOINT.md#what-has-actually-been-measured) · [Deep replay notes](timing_results.md#L350) · [Linux replay](.github/workflows/linux-dense-benchmark.yml) · [Metal prototype](tools/benchmark_metal.py) · [Aer GPU options](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html#gpu-simulation)
+
+## Completed work and benchmark history
+
+### 1. Compact inactive qubits
+
+The original Rust runner sized its state from the declared quantum register. Aer enables truncation by default and can remove wires irrelevant to the requested output. The matched dense replay sets `enable_truncation=False` to compare execution at the same state width.
 
 A fresh one-worker FP64 diagnostic declared 23 qubits and used five wires, `[0, 3, 8, 15, 22]`. It applies H to the first wire, CX along the chain, RZ(0.31) on wire 8, and measures the five wires in that order into five classical bits. These are nine order-rotated medians after a warmup, with 1,024 shots per request. Rust used a warm worker and pre-lowered requests. All four paths passed the expected GHZ support and marginal checks. Both Rust requests returned the same seeded counts.
 
@@ -25,9 +63,9 @@ With automatic compaction implemented, a new nine-trial comparison measured **38
 
 [Rust state allocation](src/program.rs#L514) · [Dense replay configuration](tools/benchmark_saved_26q.py#L76) · [Aer truncation and runtime options](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html)
 
-## 2. Improve noisy-shot scheduling and measurement
+### 2. Improve noisy-shot scheduling and measurement
 
-The automatic trajectory scheduler allows parallel shots only when each state is at most 16 MiB. A fresh 22-qubit FP64 amplitude-damping replay with 24 shots and a four-worker budget took **766.37 ms** with automatic scheduling and **323.90 ms** with forced shot workers. The modes returned identical seeded Rust results. Aer CPU statevector took **2,562.48 ms** under the same worker cap. These are three order-rotated medians after warmup. The forced policy uses three shot workers and one checkpoint within the existing 256 MiB state budget.
+The original automatic trajectory scheduler allowed parallel shots for states up to 16 MiB. A 22-qubit FP64 amplitude-damping replay with 24 shots and a four-worker budget took **766.37 ms** with the original automatic policy and **323.90 ms** with forced shot workers. The modes returned identical seeded Rust results. Aer CPU statevector took **2,562.48 ms** under the same worker cap. These are three order-rotated medians after warmup. The forced policy used three shot workers and one checkpoint within the 256 MiB state budget.
 
 - [x] Replace the fixed state-size cutoff with a policy that considers how many states fit, shot count, and estimated passes for gates, checkpointing, and serial work. The 22-qubit damping replay went from **1,032.70 ms** to **390.42 ms** at four workers, using three shot workers in the new automatic mode. Seeded counts matched in all three rotated trials.
 - [x] Combine collapse and reset into one paired update. The 16-qubit, six-round low/high-target fixtures checked seeded agreement. At four workers, the new automatic path took **73.8 ms** and **60.2 ms** versus **184.0 ms** and **186.4 ms** on the pre-roadmap binary. These whole-request figures include scheduling changes. A 16-way chunked reduction experiment regressed the high-target case, so the probability scan keeps paired serial traversal.
@@ -46,11 +84,11 @@ estimates took **205.65 ms without Rust branching and 5.86 ms with it** at
 
 [Scheduler](src/program/trajectory.rs#L36) · [Measurement and collapse](src/program/measurement.rs#L66) · [Observable evaluation](src/program/results.rs#L203) · [Replay script](tools/benchmark_noisy_trajectories.py) · [Saved 22-qubit comparison](benchmark-results/general-cpu/noisy-trajectories-2026-12-10/22q.json) · [Shared terminal Pauli timings](BENCHMARKING.md#shared-terminal-pauli-sampling)
 
-## 3. Improve fully dense CPU scaling
+### 3. Improve fully dense CPU scaling
 
 The saved matched dense screen favored Rust in all 18 cases. The completed 29-qubit FP64 replay took **28.659 s Rust vs. 63.350 s Aer** at four workers with an 8 GiB state. Rust won all three pairs, all 201 probe checks passed, and the measured rounds recorded zero new swap-outs.
 
-I reran two workload shapes on the current checkout with Qiskit 2.2.3 and Aer 0.17.2. The table shows three order-rotated wall-time medians on Apple M4 with matched FP64 precision and CPU state-update workers. Both engines used fusion. All 67 raw complex probes per trial passed without global-phase alignment.
+The historical replay used Qiskit 2.2.3 and Aer 0.17.2. The table shows three order-rotated wall-time medians on Apple M4 with matched FP64 precision and CPU state-update workers. Both engines used fusion. All 67 raw complex probes per trial passed without global-phase alignment.
 
 | Workload | Workers | Rust | Aer | Aer / Rust |
 | --- | ---: | ---: | ---: | ---: |
@@ -79,7 +117,7 @@ The first fixed-plan experiment compared the current traversal with reduced inne
 
 The sweep count treats one tiled block as one traversal of the register. Each tiled block applies multiple operations per cache tile. Sparse gates can touch only a subset of each sweep.
 
-## 4. Add simulation methods as workloads justify them
+### 4. Add simulation methods as workloads justify them
 
 Aer’s stabilizer backend ran 128 shots of a 41-qubit repetition circuit with six measurement/reset rounds in **11.48 ms**. A dense FP64 state for that circuit requires **32 TiB**. On the 13-qubit version with 32 shots, Aer stabilizer took **1.19 ms**, compared with **159.30 ms** for Aer statevector.
 
@@ -93,15 +131,15 @@ In the depth-two line fixture with 256 shots, Rust MPS took **0.45 ms** at
 Rust dense took **32.67 ms** at 20 qubits. The 40-qubit Rust chain had maximum
 bond dimension 2 and used **7,232 bytes** of state storage. Sampled per-wire
 marginals agreed across methods. These are one-worker FP64 medians of five
-rounds after warmup on Apple M4. Use `.venv-rebuild/bin/python -B
-tools/benchmark_sampling_methods.py` with a release build to replay both
+rounds after warmup on Apple M4. Use
+`.venv-rebuild/bin/python -B tools/benchmark_sampling_methods.py` with a release build to replay both
 the line and feedback fixtures. [Benchmark harness](tools/benchmark_sampling_methods.py)
 
 [Packed tableau](src/stabilizer.rs) · [Stabilizer tests](tests/stabilizer.rs) · [Aer method samples](benchmark-results/general-cpu/shot-memory-2026-12-11/aer-simulation-methods.jsonl) · [Aer simulation methods](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html#simulation-method-option) · [Density-matrix oracle](tests/program.rs)
 
-## 5. Reduce overhead for small circuits and parameter sweeps
+### 5. Reduce overhead for small circuits and parameter sweeps
 
-`RustRunner` reuses the subprocess. The saved pre-lowered two-qubit Bell benchmark fell from **2.240 ms cold to 0.058 ms warm** with identical seeded counts. The eight-circuit sweep went from **18.188 to 0.455 ms**, with Qiskit lowering alone taking **0.106 ms** per sweep. These timings compare Rust adapter paths. `run_many` still lowers each bound circuit and sends it as a separate JSON request. `Program::run` builds a new plan for each request, and parallel runs create request-scoped worker pools.
+`RustRunner` reuses the subprocess. The saved pre-lowered two-qubit Bell benchmark fell from **2.240 ms cold to 0.058 ms warm** with identical seeded counts. The eight-circuit sweep went from **18.188 to 0.455 ms**, with Qiskit lowering alone taking **0.106 ms** per sweep. These timings compare Rust adapter paths. `run_many` lowers each bound circuit and sends a separate JSON request. `run_programs` batches pre-lowered requests. The worker reuses its last matching Rayon pool and plans each request independently.
 
 - [x] Benchmark overhead and compare a warm eight-circuit sweep with Aer. A focused Rust diagnostic measured **37.79 µs** to create and drop a four-worker pool and **0.04 µs** for a reused executor. Serializing a small Rust result into an in-memory sink took **0.08 µs**. The warm sweep benchmark measured **0.64 ms** through the Rust adapter and **1.09 ms** through an Aer batch. The pre-lowered Rust batch took **0.14 ms**. Run `tools/benchmark_qiskit_runner.py --aer` to reproduce the request comparison.
 - [x] Reuse the last matching worker pool per process and add `RustRunner.run_programs` for native batches. Batch responses preserve order and report per-item errors while allowing later items to complete.
@@ -110,7 +148,7 @@ the line and feedback fixtures. [Benchmark harness](tools/benchmark_sampling_met
 
 [Python runner](tools/qiskit_rust_runner.py) · [Program planning](src/program.rs#L383) · [JSON worker](tools/rust_jsonl.py) · [Recorded latency benchmarks](BENCHMARKING.md#december-11-cpu-and-python-latency-checks)
 
-## 6. Finish dynamic-circuit and noise compatibility
+### 6. Extend dynamic-circuit and noise compatibility
 
 - [x] Add positioned Pauli expectation saves with ensemble statistics. The weighted, permuted-wire Qiskit fixture matched Aer on both sides of the phase gate, returning **0.5** and **−1**.
 - [x] Add validated one- and two-qubit Kraus channels. Check finite coefficients and trace preservation, skip zero-probability branches, and test damping against an analytic expectation and two-wire application against an exact permutation.
@@ -120,10 +158,8 @@ the line and feedback fixtures. [Benchmark harness](tools/benchmark_sampling_met
 - [x] Lower leading full-register Qiskit `initialize` directly to the initial-state field.
 - [x] Support correlated two-qubit Pauli channels and import the bounded Aer Pauli noise subset using native instruction identity and ordered operands.
 
-Revisit arbitrary classical expressions, loops, native QASM input, and full `BackendV2` integration when representative workloads need them.
-
 [Rust program API](src/program.rs) · [Rust channels](src/program/noise.rs) · [Qiskit adapter](tools/qiskit_rust_adapter.py) · [Aer noise importer](tools/qiskit_rust_noise.py) · [Aer save instructions](https://qiskit.github.io/qiskit-aer/apidocs/circuit.html)
 
 ## Verification
 
-The implementation pass used `cargo test --locked --offline --all-features`, `cargo fmt --check`, and `.venv-rebuild/bin/python -B -m unittest discover -s tools/tests` after rebuilding the release binary.
+The implementation at `25c5cba` passed 106 Rust tests and 79 Python tests. The verification commands were `cargo test --locked --offline --all-features`, `cargo fmt --check`, and `.venv-rebuild/bin/python -B -m unittest discover -s tools/tests` after rebuilding the release binary.
