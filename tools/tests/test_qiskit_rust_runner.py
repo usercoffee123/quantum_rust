@@ -56,6 +56,64 @@ class NativeRunnerTests(unittest.TestCase):
 @unittest.skipUnless(DEFAULT_BINARY.exists() and importlib.util.find_spec("qiskit") is not None,
                      "requires Qiskit and a release statevector binary")
 class QiskitRunnerTests(unittest.TestCase):
+    def test_mps_samples_nonlocal_entanglement_on_wide_register(self):
+        from qiskit import QuantumCircuit
+
+        circuit = QuantumCircuit(70, 2)
+        circuit.h(69)
+        circuit.cx(69, 0)
+        circuit.measure(69, 0)
+        circuit.measure(0, 1)
+        with RustRunner() as runner:
+            options = dict(method="matrix_product_state", shots=128, seed=42, memory=True)
+            result = runner.simulate(circuit, **options)
+            self.assertEqual(runner.simulate(circuit, **options)["memory"], result["memory"])
+        self.assertEqual(result["execution_mode"], "matrix_product_state")
+        self.assertEqual(result["num_qubits"], 70)
+        self.assertEqual(set(result["counts"]), {"00", "11"})
+        self.assertLess(abs(result["counts"]["11"] - 64), 24)
+        self.assertEqual(result["max_bond_dimension"], 2)
+        self.assertLess(result["state_bytes"], 32 << 10)
+
+    def test_mps_dynamic_feedback_and_state_budget(self):
+        from qiskit import QuantumCircuit
+
+        circuit = QuantumCircuit(4, 2)
+        circuit.ry(0.81, 0)
+        circuit.cx(0, 3)
+        circuit.measure(0, 0)
+        with circuit.if_test((circuit.clbits[0], 1)):
+            circuit.x(3)
+        circuit.reset(0)
+        circuit.measure(3, 1)
+        with RustRunner() as runner:
+            options = dict(method="matrix_product_state", shots=128, seed=42)
+            result = runner.simulate(circuit, **options)
+            with self.assertRaisesRegex(RustRequestError, "MPS state exceeds memory limit"):
+                runner.simulate(circuit, backend_options={"memory_limit_bytes": 1}, **options)
+        self.assertEqual(result["execution_mode"], "matrix_product_state")
+        self.assertEqual(set(result["counts"]), {"00", "01"})
+
+    def test_opt_in_shot_branching_preserves_seeded_feedback(self):
+        from qiskit import QuantumCircuit
+
+        circuit = QuantumCircuit(12, 2)
+        circuit.ry(0.81, 0)
+        circuit.cx(0, 1)
+        circuit.measure(0, 0)
+        with circuit.if_test((circuit.clbits[0], 1)):
+            circuit.x(1)
+        circuit.reset(0)
+        circuit.ry(0.37, 2)
+        circuit.measure(1, 1)
+        with RustRunner() as runner:
+            options = dict(shots=96, seed=42, memory=True)
+            ordinary = runner.simulate(circuit, **options)
+            shared = runner.simulate(circuit, backend_options={"shot_branching": True}, **options)
+        self.assertEqual(shared["execution_mode"], "shot_branching")
+        self.assertEqual(shared["counts"], ordinary["counts"])
+        self.assertEqual(shared["memory"], ordinary["memory"])
+
     @unittest.skipUnless(importlib.util.find_spec("qiskit_aer") is not None, "requires Aer")
     def test_positioned_pauli_save_preserves_wire_order_and_position(self):
         from qiskit import QuantumCircuit

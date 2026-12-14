@@ -28,6 +28,10 @@ pub struct TrajectoryExecution {
     pub checkpoint: bool,
     pub shot_workers: usize,
     pub state_buffers: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch_splits: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replayed_shots: Option<usize>,
 }
 
 pub(super) struct Schedule {
@@ -93,6 +97,8 @@ impl Schedule {
             checkpoint: self.prefix,
             shot_workers: self.workers,
             state_buffers: self.workers + usize::from(self.prefix),
+            branch_splits: None,
+            replayed_shots: None,
         }
     }
 }
@@ -139,7 +145,7 @@ fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
     steps.iter().fold((0, 0), |(serial, gate), step| {
         let (s, g) = match step {
             Step::Gates(circuit) => (0, circuit.stats().execution_operations),
-            Step::Clifford(_) => unreachable!("tableau execution has its own scheduler"),
+            Step::LocalGates(_) => unreachable!("local backends have their own scheduler"),
             Step::Measure(_) | Step::Reset(_) => (1, 1),
             Step::Initialize(targets, _) => (targets.len(), targets.len() + 1),
             Step::Channel(
@@ -304,7 +310,7 @@ impl<A: Amplitude> Runner<'_, A> {
         for step in body {
             match step {
                 Step::Gates(circuit) => executor.run_compiled(state, circuit)?,
-                Step::Clifford(_) => unreachable!("tableau gates cannot enter dense execution"),
+                Step::LocalGates(_) => unreachable!("local gates cannot enter dense execution"),
                 Step::Measure(instruction) => {
                     measure_into(executor, state, *instruction, &self.plan.readout, word, rng)?
                 }
@@ -322,12 +328,7 @@ impl<A: Amplitude> Runner<'_, A> {
                 } => {
                     let branch = if *word & mask == *value { yes } else { no };
                     self.run_steps(&branch.body, executor, state, word, rng, observations, save)?;
-                    if branch.phase != 0. {
-                        let coefficient = A::coefficient(Complex64::from_polar(1., branch.phase));
-                        for a in &mut state.data {
-                            *a = A::store(coefficient * a.load());
-                        }
-                    }
+                    apply_phase(state, branch.phase);
                 }
                 Step::Save(label, query) => save(label, query, state)?,
                 Step::Estimate(index, observable) => {
@@ -407,5 +408,14 @@ impl<A: Amplitude> Runner<'_, A> {
             first += len;
         }
         Ok(())
+    }
+}
+
+pub(super) fn apply_phase<A: Amplitude>(state: &mut TypedStateVector<A>, phase: f64) {
+    if phase != 0. {
+        let coefficient = A::coefficient(Complex64::from_polar(1., phase));
+        for amplitude in &mut state.data {
+            *amplitude = A::store(coefficient * amplitude.load());
+        }
     }
 }

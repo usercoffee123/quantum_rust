@@ -167,9 +167,25 @@ pub(super) fn collapse<A: Amplitude>(
     rng: &mut Rng,
     reset: bool,
 ) -> Result<bool, SimError> {
-    let [p0, p1] = split(state, qubit);
-    let norm = valid_norm(p0 + p1)?;
-    let outcome = p1 > 0. && rng.uniform() * norm >= p0;
+    let probabilities = split(state, qubit);
+    let norm = valid_norm(probabilities[0] + probabilities[1])?;
+    let outcome = draw_outcome(probabilities, norm, rng);
+    apply_outcome(executor, state, qubit, reset, outcome, probabilities);
+    Ok(outcome)
+}
+
+pub(super) fn draw_outcome([p0, p1]: [f64; 2], norm: f64, rng: &mut Rng) -> bool {
+    p1 > 0. && rng.uniform() * norm >= p0
+}
+
+pub(super) fn apply_outcome<A: Amplitude>(
+    executor: &CpuExecutor,
+    state: &mut TypedStateVector<A>,
+    qubit: usize,
+    reset: bool,
+    outcome: bool,
+    [p0, p1]: [f64; 2],
+) {
     let p = if outcome { p1 } else { p0 };
     let scale = A::coefficient(Complex64::new(1. / p.sqrt(), 0.));
     executor.execute(state, |state, parallel| {
@@ -189,7 +205,6 @@ pub(super) fn collapse<A: Amplitude>(
             });
         }
     });
-    Ok(outcome)
 }
 
 pub(super) fn report_bit(
@@ -251,6 +266,16 @@ pub(super) fn sample_trajectory<A: Amplitude>(
             }
         }
     }
+    report_basis(instructions, readout, word, rng, index);
+}
+
+pub(super) fn report_basis(
+    instructions: &[Measurement],
+    readout: &[Option<ReadoutError>],
+    word: &mut u64,
+    rng: &mut Rng,
+    index: usize,
+) {
     for &(q, c) in instructions {
         let value = report_bit(readout, q, index >> q & 1 != 0, rng);
         write_bit(word, c, value);

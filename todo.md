@@ -32,7 +32,16 @@ The automatic trajectory scheduler allows parallel shots only when each state is
 - [x] Replace the fixed state-size cutoff with a policy that considers how many states fit, shot count, and estimated passes for gates, checkpointing, and serial work. The 22-qubit damping replay went from **1,032.70 ms** to **390.42 ms** at four workers, using three shot workers in the new automatic mode. Seeded counts matched in all three rotated trials.
 - [x] Combine collapse and reset into one paired update. The 16-qubit, six-round low/high-target fixtures checked seeded agreement. At four workers, the new automatic path took **73.8 ms** and **60.2 ms** versus **184.0 ms** and **186.4 ms** on the pre-roadmap binary. These whole-request figures include scheduling changes. A 16-way chunked reduction experiment regressed the high-target case, so the probability scan keeps paired serial traversal.
 - [x] Add interleaved errors, repeated low/high measurements, and mixed Pauli observables to the noisy suite. Adjacent X/Y terms with a common flip mask share amplitude loads. On the mixed 16-qubit fixture with 48 shots, the four-worker median went from **34.2 ms** to **25.7 ms** and seeded estimates matched.
-- [ ] General dense shot branching remains open. On the 16-qubit feedback diagnostic, Aer’s branch mode reduced its median from **104.68 ms** to **8.19 ms** at 96 shots and four workers. The measured feedback and repeated-reset circuits use Clifford gates and can use Rust’s explicit stabilizer method. Use a representative non-Clifford dynamic circuit to evaluate the benefit and memory cost of sharing dense states after a stochastic event.
+- [x] Add opt-in dense shot branching for measurements, reset, initialization, feedback, Pauli noise, damping and Kraus channels. Preserve seeded counts, ordered memory, and positioned and final estimates. Bound the state arena and replay only the affected groups if the branch frontier exceeds that limit. The benchmark uses a non-Clifford feedback circuit; the regression suite also covers noise, nested feedback, and tight budgets. [Branching executor](src/program/shot_branching.rs) · [Regression tests](tests/shot_branching.rs)
+
+On the 18-qubit non-Clifford feedback fixture, branching reduced median
+request time from **1,592.18 ms to 13.49 ms** at 256 shots, using two state
+buffers with identical seeded counts and memory. Aer 0.17.2 took
+**4,511.72 ms** with ordinary statevector trajectories and **35.45 ms**
+in a separate replay with Aer shot branching enabled. A 14-qubit diagnostic
+with repeated feedback, amplitude damping, resets, and positioned and final
+estimates took **205.65 ms without Rust branching and 5.86 ms with it** at
+192 shots. Counts, memory, and estimates matched exactly.
 - [x] Reuse the prefix distribution for eligible trailing one- and two-wire Pauli noise. The opt-in path applies sampled X/Y flips during readout and preserves the relative order of noise, basis, and readout draws. Seeded samples can differ from the trajectory path because the basis distribution is sampled in a different order.
 
 [Scheduler](src/program/trajectory.rs#L36) · [Measurement and collapse](src/program/measurement.rs#L66) · [Observable evaluation](src/program/results.rs#L203) · [Replay script](tools/benchmark_noisy_trajectories.py) · [Saved 22-qubit comparison](benchmark-results/general-cpu/noisy-trajectories-2026-12-10/22q.json) · [Shared terminal Pauli timings](BENCHMARKING.md#shared-terminal-pauli-sampling)
@@ -77,7 +86,16 @@ Aer’s stabilizer backend ran 128 shots of a 41-qubit repetition circuit with s
 - [x] Prototype a packed Clifford tableau in Rust with measurement and reset. The 41-qubit, 128-shot, six-round repetition fixture uses 1,992 bytes of tableau storage. Randomized small circuits agree with independent dense evolution and collapse.
 - [x] Expose `method="stabilizer"` in the program API and Python adapter. At 128 shots with memory, the 41-qubit fixture took **3.71 ms Rust vs. 11.79 ms Aer** at one worker. The 13-qubit fixture took **0.55 vs. 2.44 ms**. Counts and ordered memory matched the exact syndrome.
 - [x] Benchmark the exact density-matrix path against the independent noisy Bell oracle. Aer took **0.77 ms** on the two-qubit fixture and every density-matrix entry agreed within **1e-14**. A production Rust density-matrix backend remains workload-driven. A 12-qubit FP64 density matrix requires 256 MiB before workspace.
-- [ ] Matrix product states remain workload-driven. In the depth-two line diagnostic with 256 shots and one worker, Aer MPS took **9.69 ms** at 20 qubits versus **32.74 ms** for Rust dense. Aer MPS took **19.77 ms** at 40 qubits. These synthetic cases establish a useful target for a future backend.
+- [x] Add the FP64 matrix product state method to the Rust library, JSONL runner, and Qiskit adapter. The tensor chain supports arbitrary one-qubit unitaries, nonlocal CX/CZ, reset, feedback and Pauli noise. It prepares ideal circuits once before repeated Born sampling. Tests compare complex amplitudes against dense simulation and exercise low-depth circuits and nonlocal gates above the dense index-width limit. [MPS implementation](src/mps.rs) · [Regression tests](tests/mps.rs)
+
+In the depth-two line fixture with 256 shots, Rust MPS took **0.45 ms** at
+20 qubits and **0.81 ms** at 40 qubits. Aer MPS took **9.81 ms** and **20.13 ms**.
+Rust dense took **32.67 ms** at 20 qubits. The 40-qubit Rust chain had maximum
+bond dimension 2 and used **7,232 bytes** of state storage. Sampled per-wire
+marginals agreed across methods. These are one-worker FP64 medians of five
+rounds after warmup on Apple M4. Use `.venv-rebuild/bin/python -B
+tools/benchmark_sampling_methods.py` with a release build to replay both
+the line and feedback fixtures. [Benchmark harness](tools/benchmark_sampling_methods.py)
 
 [Packed tableau](src/stabilizer.rs) · [Stabilizer tests](tests/stabilizer.rs) · [Aer method samples](benchmark-results/general-cpu/shot-memory-2026-12-11/aer-simulation-methods.jsonl) · [Aer simulation methods](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html#simulation-method-option) · [Density-matrix oracle](tests/program.rs)
 

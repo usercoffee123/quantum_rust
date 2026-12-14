@@ -15,11 +15,11 @@ pub(super) fn validate(
     for &target in targets {
         program.validate_qubit(target)?;
     }
-    if program.method == SimulationMethod::Stabilizer
+    if program.method != SimulationMethod::Statevector
         && matches!(state, InitialState::Amplitudes { .. })
     {
         return Err(error(
-            "stabilizer initialization requires a zero or basis state",
+            "this simulation method requires a zero or basis state for initialization",
         ));
     }
     state.validate(targets.len())
@@ -35,6 +35,15 @@ pub(super) fn apply<A: Amplitude>(
     for &target in targets {
         collapse(executor, state, target, rng, true)?;
     }
+    prepare(executor, state, targets, initial)
+}
+
+pub(super) fn prepare<A: Amplitude>(
+    executor: &CpuExecutor,
+    state: &mut TypedStateVector<A>,
+    targets: &[usize],
+    initial: &InitialState,
+) -> Result<(), SimError> {
     match initial {
         InitialState::Zero => {}
         InitialState::Basis { index } => {

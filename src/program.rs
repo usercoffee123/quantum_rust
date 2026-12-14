@@ -6,7 +6,8 @@ mod kraus;
 mod measurement;
 mod noise;
 mod results;
-mod stabilizer;
+mod sampling;
+mod shot_branching;
 mod trajectory;
 
 pub use measurement::{CorrelatedReadout, ReadoutError, ShotMemory};
@@ -54,6 +55,7 @@ pub enum SimulationMethod {
     #[default]
     Statevector,
     Stabilizer,
+    MatrixProductState,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -104,6 +106,9 @@ pub struct Program {
     pub trajectory_checkpoint: bool,
     #[serde(default)]
     pub trajectory_parallelism: TrajectoryParallelism,
+    /// Share dense states across shots until an instruction makes them diverge.
+    #[serde(default)]
+    pub shot_branching: bool,
     /// Reuse a single basis distribution for eligible trailing Pauli noise.
     /// Opt-in because a fixed seed may produce a different sample in this mode.
     #[serde(default)]
@@ -201,11 +206,13 @@ pub struct ProgramOutput {
     pub estimates: BTreeMap<String, Estimate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trajectory: Option<TrajectoryExecution>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_bond_dimension: Option<usize>,
 }
 
 enum Step<'a> {
     Gates(CompiledCircuit),
-    Clifford(Vec<Gate>),
+    LocalGates(Vec<Gate>),
     Measure(Measurement),
     Reset(usize),
     Initialize(&'a [usize], &'a InitialState),
@@ -383,8 +390,10 @@ impl<'a> PlanCompiler<'a> {
                     }
                 }
                 Instruction::Save { label, query } => {
-                    if program.method == SimulationMethod::Stabilizer {
-                        return Err(error("stabilizer supports classical sampling results only"));
+                    if program.method != SimulationMethod::Statevector {
+                        return Err(error(
+                            "this simulation method supports classical sampling results only",
+                        ));
                     }
                     if depth != 0 {
                         return Err(error(
@@ -397,7 +406,7 @@ impl<'a> PlanCompiler<'a> {
                     Step::Save(label, query)
                 }
                 Instruction::SaveEstimate { label, terms } => {
-                    if program.method == SimulationMethod::Stabilizer || depth != 0 {
+                    if program.method != SimulationMethod::Statevector || depth != 0 {
                         return Err(error(
                             "positioned estimates require top-level statevector instructions",
                         ));
@@ -409,9 +418,11 @@ impl<'a> PlanCompiler<'a> {
                     Step::Estimate(index, Observable::new(terms))
                 }
                 Instruction::Channel { channel } => {
-                    if program.method == SimulationMethod::Stabilizer {
+                    if program.method != SimulationMethod::Statevector {
                         if !channel.has_terminal_bit_flips() {
-                            return Err(error("stabilizer supports Pauli channels only"));
+                            return Err(error(
+                                "this simulation method supports Pauli channels only",
+                            ));
                         }
                     } else if program.precision == Precision::F16 {
                         return Err(error("noisy trajectories require f32 or f64 state storage"));
@@ -452,8 +463,11 @@ impl Program {
 
     pub fn run_with_pools(&self, pools: &mut CpuPools) -> Result<ProgramOutput, SimError> {
         let start = Instant::now();
-        if self.method == SimulationMethod::Stabilizer {
-            return self.run_stabilizer(start);
+        if self.method != SimulationMethod::Statevector {
+            if self.shot_branching {
+                return Err(error("shot branching requires the statevector method"));
+            }
+            return self.run_sampling(start);
         }
         if let Some(compact) = self.compact_terminal() {
             let mut output = compact.run_full(start, pools)?;
@@ -474,12 +488,16 @@ impl Program {
     }
 
     fn gates_step<'a>(&self, gates: &[Gate]) -> Result<Step<'a>, SimError> {
-        if self.method == SimulationMethod::Stabilizer {
+        if self.method != SimulationMethod::Statevector {
             for gate in gates {
                 gate.validate(self.num_qubits)?;
-                crate::stabilizer::validate_gate(gate)?;
+                if self.method == SimulationMethod::Stabilizer {
+                    crate::stabilizer::validate_gate(gate)?;
+                } else {
+                    physical(gate)?;
+                }
             }
-            return Ok(Step::Clifford(gates.to_vec()));
+            return Ok(Step::LocalGates(gates.to_vec()));
         }
         for gate in gates {
             physical(gate)?;
@@ -643,12 +661,16 @@ impl Program {
         } else {
             None
         };
-        let schedule = pauli_tail
-            .is_none()
+        let branching = if self.shot_branching && pauli_tail.is_none() {
+            shot_branching::Schedule::new(self, &plan, state.state_bytes())
+        } else {
+            None
+        };
+        let schedule = (pauli_tail.is_none() && branching.is_none())
             .then(|| Schedule::new(self, &plan, state.state_bytes()));
         let parallel_gates = match &schedule {
             Some(schedule) => schedule.workers == 1,
-            None => pauli_tail.is_some_and(|(prefix, _)| prefix.is_some()),
+            None => branching.is_some() || pauli_tail.is_some_and(|(prefix, _)| prefix.is_some()),
         };
         let gate_workers = if parallel_gates && state.data.len() >= self.parallel_threshold {
             self.threads
@@ -659,6 +681,10 @@ impl Program {
             .executor(gate_workers)?
             .with_parallel_threshold(self.parallel_threshold);
         let mut snapshots = BTreeMap::new();
+        let mut trajectory = schedule
+            .as_ref()
+            .filter(|_| plan.dynamic)
+            .map(Schedule::metadata);
         let mut moments = Vec::new();
         for label in plan.estimate_labels() {
             budget.take(label.len().saturating_add(128))?;
@@ -667,6 +693,8 @@ impl Program {
         let start = Instant::now();
         let execution_mode = if pauli_tail.is_some() {
             "terminal_pauli_sampling"
+        } else if branching.is_some() {
+            "shot_branching"
         } else if plan.dynamic {
             "trajectory"
         } else if plan.counts {
@@ -692,9 +720,9 @@ impl Program {
                         flips ^ channel.terminal_bit_flips(rng)
                     })
                 })?;
-        } else if let Some(schedule) = &schedule {
+        } else {
             let repeats = if plan.dynamic { self.shots.unwrap() } else { 1 };
-            let checkpoint = if schedule.prefix {
+            let checkpoint = if schedule.as_ref().is_some_and(|schedule| schedule.prefix) {
                 let mut checkpoint =
                     TypedStateVector::<A>::with_memory_limit(self.num_qubits, state.state_bytes())?;
                 self.initial_state
@@ -725,30 +753,40 @@ impl Program {
                     }
                     Ok(())
                 };
-            if schedule.workers > 1 {
-                runner.run_parallel(
-                    schedule,
-                    pools,
+            if let Some(branching) = branching {
+                trajectory = Some(branching.run(
+                    &runner,
                     &executor,
                     &mut state,
-                    repeats,
                     |shot, word, values| accumulate(shot, word, values, &mut budget),
-                )?;
-            } else {
-                let mut values = vec![0.; plan.estimate_count()];
-                for shot in 0..repeats {
-                    let word = runner.run_one(
+                )?);
+            } else if let Some(schedule) = &schedule {
+                if schedule.workers > 1 {
+                    runner.run_parallel(
+                        schedule,
+                        pools,
                         &executor,
                         &mut state,
-                        shot,
-                        &mut values,
-                        |label, query, state| {
-                            budget.take(label.len() + 64)?;
-                            snapshots.insert(label.to_owned(), query.evaluate(state, &mut budget)?);
-                            Ok(())
-                        },
+                        repeats,
+                        |shot, word, values| accumulate(shot, word, values, &mut budget),
                     )?;
-                    accumulate(shot, word, &values, &mut budget)?;
+                } else {
+                    let mut values = vec![0.; plan.estimate_count()];
+                    for shot in 0..repeats {
+                        let word = runner.run_one(
+                            &executor,
+                            &mut state,
+                            shot,
+                            &mut values,
+                            |label, query, state| {
+                                budget.take(label.len() + 64)?;
+                                snapshots
+                                    .insert(label.to_owned(), query.evaluate(state, &mut budget)?);
+                                Ok(())
+                            },
+                        )?;
+                        accumulate(shot, word, &values, &mut budget)?;
+                    }
                 }
             }
             if !plan.dynamic
@@ -782,9 +820,8 @@ impl Program {
             memory,
             results,
             snapshots,
-            trajectory: schedule
-                .filter(|_| plan.dynamic)
-                .map(|schedule| schedule.metadata()),
+            trajectory,
+            max_bond_dimension: None,
             estimates: plan
                 .estimate_labels()
                 .zip(moments)
@@ -801,7 +838,7 @@ impl InitialState {
             Self::Basis { index } if n >= usize::BITS as usize || *index < 1 << n => Ok(()),
             Self::Basis { .. } => Err(error("initial basis index outside register")),
             Self::Amplitudes { values } => {
-                if values.len() != 1 << n {
+                if 1usize.checked_shl(n.try_into().unwrap_or(u32::MAX)) != Some(values.len()) {
                     return Err(error(
                         "initial amplitudes must have exactly 2^num_qubits entries",
                     ));

@@ -221,7 +221,7 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
     """Lower a bound QuantumCircuit with optional native results and Pauli estimates."""
     if circuit.parameters:
         raise ValueError("bind all circuit parameters before sending the circuit to Rust")
-    if method not in ("statevector", "stabilizer"):
+    if method not in ("statevector", "stabilizer", "matrix_product_state"):
         raise ValueError("unknown Rust simulation method")
     basis = CLIFFORD_BASIS if method == "stabilizer" else BASIS
     readout_errors = list(readout_errors)
@@ -263,7 +263,7 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
     if backend_options:
         allowed = {"parallel_threshold", "memory_limit_bytes", "workspace_limit_bytes",
                    "result_limit_bytes", "optimize", "fusion", "trajectory_checkpoint",
-                   "trajectory_parallelism", "terminal_pauli_sampling"}
+                   "trajectory_parallelism", "terminal_pauli_sampling", "shot_branching"}
         if set(backend_options) - allowed:
             raise ValueError("unknown Rust backend option")
         program.update(backend_options)
@@ -377,7 +377,8 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--precision", choices=("f64", "f32", "f16"), default="f64")
-    parser.add_argument("--method", choices=("statevector", "stabilizer"), default="statevector")
+    parser.add_argument("--method", choices=("statevector", "stabilizer", "matrix_product_state"),
+                        default="statevector")
     parser.add_argument("--statevector", action="store_true")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/statevector")
     args = parser.parse_args()

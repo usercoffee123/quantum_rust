@@ -49,6 +49,75 @@ pub(super) fn probability(p: f64) -> bool {
     (0. ..=1.).contains(&p)
 }
 
+pub(super) struct DampingOutcome {
+    p1: f64,
+    norm: f64,
+    gamma: f64,
+    survived: f64,
+}
+
+impl DampingOutcome {
+    pub fn new<A: Amplitude>(
+        state: &TypedStateVector<A>,
+        target: usize,
+        gamma: f64,
+    ) -> Result<Self, SimError> {
+        let [p0, p1] = split(state, target);
+        let norm = valid_norm(p0 + p1)?;
+        let survived = p0 + (1. - gamma) * p1;
+        Ok(Self {
+            p1,
+            norm,
+            gamma,
+            survived,
+        })
+    }
+
+    pub fn draw(&self, rng: &mut Rng) -> bool {
+        self.gamma * self.p1 > 0. && rng.uniform() * self.norm >= self.survived
+    }
+
+    pub fn apply<A: Amplitude>(
+        &self,
+        executor: &CpuExecutor,
+        state: &mut TypedStateVector<A>,
+        target: usize,
+        lowers: bool,
+        jump: bool,
+    ) {
+        let Self {
+            p1,
+            gamma,
+            survived,
+            ..
+        } = *self;
+        let coefficient = |value| A::coefficient(Complex64::new(value, 0.));
+        executor.execute(state, |state, parallel| {
+            if jump {
+                // Both jump operators take their surviving amplitudes from the bit-one slice.
+                let scale = coefficient(1. / p1.sqrt());
+                execution::pairs(&mut state.data, target, parallel, |_, a, b| {
+                    let value = A::store(A::real_scale(scale, b.load()));
+                    if lowers {
+                        *a = value;
+                        *b = A::zero();
+                    } else {
+                        *a = A::zero();
+                        *b = value;
+                    }
+                });
+            } else {
+                let low = coefficient(1. / survived.sqrt());
+                let high = coefficient(((1. - gamma) / survived).sqrt());
+                execution::pairs(&mut state.data, target, parallel, |_, a, b| {
+                    *a = A::store(A::real_scale(low, a.load()));
+                    *b = A::store(A::real_scale(high, b.load()));
+                });
+            }
+        });
+    }
+}
+
 impl Channel {
     pub(super) fn validate(&self, n: usize) -> Result<(), SimError> {
         let target = match *self {
@@ -111,11 +180,9 @@ impl Channel {
         rng: &mut Rng,
     ) -> Result<(), SimError> {
         match *self {
-            Self::Pauli { .. } | Self::PauliPair { .. } => match self.sample_paulis(rng) {
-                [Some(low), Some(high)] => executor.run(state, &[low, high]),
-                [Some(gate), None] | [None, Some(gate)] => executor.run(state, &[gate]),
-                [None, None] => Ok(()),
-            },
+            Self::Pauli { .. } | Self::PauliPair { .. } => {
+                self.apply_pauli_outcome(executor, state, self.sample_pauli_outcome(rng))
+            }
             Self::AmplitudeDamping { target, gamma } => {
                 damp(executor, state, rng, target, gamma, true)
             }
@@ -130,16 +197,42 @@ impl Channel {
     }
 
     pub(super) fn sample_paulis(&self, rng: &mut Rng) -> [Option<Gate>; 2] {
+        self.pauli_outcome_gates(self.sample_pauli_outcome(rng))
+    }
+
+    pub(super) fn sample_pauli_outcome(&self, rng: &mut Rng) -> usize {
         match *self {
-            Self::Pauli { target, x, y, z } => [pauli_gate(draw_pauli(x, y, z, rng), target), None],
-            Self::PauliPair { targets, ref terms } => {
+            Self::Pauli { x, y, z, .. } => pauli_id(draw_pauli(x, y, z, rng)).unwrap() as usize,
+            Self::PauliPair { ref terms, .. } => {
                 let pauli = draw_pauli_pair(terms, rng).as_bytes();
-                [
-                    pauli_gate(pauli[1], targets[0]),
-                    pauli_gate(pauli[0], targets[1]),
-                ]
+                (4 * pauli_id(pauli[0]).unwrap() + pauli_id(pauli[1]).unwrap()) as usize
             }
             _ => unreachable!("only Pauli channels produce Pauli gates"),
+        }
+    }
+
+    fn pauli_outcome_gates(&self, outcome: usize) -> [Option<Gate>; 2] {
+        let factors = *b"IXYZ";
+        match *self {
+            Self::Pauli { target, .. } => [pauli_gate(factors[outcome], target), None],
+            Self::PauliPair { targets, .. } => [
+                pauli_gate(factors[outcome % 4], targets[0]),
+                pauli_gate(factors[outcome / 4], targets[1]),
+            ],
+            _ => unreachable!("only Pauli channels produce Pauli gates"),
+        }
+    }
+
+    pub(super) fn apply_pauli_outcome<A: Amplitude>(
+        &self,
+        executor: &CpuExecutor,
+        state: &mut TypedStateVector<A>,
+        outcome: usize,
+    ) -> Result<(), SimError> {
+        match self.pauli_outcome_gates(outcome) {
+            [Some(low), Some(high)] => executor.run(state, &[low, high]),
+            [Some(gate), None] | [None, Some(gate)] => executor.run(state, &[gate]),
+            [None, None] => Ok(()),
         }
     }
 }
@@ -240,33 +333,7 @@ fn damp<A: Amplitude>(
     if gamma == 0. {
         return Ok(());
     }
-    let [p0, p1] = split(state, target);
-    let norm = valid_norm(p0 + p1)?;
-    let survived = p0 + (1. - gamma) * p1;
-    let jump = gamma * p1 > 0. && rng.uniform() * norm >= survived;
-    let coefficient = |value| A::coefficient(Complex64::new(value, 0.));
-    executor.execute(state, |state, parallel| {
-        if jump {
-            // Both jump operators take their surviving amplitudes from the bit-one slice.
-            let scale = coefficient(1. / p1.sqrt());
-            execution::pairs(&mut state.data, target, parallel, |_, a, b| {
-                let value = A::store(A::real_scale(scale, b.load()));
-                if lowers {
-                    *a = value;
-                    *b = A::zero();
-                } else {
-                    *a = A::zero();
-                    *b = value;
-                }
-            });
-        } else {
-            let low = coefficient(1. / survived.sqrt());
-            let high = coefficient(((1. - gamma) / survived).sqrt());
-            execution::pairs(&mut state.data, target, parallel, |_, a, b| {
-                *a = A::store(A::real_scale(low, a.load()));
-                *b = A::store(A::real_scale(high, b.load()));
-            });
-        }
-    });
+    let outcomes = DampingOutcome::new(state, target, gamma)?;
+    outcomes.apply(executor, state, target, lowers, outcomes.draw(rng));
     Ok(())
 }

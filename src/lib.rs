@@ -4,6 +4,7 @@ mod circuit;
 mod diagonal;
 mod execution;
 mod fusion;
+pub mod mps;
 pub mod precision;
 pub mod program;
 pub mod stabilizer;

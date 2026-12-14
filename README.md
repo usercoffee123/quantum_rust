@@ -580,10 +580,31 @@ basis initialization, classical feedback, and classical shot outputs. The
 tableau currently runs shots serially and supports widths beyond the dense
 statevector index size.
 
+Set `"method":"matrix_product_state"` for an FP64 tensor chain. It
+supports the same sampling instructions as the tableau, plus arbitrary
+one-qubit unitaries. Two-qubit CX and CZ gates can address distant wires.
+For ideal circuits, the chain is prepared once and sampled repeatedly.
+The bond dimensions grow with entanglement. The method discards singular
+values at the scale of FP64 roundoff, and honors the configured state and
+workspace budgets. It accepts a zero or basis initial state and returns
+counts and optional shot memory. The response reports the sampled chain's
+`max_bond_dimension`.
+
 Multi-shot trajectories can reuse a checkpoint of the leading gate block.
 Rust does this when there are at least four shots, at least four gates left in
 that block after gate rewrites, and room for another state vector. Set
 `trajectory_checkpoint: false` to replay the whole circuit on each shot.
+
+Set `"shot_branching":true` to share dense statevectors across shots
+through successive measurements, resets, noise, and classical feedback.
+When shots take different outcomes, the executor divides them into branches
+and carries each group through the rest of the circuit. Shot memory and
+ensemble estimates preserve the ordinary trajectory runner's seeded
+results and shot order. The state and workspace budgets limit concurrent
+branches and in-flight shots. If the branch limit is reached, the affected
+group replays from its original seeds. The `trajectory` response reports
+`branch_splits` and `replayed_shots` when branching runs. In Python, pass
+`backend_options={"shot_branching": True}`.
 
 `trajectory_parallelism` defaults to `"auto"`. It weighs independent shot
 workers against gate workers using the shot count, available state and
@@ -632,8 +653,9 @@ strings the same way it groups counts.
 Both functions accept `estimates=[{"label": "z", "terms": [{"pauli": "Z"}]}]`
 for a one-qubit circuit.
 Qiskit Aer unconditional average Pauli save instructions lower to
-positioned estimates. Pass `method="stabilizer"` or `--method stabilizer`
-to select the tableau. Pass explicit joint readout tables through
+positioned estimates. Use `method="stabilizer"` or
+`method="matrix_product_state"` to select those methods. Both names also
+work with the adapter CLI’s `--method` option. Pass explicit joint readout tables through
 `correlated_readout`.
 Pass trajectory options through `backend_options`.
 Adapter gate-noise rules name the lowered gates and insert channels before
@@ -663,8 +685,9 @@ containing either a result or a `RustRequestError` for each item. The JSONL
 worker accepts an array and emits one response line per item. The one-shot `simulate` function is
 still available. Rust callers can deserialize
 `qiskit_rust::program::Program` and call `run()` directly.
-This API does not implement a native QASM parser, a full Qiskit backend, or
-additional production simulation methods such as density matrix or MPS.
+The adapter uses Qiskit’s QASM parser and exposes the simulation methods as
+an explicit method option. Exact density-matrix evolution remains separate
+from the statevector trajectory API.
 
 A [350-layer highly entangled workload](FOUR_MINUTE_CIRCUIT.md) measured 4 min 5 sec in Rust at 25 qubits, FP64, four threads.
 
