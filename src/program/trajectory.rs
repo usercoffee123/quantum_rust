@@ -1,8 +1,8 @@
-use super::measurement::{Rng, measure, measure_into, sample_trajectory, valid_norm};
+use super::measurement::{Rng, collapse, measure_into, sample_trajectory, valid_norm};
 use super::{Channel, InitialState, Plan, Program, Query, Step};
 use crate::{
-    Amplitude, Complex16, Complex32, Complex64, CpuExecutor, Gate, Precision, SimError,
-    TypedStateVector, error,
+    Amplitude, Complex16, Complex32, Complex64, CpuExecutor, CpuPools, Precision, SimError,
+    TypedStateVector,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -53,8 +53,7 @@ impl Schedule {
         // Charge state payloads to the state budget and in-flight result rows to
         // workspace. The public result budget is consumed only in shot order.
         let row_bytes = plan
-            .estimates
-            .len()
+            .estimate_count()
             .saturating_mul(size_of::<f64>())
             .saturating_add(size_of::<u64>());
         let rows = program.workspace_limit_bytes / row_bytes;
@@ -140,8 +139,9 @@ fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
     steps.iter().fold((0, 0), |(serial, gate), step| {
         let (s, g) = match step {
             Step::Gates(circuit) => (0, circuit.stats().execution_operations),
-            Step::Measure(_) => (2, 0), // Reduce probabilities, then collapse.
-            Step::Reset(_) => (2, 1),   // A one outcome also applies X.
+            Step::Clifford(_) => unreachable!("tableau execution has its own scheduler"),
+            Step::Measure(_) | Step::Reset(_) => (1, 1),
+            Step::Initialize(targets, _) => (targets.len(), targets.len() + 1),
             Step::Channel(
                 Channel::AmplitudeDamping { gamma, .. } | Channel::PhaseDamping { gamma, .. },
             ) => {
@@ -150,6 +150,7 @@ fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
             }
             Step::Channel(Channel::Pauli { .. }) => (0, 1),
             Step::Channel(Channel::PauliPair { .. }) => (0, 2),
+            Step::Channel(Channel::Kraus { operators, .. }) => (operators.len() + 1, 0),
             Step::If { yes, no, .. } => [yes, no]
                 .into_iter()
                 .map(|branch| {
@@ -159,6 +160,7 @@ fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
                 .max_by_key(|(s, g)| s + g)
                 .expect("a conditional has two branches"),
             Step::Save(..) => (0, 0), // Dynamic saves can run only for a single shot.
+            Step::Estimate(..) => (2, 0),
         };
         (serial + s, gate + g)
     })
@@ -248,14 +250,27 @@ impl<A: Amplitude> Runner<'_, A> {
         let mut word = 0u64;
         let mut rng = Rng::for_shot(self.seed, shot);
         let readout = &self.plan.readout;
-        self.run_steps(body, executor, state, &mut word, &mut rng, &mut save)?;
-        let norm = if self.joint_tail || !observations.is_empty() {
+        self.run_steps(
+            body,
+            executor,
+            state,
+            &mut word,
+            &mut rng,
+            observations,
+            &mut save,
+        )?;
+        let norm = if self.joint_tail || !self.plan.estimates.is_empty() {
             valid_norm(state.norm_sqr())?
         } else {
             1.
         };
         // Ensemble observables see the state before terminal measurement, not the readout.
-        for ((_, observable), value) in self.plan.estimates.iter().zip(observations) {
+        for ((_, observable), value) in self
+            .plan
+            .estimates
+            .iter()
+            .zip(&mut observations[self.plan.positioned_estimates.len()..])
+        {
             *value = observable.evaluate(state, norm)?;
         }
         if self.joint_tail {
@@ -270,7 +285,7 @@ impl<A: Amplitude> Runner<'_, A> {
         } else if self.plan.dynamic {
             // A single dynamic shot with exact final results still exposes collapsed state.
             for &instruction in &self.plan.terminal {
-                measure_into(state, instruction, readout, &mut word, &mut rng)?;
+                measure_into(executor, state, instruction, readout, &mut word, &mut rng)?;
             }
         }
         Ok(word)
@@ -283,18 +298,21 @@ impl<A: Amplitude> Runner<'_, A> {
         state: &mut TypedStateVector<A>,
         word: &mut u64,
         rng: &mut Rng,
+        observations: &mut [f64],
         save: &mut impl FnMut(&str, &Query, &TypedStateVector<A>) -> Result<(), SimError>,
     ) -> Result<(), SimError> {
         for step in body {
             match step {
                 Step::Gates(circuit) => executor.run_compiled(state, circuit)?,
+                Step::Clifford(_) => unreachable!("tableau gates cannot enter dense execution"),
                 Step::Measure(instruction) => {
-                    measure_into(state, *instruction, &self.plan.readout, word, rng)?
+                    measure_into(executor, state, *instruction, &self.plan.readout, word, rng)?
                 }
                 Step::Reset(q) => {
-                    if measure(state, *q, rng)? {
-                        executor.run(state, &[Gate::X { target: *q }])?;
-                    }
+                    collapse(executor, state, *q, rng, true)?;
+                }
+                Step::Initialize(targets, initial) => {
+                    super::initialize::apply(executor, state, targets, initial, rng)?;
                 }
                 Step::If {
                     mask,
@@ -303,7 +321,7 @@ impl<A: Amplitude> Runner<'_, A> {
                     no,
                 } => {
                     let branch = if *word & mask == *value { yes } else { no };
-                    self.run_steps(&branch.body, executor, state, word, rng, save)?;
+                    self.run_steps(&branch.body, executor, state, word, rng, observations, save)?;
                     if branch.phase != 0. {
                         let coefficient = A::coefficient(Complex64::from_polar(1., branch.phase));
                         for a in &mut state.data {
@@ -312,6 +330,10 @@ impl<A: Amplitude> Runner<'_, A> {
                     }
                 }
                 Step::Save(label, query) => save(label, query, state)?,
+                Step::Estimate(index, observable) => {
+                    observations[*index] =
+                        observable.evaluate(state, valid_norm(state.norm_sqr())?)?;
+                }
                 Step::Channel(channel) => channel.apply(executor, state, rng)?,
             }
         }
@@ -321,6 +343,7 @@ impl<A: Amplitude> Runner<'_, A> {
     pub fn run_parallel(
         &self,
         schedule: &Schedule,
+        pools: &mut CpuPools,
         serial: &CpuExecutor,
         first_state: &mut TypedStateVector<A>,
         shots: usize,
@@ -331,12 +354,12 @@ impl<A: Amplitude> Runner<'_, A> {
                 TypedStateVector::<A>::with_memory_limit(first_state.n, first_state.state_bytes())
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(schedule.workers)
-            .build()
-            .map_err(|err| error(err.to_string()))?;
+        let workers = pools.executor(schedule.workers)?;
+        let pool = workers
+            .pool()
+            .expect("parallel schedule has multiple workers");
         let per_worker = schedule.batch_per_worker;
-        let estimates = self.plan.estimates.len();
+        let estimates = self.plan.estimate_count();
         let mut lanes: Vec<_> = std::iter::once(first_state)
             .chain(&mut other_states)
             .map(|state| {

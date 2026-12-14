@@ -526,10 +526,23 @@ declared width as `num_qubits` and the actual allocation as `state_bytes`.
   storage. An optional `readout_errors` array takes `qubit`, `p_1_given_0`,
   and `p_0_given_1` for each affected qubit. Readout errors change the
   reported classical bit, not the state collapse.
+- Use `{"kind":"kraus","targets":[...],"operators":[...]}` for a
+  trace-preserving channel on one or two ordered qubits. Each operator is a
+  square matrix of `[real, imag]` values. The first target is the low
+  matrix-index bit. Rust calculates branch probabilities and normalized
+  amplitudes in FP64 and stores the sampled state at the requested precision.
+- For joint terminal readout, set `correlated_readout` to a list of
+  `{"qubits":[q0,q1],"probabilities":[...]}` groups. Each 4×4 table maps a
+  true row to a reported column, with `q0` in the low bit. Each group
+  requires two uniquely measured qubits and exclusive classical destinations.
+  Individual readout errors can still apply to other qubits.
 - To set `initial_state`, use `{"kind":"basis","index":1}` or
   `{"kind":"amplitudes","values":[[0,0],[1,0]]}`. Custom amplitudes are
   validated for finite values, length, and unit norm. Versioned programs
   require unitary ordinary gates. Legacy `Gate::U` behavior is unchanged.
+  An in-circuit `{"op":"initialize","targets":[...],"state":{...}}`
+  resets the specified qubits, then prepares a zero, basis, or amplitude
+  state on those wires. The first target is the low bit of the local state.
 - A final `results` entry has a `label` and a `query`. A `save` instruction
   uses the same fields to take an intermediate snapshot. Queries include
   `statevector`, `amplitudes` with `indices`, `norm_squared`,
@@ -548,6 +561,8 @@ declared width as `num_qubits` and the actual allocation as `state_bytes`.
   uncertainty of measuring each Pauli experimentally. Without trajectory
   variation, an ideal program evaluates once and returns zero error for two
   or more shots.
+  A top-level `save_estimate` instruction with the same `label` and `terms`
+  reports ensemble statistics at its position in the circuit.
 
 Use `shots` for measurement, reset, classical control, channels, or estimates.
 Omit it when none apply. A dynamic multi-shot request can return counts and
@@ -556,7 +571,14 @@ dynamic shot can also request exact results and snapshots. For an ideal
 circuit sampled once at the end, exact results describe the state before
 measurement. Fusion and CX compression are on by default for this API, with
 no fusion across measurement, reset, classical control, noise, or snapshot
-boundaries.
+boundaries. Positioned estimates and in-circuit initialization also mark
+execution boundaries.
+
+Set `"method":"stabilizer"` to request the packed Clifford tableau. This
+method supports H, X, Y, Z, S, CX, and CZ, Pauli channels, measurement, reset,
+basis initialization, classical feedback, and classical shot outputs. The
+tableau currently runs shots serially and supports widths beyond the dense
+statevector index size.
 
 Multi-shot trajectories can reuse a checkpoint of the leading gate block.
 Rust does this when there are at least four shots, at least four gates left in
@@ -602,21 +624,26 @@ Python callers can use `simulate(circuit, shots=1024, seed=42)`, or use
 The first nontrivial circuit operation can be a full-register Qiskit
 `initialize` with an integer, binary label, or amplitude vector. The adapter
 maps operand order to the native initial state without decomposing it into
-gates. Partial or later initialization and nonbinary text labels are not
-supported.
+gates. Partial and later initialization lower to a reset-and-prepare
+instruction. Text labels use binary digits.
 Pass `memory=True` (or `--memory` on the adapter CLI) for shot memory. When
 classical registers unambiguously cover the bits, the adapter groups memory
 strings the same way it groups counts.
 Both functions accept `estimates=[{"label": "z", "terms": [{"pauli": "Z"}]}]`
 for a one-qubit circuit.
+Qiskit Aer unconditional average Pauli save instructions lower to
+positioned estimates. Pass `method="stabilizer"` or `--method stabilizer`
+to select the tableau. Pass explicit joint readout tables through
+`correlated_readout`.
 Pass trajectory options through `backend_options`.
 Adapter gate-noise rules name the lowered gates and insert channels before
 Rust optimization, including in conditional branches. Alternatively, pass
 `noise_model=...` to import an Aer model with one- or two-qubit Pauli rules
 on native gates and independent single-qubit readout errors. Local quantum
 rules match the original ordered operands and override defaults. Unsupported
-gates, channels, custom noise passes, and correlated readout are rejected
-rather than dropped. Do not combine `noise_model` with `gate_errors`.
+gates, channels, custom noise passes, and correlated tables in an Aer
+noise model are rejected rather than dropped. Do not combine
+`noise_model` with `gate_errors`.
 For sweeps, reuse one
 worker across bound circuits instead of launching a process for each call.
 
@@ -627,9 +654,13 @@ with RustRunner() as runner:
     outputs = list(runner.run_many(bound_circuits, shots=1024, seed=42))
 ```
 
-Each circuit still starts a fresh simulation. `run_many` is lazy and preserves
+Each circuit starts with a fresh quantum state, and the worker reuses its last
+matching Rayon thread pool. `run_many` is lazy and preserves
 input order. When iterating manually, catch `RustRequestError` around `next()`
-to continue after a rejected request. The one-shot `simulate` function is
+to continue after a rejected request. For pre-lowered native requests,
+`runner.run_programs(programs)` sends one batch and returns an ordered list
+containing either a result or a `RustRequestError` for each item. The JSONL
+worker accepts an array and emits one response line per item. The one-shot `simulate` function is
 still available. Rust callers can deserialize
 `qiskit_rust::program::Program` and call `run()` directly.
 This API does not implement a native QASM parser, a full Qiskit backend, or

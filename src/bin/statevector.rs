@@ -1,5 +1,5 @@
 use qiskit_rust::{
-    Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuExecutor, Gate,
+    Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuPools, Gate,
     Precision, SimError, TypedStateVector,
 };
 use serde::de::IgnoredAny;
@@ -58,7 +58,10 @@ struct Request {
     #[serde(default)]
     benchmark: Option<Benchmark>,
 }
-fn run<A: Amplitude>(r: Request) -> Result<Value, Box<dyn std::error::Error>> {
+fn run<A: Amplitude>(
+    r: Request,
+    pools: &mut CpuPools,
+) -> Result<Value, Box<dyn std::error::Error>> {
     if r.threads == 0 {
         return Err("threads must be positive".into());
     }
@@ -89,7 +92,9 @@ fn run<A: Amplitude>(r: Request) -> Result<Value, Box<dyn std::error::Error>> {
     } else {
         r.threads
     };
-    let executor = CpuExecutor::new(gate_workers)?.with_parallel_threshold(r.parallel_threshold);
+    let executor = pools
+        .executor(gate_workers)?
+        .with_parallel_threshold(r.parallel_threshold);
     let execute = |s: &mut TypedStateVector<A>| -> Result<(), SimError> {
         if let Some(c) = &compiled {
             executor.run_compiled(s, c)
@@ -160,7 +165,7 @@ enum Response {
     Program(Box<qiskit_rust::program::ProgramOutput>),
 }
 
-fn process(line: &str) -> Result<Response, Box<dyn std::error::Error>> {
+fn process(line: &str, pools: &mut CpuPools) -> Result<Response, Box<dyn std::error::Error>> {
     // Do not buffer or reparse successful legacy gate requests.
     let r: Request = match serde_json::from_str(line) {
         Ok(r) => r,
@@ -176,36 +181,47 @@ fn process(line: &str) -> Result<Response, Box<dyn std::error::Error>> {
             if serde_json::from_str::<ProgramHeader>(line).is_ok_and(|h| h.schema_version) {
                 let program: qiskit_rust::program::Program = serde_json::from_str(line)?;
                 // Stream large versioned results directly without a JSON value tree.
-                return Ok(Response::Program(Box::new(program.run()?)));
+                return Ok(Response::Program(Box::new(program.run_with_pools(pools)?)));
             }
             return Err(legacy_error.into());
         }
     };
     match r.precision {
-        Precision::F64 => run::<Complex64>(r),
-        Precision::F32 => run::<Complex32>(r),
-        Precision::F16 => run::<Complex16>(r),
+        Precision::F64 => run::<Complex64>(r, pools),
+        Precision::F32 => run::<Complex32>(r, pools),
+        Precision::F16 => run::<Complex16>(r, pools),
     }
     .map(Response::Legacy)
 }
 fn main() {
     let mut failed = false;
+    let mut pools = CpuPools::default();
     let mut out = BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
+        let mut write = |result: Result<Response, Box<dyn std::error::Error>>| -> io::Result<()> {
+            let value = match result {
+                Ok(v) => v,
+                Err(e) => {
+                    failed = true;
+                    Response::Legacy(json!({"error":e.to_string()}))
+                }
+            };
+            serde_json::to_writer(&mut out, &value)?;
+            out.write_all(b"\n")
+        };
         let result = match line {
-            Ok(line) => process(&line),
-            Err(e) => Err(e.into()),
-        };
-        let value = match result {
-            Ok(v) => v,
-            Err(e) => {
-                failed = true;
-                Response::Legacy(json!({"error":e.to_string()}))
+            Ok(line) if line.trim_start().starts_with('[') => {
+                match serde_json::from_str::<Vec<&serde_json::value::RawValue>>(&line) {
+                    Ok(batch) => batch
+                        .into_iter()
+                        .try_for_each(|item| write(process(item.get(), &mut pools))),
+                    Err(e) => write(Err(e.into())),
+                }
             }
+            Ok(line) => write(process(&line, &mut pools)),
+            Err(e) => write(Err(e.into())),
         };
-        if serde_json::to_writer(&mut out, &value).is_err()
-            || out.write_all(b"\n").and_then(|_| out.flush()).is_err()
-        {
+        if result.and_then(|_| out.flush()).is_err() {
             std::process::exit(1);
         }
     }

@@ -209,8 +209,18 @@ impl Observable {
         let mut terms = self.0.as_slice();
         while let Some((first, rest)) = terms.split_first() {
             if first.flip != 0 {
-                total.add(first.weight * (first.expectation(state) / norm));
-                terms = rest;
+                if let Some((second, tail)) = rest.split_first()
+                    && second.flip == first.flip
+                {
+                    let pair = [first, second];
+                    for (term, value) in pair.into_iter().zip(paired_expectations(pair, state)) {
+                        total.add(term.weight * (value / norm));
+                    }
+                    terms = tail;
+                } else {
+                    total.add(first.weight * (first.expectation(state) / norm));
+                    terms = rest;
+                }
                 continue;
             }
             let end = rest
@@ -269,6 +279,29 @@ fn diagonal_expectations<A: Amplitude, const N: usize>(
     for (term, sum) in terms.iter().zip(sums) {
         total.add(term.weight * (sum.get() / norm));
     }
+}
+
+fn paired_expectations<A: Amplitude>(
+    terms: [&PauliMask; 2],
+    state: &TypedStateVector<A>,
+) -> [f64; 2] {
+    let [first, second] = terms;
+    let [mut left, mut right] = [Sum::default(); 2];
+    for (index, &value) in state.data.iter().enumerate() {
+        let a = value.as_complex64();
+        let b = state.data[index ^ first.flip].as_complex64().conj();
+        left.add(signed_probability(
+            index,
+            first.sign,
+            (b * first.phase * a).re,
+        ));
+        right.add(signed_probability(
+            index,
+            second.sign,
+            (b * second.phase * a).re,
+        ));
+    }
+    [left.get(), right.get()]
 }
 
 struct PauliMask {

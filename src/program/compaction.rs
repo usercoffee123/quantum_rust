@@ -38,6 +38,11 @@ impl Program {
         for error in &self.readout_errors {
             add_wire(&mut active, self.num_qubits, error.qubit)?;
         }
+        for group in &self.correlated_readout {
+            for &qubit in &group.qubits {
+                add_wire(&mut active, self.num_qubits, qubit)?;
+            }
+        }
         let width = active.count_ones() as usize;
         if !measured || width == self.num_qubits {
             return None;
@@ -80,6 +85,9 @@ impl Program {
         }
         for error in &mut compact.readout_errors {
             error.qubit = remap(error.qubit);
+        }
+        for group in &mut compact.correlated_readout {
+            group.qubits = group.qubits.map(remap);
         }
         Some(compact)
     }

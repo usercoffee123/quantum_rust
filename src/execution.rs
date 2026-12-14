@@ -2,12 +2,37 @@ use crate::{
     Amplitude, CompiledCircuit, Gate, Precision, SimError, TypedStateVector, error, validate,
 };
 use rayon::prelude::*;
+use std::sync::Arc;
 
 pub struct CpuExecutor {
-    pool: Option<rayon::ThreadPool>,
+    pool: Option<Arc<rayon::ThreadPool>>,
     threads: usize,
     threshold: usize,
 }
+
+/// Retain the last multithreaded pool for a sequence of independent requests.
+#[derive(Default)]
+pub struct CpuPools(Option<(usize, Arc<rayon::ThreadPool>)>);
+
+impl CpuPools {
+    pub fn executor(&mut self, threads: usize) -> Result<CpuExecutor, SimError> {
+        if let Some((count, pool)) = &self.0
+            && *count == threads
+        {
+            return Ok(CpuExecutor {
+                pool: Some(Arc::clone(pool)),
+                threads,
+                threshold: 65536,
+            });
+        }
+        let executor = CpuExecutor::new(threads)?;
+        if let Some(pool) = &executor.pool {
+            self.0 = Some((threads, Arc::clone(pool)));
+        }
+        Ok(executor)
+    }
+}
+
 impl CpuExecutor {
     pub fn new(threads: usize) -> Result<Self, SimError> {
         if threads == 0 {
@@ -16,12 +41,12 @@ impl CpuExecutor {
         let pool = if threads == 1 {
             None
         } else {
-            Some(
+            Some(Arc::new(
                 rayon::ThreadPoolBuilder::new()
                     .num_threads(threads)
                     .build()
                     .map_err(|e| error(e.to_string()))?,
-            )
+            ))
         };
         Ok(Self {
             pool,
@@ -38,6 +63,9 @@ impl CpuExecutor {
     pub fn with_parallel_threshold(mut self, threshold: usize) -> Self {
         self.threshold = threshold;
         self
+    }
+    pub(crate) fn pool(&self) -> Option<&rayon::ThreadPool> {
+        self.pool.as_deref()
     }
     pub fn run<A: Amplitude>(
         &self,

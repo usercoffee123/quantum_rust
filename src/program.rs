@@ -1,21 +1,24 @@
 //! Versioned execution of physical circuits with classical instructions and results.
 
 mod compaction;
+mod initialize;
+mod kraus;
 mod measurement;
 mod noise;
 mod results;
+mod stabilizer;
 mod trajectory;
 
-pub use measurement::{ReadoutError, ShotMemory};
+pub use measurement::{CorrelatedReadout, ReadoutError, ShotMemory};
 pub use noise::{Channel, PauliPairTerm};
 pub use results::{Estimate, EstimateRequest, PauliTerm, Query, ResultRequest, ResultValue};
 pub use trajectory::{TrajectoryExecution, TrajectoryParallelism};
 
 use crate::{
-    Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuExecutor, Gate,
+    Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuPools, Gate,
     Precision, SimError, TypedStateVector, error,
 };
-use measurement::{Measurement, ShotResults, Sum, TerminalSampling};
+use measurement::{Measurement, ReadoutGroup, ShotResults, Sum, TerminalSampling};
 use results::{Budget, Moments, Observable};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -45,10 +48,20 @@ fn enabled() -> bool {
 const NORM_TOLERANCE: f64 = 1e-6;
 const MAX_CONDITIONAL_DEPTH: usize = 32;
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SimulationMethod {
+    #[default]
+    Statevector,
+    Stabilizer,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Program {
     pub schema_version: u64,
+    #[serde(default)]
+    pub method: SimulationMethod,
     pub num_qubits: usize,
     #[serde(default)]
     pub num_clbits: usize,
@@ -81,6 +94,8 @@ pub struct Program {
     pub seed: u64,
     #[serde(default)]
     pub readout_errors: Vec<ReadoutError>,
+    #[serde(default)]
+    pub correlated_readout: Vec<CorrelatedReadout>,
     #[serde(default)]
     pub results: Vec<ResultRequest>,
     #[serde(default)]
@@ -121,6 +136,10 @@ pub enum Instruction {
     Reset {
         qubit: usize,
     },
+    Initialize {
+        targets: Vec<usize>,
+        state: InitialState,
+    },
     If {
         bit: usize,
         value: bool,
@@ -147,6 +166,10 @@ pub enum Instruction {
     Save {
         label: String,
         query: Query,
+    },
+    SaveEstimate {
+        label: String,
+        terms: Vec<PauliTerm>,
     },
     Channel {
         channel: Channel,
@@ -182,8 +205,10 @@ pub struct ProgramOutput {
 
 enum Step<'a> {
     Gates(CompiledCircuit),
+    Clifford(Vec<Gate>),
     Measure(Measurement),
     Reset(usize),
+    Initialize(&'a [usize], &'a InitialState),
     If {
         mask: u64,
         value: u64,
@@ -191,6 +216,7 @@ enum Step<'a> {
         no: Branch<'a>,
     },
     Save(&'a str, &'a Query),
+    Estimate(usize, Observable),
     Channel(&'a Channel),
 }
 
@@ -205,10 +231,23 @@ struct Plan<'a> {
     dynamic: bool,
     counts: bool,
     readout: Vec<Option<ReadoutError>>,
+    readout_groups: Vec<ReadoutGroup>,
     estimates: Vec<(&'a str, Observable)>,
+    positioned_estimates: Vec<&'a str>,
 }
 
 impl<'a> Plan<'a> {
+    fn estimate_labels(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.positioned_estimates
+            .iter()
+            .copied()
+            .chain(self.estimates.iter().map(|(label, _)| *label))
+    }
+
+    fn estimate_count(&self) -> usize {
+        self.positioned_estimates.len() + self.estimates.len()
+    }
+
     fn terminal_pauli(&self) -> Option<(Option<&CompiledCircuit>, &[Step<'a>])> {
         let (prefix, noise) = match self.body.split_first() {
             Some((Step::Gates(prefix), suffix)) => (Some(prefix), suffix),
@@ -228,6 +267,7 @@ struct PlanCompiler<'a> {
     counts: bool,
     has_snapshots: bool,
     dynamic: bool,
+    positioned_estimates: Vec<&'a str>,
 }
 
 impl<'a> PlanCompiler<'a> {
@@ -267,7 +307,7 @@ impl<'a> PlanCompiler<'a> {
                 continue;
             }
             if !pending.is_empty() {
-                body.push(Step::Gates(program.compile(&pending)?));
+                body.push(program.gates_step(&pending)?);
                 pending.clear();
             }
             let step = match instruction {
@@ -283,6 +323,11 @@ impl<'a> PlanCompiler<'a> {
                     self.dynamic = true;
                     Step::Reset(*qubit)
                 }
+                Instruction::Initialize { targets, state } => {
+                    initialize::validate(program, targets, state)?;
+                    self.dynamic = true;
+                    Step::Initialize(targets, state)
+                }
                 Instruction::If {
                     bit,
                     value,
@@ -296,7 +341,7 @@ impl<'a> PlanCompiler<'a> {
                     let compile_branch = |gates: &[Gate], phase| {
                         let mut body = Vec::new();
                         if !gates.is_empty() {
-                            body.push(Step::Gates(program.compile(gates)?));
+                            body.push(program.gates_step(gates)?);
                         }
                         Ok(Branch { body, phase })
                     };
@@ -338,6 +383,9 @@ impl<'a> PlanCompiler<'a> {
                     }
                 }
                 Instruction::Save { label, query } => {
+                    if program.method == SimulationMethod::Stabilizer {
+                        return Err(error("stabilizer supports classical sampling results only"));
+                    }
                     if depth != 0 {
                         return Err(error(
                             "snapshots inside conditional branches are not supported",
@@ -348,8 +396,24 @@ impl<'a> PlanCompiler<'a> {
                     self.has_snapshots = true;
                     Step::Save(label, query)
                 }
+                Instruction::SaveEstimate { label, terms } => {
+                    if program.method == SimulationMethod::Stabilizer || depth != 0 {
+                        return Err(error(
+                            "positioned estimates require top-level statevector instructions",
+                        ));
+                    }
+                    self.register_label(label)?;
+                    Observable::validate(terms, program.num_qubits)?;
+                    let index = self.positioned_estimates.len();
+                    self.positioned_estimates.push(label);
+                    Step::Estimate(index, Observable::new(terms))
+                }
                 Instruction::Channel { channel } => {
-                    if program.precision == Precision::F16 {
+                    if program.method == SimulationMethod::Stabilizer {
+                        if !channel.has_terminal_bit_flips() {
+                            return Err(error("stabilizer supports Pauli channels only"));
+                        }
+                    } else if program.precision == Precision::F16 {
                         return Err(error("noisy trajectories require f32 or f64 state storage"));
                     }
                     channel.validate(program.num_qubits)?;
@@ -360,7 +424,7 @@ impl<'a> PlanCompiler<'a> {
             body.push(step);
         }
         if !pending.is_empty() {
-            body.push(Step::Gates(program.compile(&pending)?));
+            body.push(program.gates_step(&pending)?);
         }
         Ok(body)
     }
@@ -383,26 +447,40 @@ fn physical(gate: &Gate) -> Result<(), SimError> {
 
 impl Program {
     pub fn run(&self) -> Result<ProgramOutput, SimError> {
+        self.run_with_pools(&mut CpuPools::default())
+    }
+
+    pub fn run_with_pools(&self, pools: &mut CpuPools) -> Result<ProgramOutput, SimError> {
         let start = Instant::now();
+        if self.method == SimulationMethod::Stabilizer {
+            return self.run_stabilizer(start);
+        }
         if let Some(compact) = self.compact_terminal() {
-            let mut output = compact.run_full(start)?;
+            let mut output = compact.run_full(start, pools)?;
             output.num_qubits = self.num_qubits;
             return Ok(output);
         }
-        self.run_full(start)
+        self.run_full(start, pools)
     }
 
-    fn run_full(&self, start: Instant) -> Result<ProgramOutput, SimError> {
+    fn run_full(&self, start: Instant, pools: &mut CpuPools) -> Result<ProgramOutput, SimError> {
         let plan = self.plan()?;
         let compilation_seconds = start.elapsed().as_secs_f64();
         match self.precision {
-            Precision::F64 => self.run_typed::<Complex64>(plan, compilation_seconds),
-            Precision::F32 => self.run_typed::<Complex32>(plan, compilation_seconds),
-            Precision::F16 => self.run_typed::<Complex16>(plan, compilation_seconds),
+            Precision::F64 => self.run_typed::<Complex64>(plan, compilation_seconds, pools),
+            Precision::F32 => self.run_typed::<Complex32>(plan, compilation_seconds, pools),
+            Precision::F16 => self.run_typed::<Complex16>(plan, compilation_seconds, pools),
         }
     }
 
-    fn compile(&self, gates: &[Gate]) -> Result<CompiledCircuit, SimError> {
+    fn gates_step<'a>(&self, gates: &[Gate]) -> Result<Step<'a>, SimError> {
+        if self.method == SimulationMethod::Stabilizer {
+            for gate in gates {
+                gate.validate(self.num_qubits)?;
+                crate::stabilizer::validate_gate(gate)?;
+            }
+            return Ok(Step::Clifford(gates.to_vec()));
+        }
         for gate in gates {
             physical(gate)?;
         }
@@ -414,13 +492,14 @@ impl Program {
                 fusion: self.fusion,
             },
         )
+        .map(Step::Gates)
     }
 
     fn plan(&self) -> Result<Plan<'_>, SimError> {
         if self.schema_version != 1 {
             return Err(error("unsupported program schema_version"));
         }
-        if self.num_qubits >= usize::BITS as usize {
+        if self.method == SimulationMethod::Statevector && self.num_qubits >= usize::BITS as usize {
             return Err(error("register width overflows address space"));
         }
         if self.num_clbits > 64 {
@@ -461,17 +540,21 @@ impl Program {
             terminal.push((*qubit, *bit));
         }
         let dynamic = compiler.dynamic;
+        let readout_groups =
+            ReadoutGroup::compile(&self.correlated_readout, &terminal, &readout, dynamic)?;
         let counts = compiler.counts || !terminal.is_empty();
         if self.memory && !counts {
             return Err(error("shot memory requires at least one measurement"));
         }
-        if (dynamic || counts || !self.estimates.is_empty()) != self.shots.is_some() {
+        let estimates_requested =
+            !self.estimates.is_empty() || !compiler.positioned_estimates.is_empty();
+        if (dynamic || counts || estimates_requested) != self.shots.is_some() {
             return Err(error(
                 "shots are required for measurement, dynamic instructions or estimates, and omitted otherwise",
             ));
         }
         if dynamic && self.shots.unwrap() > 1 {
-            if !counts && self.estimates.is_empty() {
+            if !counts && !estimates_requested {
                 return Err(error(
                     "multiple dynamic shots require at least one measurement or estimate",
                 ));
@@ -498,7 +581,9 @@ impl Program {
             dynamic,
             counts,
             readout,
+            readout_groups,
             estimates,
+            positioned_estimates: compiler.positioned_estimates,
         })
     }
 
@@ -525,6 +610,7 @@ impl Program {
         &self,
         plan: Plan<'_>,
         compilation_seconds: f64,
+        pools: &mut CpuPools,
     ) -> Result<ProgramOutput, SimError> {
         if self.threads == 0 {
             return Err(error("threads must be positive"));
@@ -540,6 +626,7 @@ impl Program {
         let terminal = (!plan.terminal.is_empty()).then(|| TerminalSampling {
             instructions: &plan.terminal,
             readout: &plan.readout,
+            readout_groups: &plan.readout_groups,
             shots: self.shots.unwrap(),
             seed: self.seed,
             workspace_bytes: self.workspace_limit_bytes,
@@ -547,7 +634,7 @@ impl Program {
         let pauli_tail = if self.terminal_pauli_sampling
             && self.shots.is_some_and(|shots| shots > 1)
             && self.results.is_empty()
-            && plan.estimates.is_empty()
+            && plan.estimate_count() == 0
             && terminal
                 .as_ref()
                 .is_some_and(TerminalSampling::fits_workspace)
@@ -568,11 +655,12 @@ impl Program {
         } else {
             1
         };
-        let executor =
-            CpuExecutor::new(gate_workers)?.with_parallel_threshold(self.parallel_threshold);
+        let executor = pools
+            .executor(gate_workers)?
+            .with_parallel_threshold(self.parallel_threshold);
         let mut snapshots = BTreeMap::new();
         let mut moments = Vec::new();
-        for (label, _) in &plan.estimates {
+        for label in plan.estimate_labels() {
             budget.take(label.len().saturating_add(128))?;
             moments.push(Moments::default());
         }
@@ -640,13 +728,14 @@ impl Program {
             if schedule.workers > 1 {
                 runner.run_parallel(
                     schedule,
+                    pools,
                     &executor,
                     &mut state,
                     repeats,
                     |shot, word, values| accumulate(shot, word, values, &mut budget),
                 )?;
             } else {
-                let mut values = vec![0.; plan.estimates.len()];
+                let mut values = vec![0.; plan.estimate_count()];
                 for shot in 0..repeats {
                     let word = runner.run_one(
                         &executor,
@@ -697,10 +786,9 @@ impl Program {
                 .filter(|_| plan.dynamic)
                 .map(|schedule| schedule.metadata()),
             estimates: plan
-                .estimates
-                .into_iter()
+                .estimate_labels()
                 .zip(moments)
-                .map(|((label, _), stats)| (label.to_owned(), stats.finish(self.shots.unwrap())))
+                .map(|(label, stats)| (label.to_owned(), stats.finish(self.shots.unwrap())))
                 .collect(),
         })
     }
@@ -710,7 +798,7 @@ impl InitialState {
     fn validate(&self, n: usize) -> Result<(), SimError> {
         match self {
             Self::Zero => Ok(()),
-            Self::Basis { index } if *index < 1 << n => Ok(()),
+            Self::Basis { index } if n >= usize::BITS as usize || *index < 1 << n => Ok(()),
             Self::Basis { .. } => Err(error("initial basis index outside register")),
             Self::Amplitudes { values } => {
                 if values.len() != 1 << n {

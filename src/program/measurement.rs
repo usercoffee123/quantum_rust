@@ -1,5 +1,5 @@
 use super::results::Budget;
-use crate::{Amplitude, Complex64, SimError, TypedStateVector, error};
+use crate::{Amplitude, Complex64, CpuExecutor, SimError, TypedStateVector, error, execution};
 use serde::{Deserialize, Serialize, Serializer, ser::SerializeSeq};
 use std::collections::{BTreeMap, btree_map::Entry};
 
@@ -9,6 +9,90 @@ pub struct ReadoutError {
     pub qubit: usize,
     pub p_1_given_0: f64,
     pub p_0_given_1: f64,
+}
+
+/// A joint two-qubit assignment matrix indexed by true and reported words.
+/// The first qubit occupies the low bit of each word.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CorrelatedReadout {
+    pub qubits: [usize; 2],
+    pub probabilities: [[f64; 4]; 4],
+}
+
+pub(super) struct ReadoutGroup {
+    bits: [usize; 2],
+    cdf: [[f64; 4]; 4],
+}
+
+impl ReadoutGroup {
+    pub fn compile(
+        groups: &[CorrelatedReadout],
+        terminal: &[Measurement],
+        independent: &[Option<ReadoutError>],
+        dynamic: bool,
+    ) -> Result<Vec<Self>, SimError> {
+        if !groups.is_empty() && dynamic {
+            return Err(error(
+                "correlated readout requires terminal-only measurement",
+            ));
+        }
+        let mut used = std::collections::BTreeSet::new();
+        groups
+            .iter()
+            .map(|group| {
+                let mut bits = [0; 2];
+                for (position, &qubit) in group.qubits.iter().enumerate() {
+                    let mut matches = terminal.iter().filter(|&&(q, _)| q == qubit);
+                    let &(_, bit) = matches
+                        .next()
+                        .ok_or_else(|| error("correlated readout targets must be measured"))?;
+                    if matches.next().is_some()
+                        || independent[qubit].is_some()
+                        || !used.insert(qubit)
+                        || terminal.iter().filter(|&&(_, c)| c == bit).count() != 1
+                    {
+                        return Err(error(
+                            "correlated readout requires exclusive qubits and classical bits",
+                        ));
+                    }
+                    bits[position] = bit;
+                }
+                let mut cdf = group.probabilities;
+                for row in &mut cdf {
+                    let mut cumulative = 0.;
+                    for probability in row.iter_mut() {
+                        if !super::noise::probability(*probability) {
+                            return Err(error(
+                                "correlated readout probabilities must be in [0, 1]",
+                            ));
+                        }
+                        cumulative += *probability;
+                        *probability = cumulative;
+                    }
+                    if (cumulative - 1.).abs() > 1e-12 {
+                        return Err(error("correlated readout rows must sum to one"));
+                    }
+                }
+                Ok(Self { bits, cdf })
+            })
+            .collect()
+    }
+
+    pub fn apply(groups: &[Self], mut word: u64, rng: &mut Rng) -> u64 {
+        for group in groups {
+            let [lo, hi] = group.bits;
+            let true_word = (((word >> lo) & 1) | (((word >> hi) & 1) << 1)) as usize;
+            let row = &group.cdf[true_word];
+            let threshold = rng.uniform() * row[3];
+            let index = row
+                .partition_point(|&value| value <= threshold)
+                .min(row.partition_point(|&value| value < row[3]));
+            write_bit(&mut word, lo, index & 1 != 0);
+            write_bit(&mut word, hi, index & 2 != 0);
+        }
+        word
+    }
 }
 
 pub(super) type Measurement = (usize, usize);
@@ -64,30 +148,47 @@ pub(super) fn valid_norm(norm: f64) -> Result<f64, SimError> {
 }
 
 pub(super) fn split<A: Amplitude>(state: &TypedStateVector<A>, qubit: usize) -> [f64; 2] {
-    let mut sums = [Sum::default(); 2];
-    for (i, &a) in state.data.iter().enumerate() {
-        sums[(i >> qubit) & 1].add(a.as_complex64().norm_sqr());
+    let stride = 1 << qubit;
+    let [mut zero, mut one] = [Sum::default(); 2];
+    for block in state.data.chunks_exact(2 * stride) {
+        let (lo, hi) = block.split_at(stride);
+        for (&a, &b) in lo.iter().zip(hi) {
+            zero.add(a.as_complex64().norm_sqr());
+            one.add(b.as_complex64().norm_sqr());
+        }
     }
-    sums.map(Sum::get)
+    [zero.get(), one.get()]
 }
 
-pub(super) fn measure<A: Amplitude>(
+pub(super) fn collapse<A: Amplitude>(
+    executor: &CpuExecutor,
     state: &mut TypedStateVector<A>,
     qubit: usize,
     rng: &mut Rng,
+    reset: bool,
 ) -> Result<bool, SimError> {
     let [p0, p1] = split(state, qubit);
     let norm = valid_norm(p0 + p1)?;
     let outcome = p1 > 0. && rng.uniform() * norm >= p0;
     let p = if outcome { p1 } else { p0 };
     let scale = A::coefficient(Complex64::new(1. / p.sqrt(), 0.));
-    for (i, a) in state.data.iter_mut().enumerate() {
-        *a = if ((i >> qubit) & 1 != 0) == outcome {
-            A::store(A::real_scale(scale, a.load()))
+    executor.execute(state, |state, parallel| {
+        if outcome {
+            execution::pairs(&mut state.data, qubit, parallel, |_, a, b| {
+                let value = A::store(A::real_scale(scale, b.load()));
+                (*a, *b) = if reset {
+                    (value, A::zero())
+                } else {
+                    (A::zero(), value)
+                };
+            });
         } else {
-            A::zero()
-        };
-    }
+            execution::pairs(&mut state.data, qubit, parallel, |_, a, b| {
+                *a = A::store(A::real_scale(scale, a.load()));
+                *b = A::zero();
+            });
+        }
+    });
     Ok(outcome)
 }
 
@@ -115,13 +216,14 @@ pub(super) fn write_bit(word: &mut u64, index: usize, value: bool) {
 }
 
 pub(super) fn measure_into<A: Amplitude>(
+    executor: &CpuExecutor,
     state: &mut TypedStateVector<A>,
     (qubit, bit): Measurement,
     readout: &[Option<ReadoutError>],
     word: &mut u64,
     rng: &mut Rng,
 ) -> Result<(), SimError> {
-    let measured = measure(state, qubit, rng)?;
+    let measured = collapse(executor, state, qubit, rng, false)?;
     write_bit(word, bit, report_bit(readout, qubit, measured, rng));
     Ok(())
 }
@@ -261,6 +363,7 @@ impl ShotResults {
 pub(super) struct TerminalSampling<'a> {
     pub instructions: &'a [Measurement],
     pub readout: &'a [Option<ReadoutError>],
+    pub readout_groups: &'a [ReadoutGroup],
     pub shots: usize,
     pub seed: u64,
     pub workspace_bytes: usize,
@@ -336,7 +439,11 @@ impl TerminalSampling<'_> {
                     let value = report_bit(self.readout, q, bit, &mut rng);
                     write_bit(&mut word, c, value);
                 }
-                results.record(shot, word, budget)?;
+                results.record(
+                    shot,
+                    ReadoutGroup::apply(self.readout_groups, word, &mut rng),
+                    budget,
+                )?;
             }
             return Ok(());
         }
@@ -367,7 +474,7 @@ impl TerminalSampling<'_> {
                 let value = report_bit(self.readout, q, index >> q & 1 != 0, &mut rng);
                 write_bit(&mut word, c, value);
             }
-            word
+            ReadoutGroup::apply(self.readout_groups, word, &mut rng)
         };
         let mut sum = Sum::default();
         let mut last = 0;

@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 from math import pi
 from pathlib import Path
 import platform
@@ -44,10 +45,14 @@ def main():
     parser.add_argument('--sweeps', type=int, default=15)
     parser.add_argument('--circuits', type=int, default=8)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--aer', action='store_true', help='include the Aer CPU statevector batch')
     args = parser.parse_args()
     if min(args.requests, args.sweeps) < 1 or args.circuits < 2:
         parser.error('use positive trial counts and at least two circuits per sweep')
 
+    if args.aer:
+        os.environ["OMP_NUM_THREADS"] = "1"
+        os.environ["OMP_THREAD_LIMIT"] = "1"
     import qiskit
     from qiskit import QuantumCircuit
     from qiskit.circuit import Parameter
@@ -62,18 +67,36 @@ def main():
     bell = adapter.to_program(circuit.assign_parameters([pi / 2]), **options)
     sweep = tuple(circuit.assign_parameters([i * pi / (args.circuits - 1)])
                   for i in range(args.circuits))
+    programs = [adapter.to_program(qc, **options) for qc in sweep]
 
     with RustRunner(binary=binary) as runner:
         samples = trials({
             'cold_program': lambda: adapter.run_program(bell, binary=binary)['counts'],
             'warm_program': lambda: runner.run_program(bell)['counts'],
         }, args.requests, ('cold_program', 'warm_program'))
-        samples.update(trials({
+        calls = {
             'cold_sweep': lambda: [adapter.simulate(qc, binary=binary, **options)['counts']
                                    for qc in sweep],
             'warm_sweep': lambda: [result['counts'] for result in runner.run_many(sweep, **options)],
             'lower_sweep': lambda: [adapter.to_program(qc, **options) for qc in sweep],
-        }, args.sweeps, ('cold_sweep', 'warm_sweep')))
+            'prelowered_batch': lambda: [result['counts'] for result in runner.run_programs(programs)],
+        }
+        if args.aer:
+            from qiskit_aer import AerSimulator
+
+            backend = AerSimulator(method="statevector", max_parallel_threads=1)
+
+            def aer_sweep():
+                result = backend.run(sweep, shots=options["shots"], seed_simulator=options["seed"]).result()
+                if not result.success:
+                    raise RuntimeError(result.status)
+                counts = result.get_counts()
+                if any(sum(row.values()) != options["shots"] or set(row) - {"00", "11"} for row in counts):
+                    raise RuntimeError("Aer returned an invalid Bell distribution")
+                return counts
+
+            calls["aer_sweep"] = aer_sweep
+        samples.update(trials(calls, args.sweeps, ('warm_sweep', 'prelowered_batch')))
 
     report = {
         'platform': platform.platform(), 'python': platform.python_version(), 'qiskit': qiskit.__version__,

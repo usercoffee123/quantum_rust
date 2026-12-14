@@ -11,6 +11,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 BASIS = ["h", "x", "y", "z", "s", "t", "rx", "ry", "rz", "cx", "cz"]
+CLIFFORD_BASIS = ["h", "x", "y", "z", "s", "cx", "cz"]
 
 
 class UnsupportedInstruction(ValueError):
@@ -18,7 +19,7 @@ class UnsupportedInstruction(ValueError):
 
 
 class _Lower:
-    def __init__(self, noise=None):
+    def __init__(self, noise=None, *, basis=BASIS):
         from qiskit import QuantumCircuit, transpile
         from qiskit.circuit import Barrier, ClassicalRegister, Clbit, Gate, IfElseOp, Measure, Reset
         from qiskit.circuit import library
@@ -34,7 +35,8 @@ class _Lower:
         self.unitary_type = library.UnitaryGate
         self.initialize_type = library.Initialize
         self.noops = (Barrier, library.IGate)
-        self.native = {getattr(library, name.upper() + "Gate"): name for name in BASIS}
+        self.basis = basis
+        self.native = {getattr(library, name.upper() + "Gate"): name for name in basis}
         self.noise = noise
 
     @staticmethod
@@ -89,11 +91,11 @@ class _Lower:
             if not initialize:
                 break
             prefix = f"instruction {index} (initialize): "
-            if initial_state is not None:
-                raise UnsupportedInstruction(prefix + "conflicts with explicit initial_state")
             wires = tuple(circuit.find_bit(q).index for q in item.qubits)
             if not wires or sorted(wires) != list(range(circuit.num_qubits)):
-                raise UnsupportedInstruction(prefix + "must act on the full quantum register")
+                return initial_state, 0
+            if initial_state is not None:
+                raise UnsupportedInstruction(prefix + "conflicts with explicit initial_state")
             try:
                 return self.initialize_state(op.params, wires), index + 1
             except (TypeError, ValueError) as exc:
@@ -138,7 +140,8 @@ class _Lower:
         physical_index = sum(((basis >> local) & 1) << wire for local, wire in enumerate(wires))
         return {"kind": "basis", "index": physical_index}
 
-    def lower(self, circuit, wires, bits, *, gates_only=False, basis_only=False, start=0):
+    def lower(self, circuit, wires, bits, *, gates_only=False, basis_only=False, start=0,
+              allow_saves=False):
         from qiskit.exceptions import QiskitError
 
         phase = float(circuit.global_phase)
@@ -161,10 +164,9 @@ class _Lower:
                 if noop:
                     continue
                 if isinstance(op, self.initialize_type) and op.base_class is self.initialize_type:
-                    raise UnsupportedInstruction(
-                        "initialize must be the first nontrivial operation of the circuit"
-                    )
-                if gate is not None:
+                    local = self.initialize_state(op.params, tuple(range(len(qargs))))
+                    result.append({"op": "initialize", "targets": qargs, "state": local})
+                elif gate is not None:
                     result.append({"op": "gate", "gate": gate})
                     if channel is not None:
                         result.append({"op": "channel", "channel": channel})
@@ -172,6 +174,20 @@ class _Lower:
                     result.append({"op": "measure", "qubit": qargs[0], "bit": cargs[0]})
                 elif not gates_only and isinstance(op, self.reset_type):
                     result.append({"op": "reset", "qubit": qargs[0]})
+                elif allow_saves and op.name == "save_expval":
+                    from qiskit_aer.library import SaveExpectationValue
+
+                    if not isinstance(op, SaveExpectationValue) or op._subtype != "average":
+                        raise UnsupportedInstruction("expected an unconditional average Pauli save")
+                    terms = []
+                    for local, (real, imag) in op.params:
+                        if imag != 0:
+                            raise UnsupportedInstruction("Pauli save weights must be real")
+                        label = ["I"] * len(wires)
+                        for wire, factor in zip(qargs, reversed(local)):
+                            label[len(wires) - 1 - wire] = factor
+                        terms.append({"pauli": "".join(label), "weight": float(real)})
+                    result.append({"op": "save_estimate", "label": op.label, "terms": terms})
                 elif not gates_only and isinstance(op, self.if_type):
                     mask, value = self.condition(circuit, bits, op.condition)
                     candidate = {"op": "if_else", "mask": mask, "value": value}
@@ -184,7 +200,7 @@ class _Lower:
                     # Lower this gate in isolation and retain the decomposition phase.
                     local = self.circuit_type(len(qargs))
                     local.append(op, range(len(qargs)))
-                    lowered = self.transpile(local, basis_gates=BASIS, optimization_level=0)
+                    lowered = self.transpile(local, basis_gates=self.basis, optimization_level=0)
                     gates, extra_phase = self.lower(
                         lowered, qargs, (), gates_only=True, basis_only=True
                     )
@@ -198,11 +214,16 @@ class _Lower:
 
 
 def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", threads=1,
-               results=(), estimates=(), initial_state=None, readout_errors=(), noise_model=None,
+               method="statevector",
+               results=(), estimates=(), initial_state=None, readout_errors=(),
+               correlated_readout=(), noise_model=None,
                backend_options=None):
     """Lower a bound QuantumCircuit with optional native results and Pauli estimates."""
     if circuit.parameters:
         raise ValueError("bind all circuit parameters before sending the circuit to Rust")
+    if method not in ("statevector", "stabilizer"):
+        raise ValueError("unknown Rust simulation method")
+    basis = CLIFFORD_BASIS if method == "stabilizer" else BASIS
     readout_errors = list(readout_errors)
     noise = None
     if noise_model is not None:
@@ -211,14 +232,15 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
         else:
             from qiskit_rust_noise import AerPauliNoise
 
-        noise = AerPauliNoise(noise_model, circuit.num_qubits, {*BASIS, "unitary"})
+        noise = AerPauliNoise(noise_model, circuit.num_qubits, {*basis, "unitary"})
         if {rule["qubit"] for rule in readout_errors} & {rule["qubit"] for rule in noise.readout_errors}:
             raise ValueError("explicit readout_errors overlap the Aer noise model")
         readout_errors.extend(noise.readout_errors)
-    lower = _Lower(noise)
+    lower = _Lower(noise, basis=basis)
     initial_state, start = lower.leading_initialize(circuit, initial_state)
     instructions, phase = lower.lower(
-        circuit, range(circuit.num_qubits), range(circuit.num_clbits), start=start
+        circuit, range(circuit.num_qubits), range(circuit.num_clbits), start=start,
+        allow_saves=True,
     )
     program = {
         "schema_version": 1, "num_qubits": circuit.num_qubits, "num_clbits": circuit.num_clbits,
@@ -226,6 +248,10 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
         "threads": threads, "seed": seed, "results": list(results),
         "readout_errors": readout_errors,
     }
+    if method != "statevector":
+        program["method"] = method
+    if groups := list(correlated_readout):
+        program["correlated_readout"] = groups
     if shots is not None:
         program["shots"] = shots
     if memory:
@@ -351,6 +377,7 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--precision", choices=("f64", "f32", "f16"), default="f64")
+    parser.add_argument("--method", choices=("statevector", "stabilizer"), default="statevector")
     parser.add_argument("--statevector", action="store_true")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/statevector")
     args = parser.parse_args()
@@ -362,7 +389,8 @@ def main():
     results = [{"label": "final", "query": {"kind": "statevector"}}] if args.statevector else []
     print(json.dumps(simulate(
         qasm.load(str(args.circuit)), binary=args.binary, shots=args.shots, memory=args.memory,
-        seed=args.seed, threads=args.threads, precision=args.precision, results=results,
+        seed=args.seed, threads=args.threads, precision=args.precision, method=args.method,
+        results=results,
     ), indent=2))
 
 

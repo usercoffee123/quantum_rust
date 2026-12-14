@@ -29,7 +29,7 @@ class InitializeLoweringTests(unittest.TestCase):
                 self.assertEqual(program["initial_state"], {"kind": "basis", "index": 4})
                 self.assertEqual(program["instructions"], [{"op": "gate", "gate": {"gate": "z", "target": 2}}])
 
-    def test_reject_partial_late_repeated_and_explicit_initialize(self):
+    def test_partial_late_repeated_and_conditional_initialize_are_instructions(self):
         from qiskit import QuantumCircuit
 
         partial = QuantumCircuit(3)
@@ -43,13 +43,14 @@ class InitializeLoweringTests(unittest.TestCase):
         nested = QuantumCircuit(2, 1)
         with nested.if_test((nested.clbits[0], 0)):
             nested.initialize("01", [0, 1])
-        cases = ((partial, "instruction 0 .*full quantum register"),
-                 (late, "instruction 1 .*first nontrivial operation"),
-                 (repeated, "instruction 1 .*first nontrivial operation"),
-                 (nested, "initialize.*first nontrivial operation"))
-        for circuit, message in cases:
-            with self.subTest(message=message), self.assertRaisesRegex(adapter.UnsupportedInstruction, message):
-                adapter.to_program(circuit)
+        cases = ((partial, 0, [2, 0], 1), (late, 1, [0, 1], 1), (repeated, 0, [0, 1], 2))
+        for circuit, position, targets, index in cases:
+            with self.subTest(circuit=circuit):
+                self.assertEqual(adapter.to_program(circuit, shots=1)["instructions"][position],
+                                 {"op": "initialize", "targets": targets,
+                                  "state": {"kind": "basis", "index": index}})
+        branch = adapter.to_program(nested, shots=1)["instructions"][0]["then_instructions"]
+        self.assertEqual(branch[0]["op"], "initialize")
 
         leading = QuantumCircuit(2)
         leading.initialize(0)
@@ -72,6 +73,23 @@ class InitializeLoweringTests(unittest.TestCase):
 
 @unittest.skipUnless(HAS_QISKIT and HAVE_RUST, "requires Qiskit and a release statevector binary")
 class InitializeExecutionTests(unittest.TestCase):
+    @unittest.skipUnless(HAS_AER, "requires Aer")
+    def test_partial_initialize_resets_an_entangled_subsystem(self):
+        from qiskit import QuantumCircuit
+        from qiskit_aer import AerSimulator
+
+        circuit = QuantumCircuit(2, 2)
+        circuit.h(0)
+        circuit.cx(0, 1)
+        circuit.initialize([0, 1j], [0])
+        circuit.measure([0, 1], [0, 1])
+        shots = 1024
+        rust = adapter.simulate(circuit, shots=shots, seed=42)["counts"]
+        aer = AerSimulator(method="statevector").run(circuit, shots=shots, seed_simulator=42).result()
+        for counts in (rust, aer.get_counts()):
+            self.assertEqual(set(counts), {"01", "11"})
+            self.assertLess(abs(counts["11"] / shots - 0.5), 0.065)
+
     def test_normalized_complex_state_matches_qiskit_without_phase_alignment(self):
         import numpy as np
         from qiskit import QuantumCircuit

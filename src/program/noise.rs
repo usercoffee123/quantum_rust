@@ -30,6 +30,11 @@ pub enum Channel {
         target: usize,
         gamma: f64,
     },
+    /// One or two ordered targets. The first target is the low matrix index bit.
+    Kraus {
+        targets: Vec<usize>,
+        operators: Vec<Vec<Vec<[f64; 2]>>>,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -69,6 +74,12 @@ impl Channel {
                 }
                 target
             }
+            Self::Kraus {
+                ref targets,
+                ref operators,
+            } => {
+                return super::kraus::validate(targets, operators, n);
+            }
         };
         if target >= n {
             return Err(error("noise target qubit outside register"));
@@ -100,26 +111,35 @@ impl Channel {
         rng: &mut Rng,
     ) -> Result<(), SimError> {
         match *self {
-            Self::Pauli { target, x, y, z } => match pauli_gate(draw_pauli(x, y, z, rng), target) {
-                Some(gate) => executor.run(state, &[gate]),
-                None => Ok(()),
+            Self::Pauli { .. } | Self::PauliPair { .. } => match self.sample_paulis(rng) {
+                [Some(low), Some(high)] => executor.run(state, &[low, high]),
+                [Some(gate), None] | [None, Some(gate)] => executor.run(state, &[gate]),
+                [None, None] => Ok(()),
             },
-            Self::PauliPair { targets, ref terms } => {
-                let pauli = draw_pauli_pair(terms, rng).as_bytes();
-                let low = pauli_gate(pauli[1], targets[0]);
-                let high = pauli_gate(pauli[0], targets[1]);
-                match (low, high) {
-                    (Some(low), Some(high)) => executor.run(state, &[low, high]),
-                    (Some(gate), None) | (None, Some(gate)) => executor.run(state, &[gate]),
-                    (None, None) => Ok(()),
-                }
-            }
             Self::AmplitudeDamping { target, gamma } => {
                 damp(executor, state, rng, target, gamma, true)
             }
             Self::PhaseDamping { target, gamma } => {
                 damp(executor, state, rng, target, gamma, false)
             }
+            Self::Kraus {
+                ref targets,
+                ref operators,
+            } => super::kraus::apply(state, targets, operators, rng),
+        }
+    }
+
+    pub(super) fn sample_paulis(&self, rng: &mut Rng) -> [Option<Gate>; 2] {
+        match *self {
+            Self::Pauli { target, x, y, z } => [pauli_gate(draw_pauli(x, y, z, rng), target), None],
+            Self::PauliPair { targets, ref terms } => {
+                let pauli = draw_pauli_pair(terms, rng).as_bytes();
+                [
+                    pauli_gate(pauli[1], targets[0]),
+                    pauli_gate(pauli[0], targets[1]),
+                ]
+            }
+            _ => unreachable!("only Pauli channels produce Pauli gates"),
         }
     }
 }

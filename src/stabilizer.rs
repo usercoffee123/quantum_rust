@@ -18,6 +18,19 @@
 
 use crate::{Gate, SimError, error};
 
+pub(crate) fn validate_gate(gate: &Gate) -> Result<(), SimError> {
+    match gate {
+        Gate::H { .. }
+        | Gate::X { .. }
+        | Gate::Y { .. }
+        | Gate::Z { .. }
+        | Gate::S { .. }
+        | Gate::Cx { .. }
+        | Gate::Cz { .. } => Ok(()),
+        _ => Err(error("gate is outside the supported stabilizer basis")),
+    }
+}
+
 /// A pure stabilizer state with one destabilizer and stabilizer row per qubit.
 ///
 /// Gates support H, X, Y, Z, S, CX, and CZ. Measurements and resets take a

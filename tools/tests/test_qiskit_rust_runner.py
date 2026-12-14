@@ -14,6 +14,24 @@ from qiskit_rust_runner import DEFAULT_BINARY, RustRequestError, RustRunner, Rus
 
 @unittest.skipUnless(DEFAULT_BINARY.exists(), "requires a release statevector binary")
 class NativeRunnerTests(unittest.TestCase):
+    def test_native_batch_preserves_order_and_recovers_from_item_errors(self):
+        request = {
+            "schema_version": 1, "num_qubits": 1, "num_clbits": 1, "shots": 64,
+            "instructions": [{"op": "gate", "gate": {"gate": "h", "target": 0}},
+                             {"op": "measure", "qubit": 0, "bit": 0}],
+        }
+        with RustRunner() as runner:
+            before = runner.run_program(dict(request, seed=3))
+            after = runner.run_program(dict(request, seed=5))
+            first, error, last = runner.run_programs(
+                [dict(request, seed=3), dict(request, schema_version=0), dict(request, seed=5)]
+            )
+            self.assertEqual(first["counts"], before["counts"])
+            self.assertEqual(last["counts"], after["counts"])
+            self.assertIsInstance(error, RustRequestError)
+            self.assertEqual(runner.run_programs([]), [])
+            self.assertEqual(runner.run_program(dict(request, seed=3))["counts"], before["counts"])
+
     def test_versioned_request_rejection_does_not_discard_other_results(self):
         program = {
             "schema_version": 1, "num_qubits": 2, "num_clbits": 2, "shots": 64, "seed": 17,
@@ -38,6 +56,25 @@ class NativeRunnerTests(unittest.TestCase):
 @unittest.skipUnless(DEFAULT_BINARY.exists() and importlib.util.find_spec("qiskit") is not None,
                      "requires Qiskit and a release statevector binary")
 class QiskitRunnerTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("qiskit_aer") is not None, "requires Aer")
+    def test_positioned_pauli_save_preserves_wire_order_and_position(self):
+        from qiskit import QuantumCircuit
+        from qiskit.quantum_info import SparsePauliOp
+        from qiskit_aer import AerSimulator
+
+        circuit = QuantumCircuit(3)
+        circuit.h(2)
+        observable = SparsePauliOp.from_list([("IX", 0.75), ("ZI", -0.25)])
+        circuit.save_expectation_value(observable, [2, 0], label="before")
+        circuit.z(2)
+        circuit.save_expectation_value(observable, [2, 0], label="after")
+        aer = AerSimulator(method="statevector").run(circuit, shots=32).result()
+        with RustRunner() as runner:
+            result = runner.simulate(circuit, shots=32)
+        for label in ("before", "after"):
+            self.assertAlmostEqual(result["estimates"][label]["mean"], aer.data(0)[label])
+            self.assertEqual(result["estimates"][label]["standard_error"], 0)
+
     def test_namespace_import_from_repository_root(self):
         subprocess.run([sys.executable, "-B", "-c", """
 from qiskit import QuantumCircuit

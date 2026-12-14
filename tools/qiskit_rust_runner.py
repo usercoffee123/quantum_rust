@@ -37,6 +37,12 @@ class RustRunner:
         result, _ = self._session.run(program)
         return result
 
+    def run_programs(self, programs):
+        """Submit a batch of native programs and return ordered results or request errors."""
+        if self._session is None:
+            raise RustWorkerError("Use RustRunner inside a with block")
+        return self._session.run_batch(programs)
+
     def simulate(self, circuit, *, gate_errors=None, **options):
         """Lower a bound Qiskit circuit and run it through the open worker."""
         if __package__:

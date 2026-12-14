@@ -41,6 +41,105 @@ fn close(a: f64, b: f64, tolerance: f64) {
 }
 
 #[test]
+fn stabilizer_program_handles_wide_feedback_and_ordered_memory() {
+    let request = json!({
+        "schema_version": 1, "method": "stabilizer", "num_qubits": 130, "num_clbits": 2,
+        "shots": 128, "seed": 42, "memory": true,
+        "instructions": [gate("h", 63), cx(63, 129), measure(63, 0),
+            {"op":"if_else","mask":1,"value":1,"then_instructions":[gate("x", 129)]},
+            {"op":"reset","qubit":63}, measure(129, 1)]
+    });
+    let result = execute(request.clone());
+    assert_eq!(result["execution_mode"], "stabilizer");
+    assert_eq!(result["memory"].as_array().unwrap().len(), 128);
+    assert!(count(&result, "00") > 0 && count(&result, "01") > 0);
+    assert_eq!(count(&result, "00") + count(&result, "01"), 128);
+    let mut invalid = request;
+    invalid["instructions"]
+        .as_array_mut()
+        .unwrap()
+        .insert(0, gate("t", 129));
+    reject(invalid, "stabilizer basis");
+}
+
+#[test]
+fn positioned_estimates_accumulate_at_each_save_point() {
+    let mut request = json!({
+        "schema_version":1, "num_qubits":2, "shots":64, "seed":23,
+        "instructions":[gate("h",0), measure(0,0),
+            {"op":"save_estimate","label":"before","terms":[{"pauli":"ZI"}]},
+            gate("x",1),{"op":"save_estimate","label":"after","terms":[{"pauli":"ZI"}]}],
+        "num_clbits":1
+    });
+    let serial = execute(request.clone());
+    request["threads"] = json!(4);
+    request["trajectory_parallelism"] = json!("shots");
+    let parallel = execute(request);
+    assert_eq!(serial["estimates"], parallel["estimates"]);
+    assert_eq!(
+        serial["estimates"]["before"],
+        json!({"mean":1., "standard_error":0., "samples":64})
+    );
+    assert_eq!(serial["estimates"]["after"]["mean"], -1.);
+}
+
+#[test]
+fn joint_assignment_preserves_correlations_with_compacted_wire_order() {
+    let req = json!({
+        "schema_version":1,"num_qubits":25,"num_clbits":3,"shots":64,"seed":7,"memory":true,
+        "instructions":[gate("x",20), measure(20,2), measure(3,0)],
+        "correlated_readout":[{"qubits":[20,3],"probabilities":[
+            [1,0,0,0], [0,0,1,0], [0,0,1,0], [0,0,0,1]
+        ]}]
+    });
+    let data = execute(req.clone());
+    assert_eq!(data["state_bytes"], 64);
+    assert_eq!(data["counts"], json!({"001":64}));
+    assert_eq!(data["memory"][0], "001");
+    let mut invalid = req;
+    invalid["readout_errors"] = json!([{"qubit":20,"p_1_given_0":0.0,"p_0_given_1":0.0}]);
+    reject(invalid, "exclusive");
+}
+
+#[test]
+fn kraus_probability_and_ordered_targets_match_exact_channels() {
+    let amplitude_damping = json!({
+        "schema_version":1,"num_qubits":1,"shots":4096,"seed":7,
+        "estimates":[{"label":"z","terms":[{"pauli":"Z"}]}],
+        "instructions":[gate("x",0), {"op":"channel","channel":{
+            "kind":"kraus","targets":[0],"operators":[
+                [[[0.,0.],[0.,0.]],[[0.,0.],[0.,0.]]],
+                [[[1.,0.],[0.,0.]],[[0.,0.],[0.75_f64.sqrt(),0.]]],
+                [[[0.,0.],[0.5,0.]],[[0.,0.],[0.,0.]]]
+            ]
+        }}]
+    });
+    close(
+        execute(amplitude_damping.clone())["estimates"]["z"]["mean"]
+            .as_f64()
+            .unwrap(),
+        -0.5,
+        0.05,
+    );
+    let mut invalid = amplitude_damping;
+    invalid["instructions"][1]["channel"]["operators"][1][0][0] = json!([0., 0.]);
+    reject(invalid, "trace preserving");
+
+    let ordered = json!({
+        "schema_version":1,"num_qubits":3,"num_clbits":2,"shots":8,
+        "instructions":[gate("x",2),{"op":"channel","channel":{
+            "kind":"kraus","targets":[2,0],"operators":[[
+                [[1.,0.],[0.,0.],[0.,0.],[0.,0.]],
+                [[0.,0.],[0.,0.],[0.,0.],[1.,0.]],
+                [[0.,0.],[0.,0.],[1.,0.],[0.,0.]],
+                [[0.,0.],[1.,0.],[0.,0.],[0.,0.]]
+            ]]
+        }},measure(2,0),measure(0,1)]
+    });
+    assert_eq!(execute(ordered)["counts"], json!({"11":8}));
+}
+
+#[test]
 fn seeded_terminal_sampling_is_read_only_and_reproducible_across_threads() {
     let mut value = json!({
         "schema_version":1, "num_qubits":3, "num_clbits":3, "shots":4096, "seed":7,

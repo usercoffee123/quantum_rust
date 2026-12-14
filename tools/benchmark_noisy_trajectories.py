@@ -16,7 +16,9 @@ from compare_runtimes import ROOT, RustSession, atomic_json
 from qiskit_rust_adapter import attach_gate_noise, to_program
 
 
-CASES = ("pauli", "damping", "feedback", "expectation", "early-damping")
+REPEATED = ("repeated-low", "repeated-high")
+EXPECTATIONS = ("expectation", "mixed-expectation")
+CASES = ("pauli", "damping", "feedback", "expectation", "early-damping", *REPEATED, "mixed-expectation")
 MODES = {"rust-replay": (False, "state"), "rust-state": (True, "state"),
          "rust-shots": (True, "shots"), "rust-auto": (True, "auto")}
 
@@ -26,12 +28,22 @@ def workload(name, qubits):
     from qiskit.quantum_info import Pauli
     from qiskit_aer.noise import NoiseModel, amplitude_damping_error, pauli_error
 
-    width = {"pauli": qubits, "damping": 1, "feedback": 2,
-             "expectation": 0, "early-damping": 1}[name]
+    width = {"pauli": qubits, "damping": 1, "feedback": 2, "expectation": 0,
+             "early-damping": 1, "repeated-low": 1, "repeated-high": 1,
+             "mixed-expectation": 0}[name]
     circuit = QuantumCircuit(qubits, width)
     noise = NoiseModel()
     errors = {}
-    if name in ("pauli", "feedback"):
+    if name in REPEATED:
+        target = 0 if name == "repeated-low" else qubits - 1
+        circuit.h([q for q in range(qubits) if q != target])
+        noise.add_quantum_error(pauli_error([("X", 0.125), ("I", 0.875)]), "x", [target])
+        errors = {"x": [dict(kind="pauli", operand=0, x=0.125)]}
+        for _ in range(6):
+            circuit.x(target)
+            circuit.measure(target, 0)
+            circuit.reset(target)
+    elif name in ("pauli", "feedback"):
         circuit.h([0, *range(2, qubits)])
         circuit.cx(0, 1)
         if name == "pauli":
@@ -54,13 +66,27 @@ def workload(name, qubits):
         if width:
             circuit.measure(0, 0)
 
-    estimates = ([dict(label="z", terms=[dict(pauli="I" * (qubits - 1) + "Z")])]
-                 if name == "expectation" else [])
+    terms = [dict(pauli="I" * (qubits - 1) + "Z")]
+    if name == "mixed-expectation":
+        # Every spectator is |+>. Same-flip Y/Z variants vanish while the XZ
+        # terms share the trajectory's Z outcome on wire zero.
+        terms = [dict(pauli="I" * (qubits - 1) + "Z", weight=0.25)]
+        for i in range(1, 4):
+            for factor, weight in (("X", 0.25), ("Y", 0.3), ("Z", -0.2)):
+                label = "I" * (qubits - i - 1) + factor + "I" * (i - 1) + "Z"
+                terms.append(dict(pauli=label, weight=weight))
+    estimates = [dict(label="z", terms=terms)] if name in EXPECTATIONS else []
     rust = to_program(circuit, estimates=estimates)
     if errors:
         rust = attach_gate_noise(rust, errors)
     if estimates:
-        circuit.save_expectation_value(Pauli("Z"), [0], label="z")
+        if name == "mixed-expectation":
+            from qiskit.quantum_info import SparsePauliOp
+
+            observable = SparsePauliOp.from_list([(t["pauli"], t["weight"]) for t in terms])
+            circuit.save_expectation_value(observable, list(range(qubits)), label="z")
+        else:
+            circuit.save_expectation_value(Pauli("Z"), [0], label="z")
     return rust, circuit, noise
 
 
@@ -70,7 +96,7 @@ def close_stat(actual, expected, sem, label):
 
 
 def validate(case, counts, estimate, shots):
-    if case == "expectation":
+    if case in EXPECTATIONS:
         mean = estimate["mean"]
         close_stat(mean, -0.4, math.sqrt(0.84 / shots), "Pauli Z mean")
         if "standard_error" in estimate:
@@ -86,7 +112,8 @@ def validate(case, counts, estimate, shots):
         raise ValueError("feedback did not reset the target to zero")
     one = sum(number for bits, number in counts.items() if bits[-1] == "1") / shots
     # With two noisy X gates, a final one means the first X damped and the second did not.
-    probability = {"damping": 0.7, "early-damping": 0.3 * 0.7}.get(case, 0.5)
+    probability = (0.875 if case in REPEATED else
+                   {"damping": 0.7, "early-damping": 0.3 * 0.7}.get(case, 0.5))
     close_stat(one, probability, math.sqrt(probability * (1 - probability) / shots), "bit zero")
     stats = {"bit_zero_one_frequency": one}
     if case == "pauli":
@@ -112,8 +139,8 @@ def aer_run(simulator, circuit, shots, seed, name):
     if not result.success:
         raise RuntimeError(result.status)
     entry = result.results[0]
-    counts = None if name == "expectation" else result.get_counts()
-    estimate = {"mean": float(result.data(0)["z"])} if name == "expectation" else None
+    counts = None if name in EXPECTATIONS else result.get_counts()
+    estimate = {"mean": float(result.data(0)["z"])} if name in EXPECTATIONS else None
     elapsed = time.perf_counter() - start
     workers = {k: entry.metadata[k] for k in ("parallel_shots", "parallel_state_update")}
     return counts, estimate, elapsed, workers

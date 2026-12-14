@@ -49,13 +49,33 @@ class RustSession:
 
     def run(self, request):
         """Return the response and elapsed seconds, excluding JSON encoding."""
-        if self._closed:
-            raise RustWorkerError('Rust session is closed')
+        if isinstance(request, (list, tuple)):
+            raise TypeError("use run_batch for multiple requests")
         encoded = json.dumps(request, allow_nan=False) + '\n'
         start = time.perf_counter()
+        self._write(encoded)
+        value = self._read()
+        if isinstance(value, RustRequestError):
+            raise value
+        return value, time.perf_counter() - start
+
+    def run_batch(self, requests):
+        """Return one response or RustRequestError per submitted request, in order."""
+        requests = list(requests)
+        self._write(json.dumps(requests, allow_nan=False) + '\n')
+        return [self._read() for _ in requests]
+
+    def _write(self, encoded):
+        if self._closed:
+            raise RustWorkerError('Rust session is closed')
         try:
             self._proc.stdin.write(encoded)
             self._proc.stdin.flush()
+        except (OSError, UnicodeError) as exc:
+            raise self._stop('Rust worker I/O failed') from exc
+
+    def _read(self):
+        try:
             line = self._proc.stdout.readline()
         except (OSError, UnicodeError) as exc:
             raise self._stop('Rust worker I/O failed') from exc
@@ -69,11 +89,10 @@ class RustSession:
                 raise ValueError('expected a JSON object')
         except ValueError as exc:
             raise self._stop(f'Invalid Rust worker response ({exc})', abort=True) from exc
-        elapsed = time.perf_counter() - start
         if 'error' in value:
             self._rejected = True
-            raise RustRequestError(value['error'])
-        return value, elapsed
+            return RustRequestError(value['error'])
+        return value
 
     def _stop(self, reason=None, *, abort=False):
         self._closed = True
