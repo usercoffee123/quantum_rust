@@ -6,6 +6,7 @@ mod execution;
 mod fusion;
 pub mod precision;
 pub mod program;
+pub mod stabilizer;
 pub use circuit::{CompilationStats, CompileOptions, CompiledCircuit};
 pub use execution::CpuExecutor;
 pub use precision::{Amplitude, Complex16, Complex32, Complex64, Precision};

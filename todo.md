@@ -1,0 +1,101 @@
+# Simulator roadmap
+
+Performance review of `5478a46` on December 13, 2026. Start with active-qubit compaction and noisy-shot scheduling. For circuits that exercise the full statevector, start with four-worker FP64 scaling on `mixed-global`.
+
+The Rust engine stores a dense CPU statevector in FP16, FP32, or FP64. It updates amplitudes in place, specializes common gates, compresses CX/Z runs, batches phases, and fuses or tiles gate sequences. The program API adds terminal sampling, mid-circuit measurement and reset, classical feedback, and noisy trajectories. The vendored Qiskit `quantum_info.Statevector` uses NumPy tensor contractions for generic evolution. Aer’s native CPU statevector backend is the performance baseline. The open 17-qubit JSONL records numerical errors for old and new plans. [Rust execution](src/execution.rs) · [Rust fusion](src/fusion.rs) · [Program API](src/program.rs) · [Qiskit operator evolution](vendor/qiskit/qiskit/quantum_info/states/statevector.py#L957) · [17-qubit correctness checks](benchmark-results/general-cpu/17q-dependency-correctness.jsonl)
+
+## 1. Compact inactive qubits
+
+Rust sizes its state from the declared quantum register. Aer enables truncation by default and can remove wires irrelevant to the requested output. The matched dense replay sets `enable_truncation=False` to compare execution at the same state width.
+
+A fresh one-worker FP64 diagnostic declared 23 qubits and used five wires, `[0, 3, 8, 15, 22]`. It applies H to the first wire, CX along the chain, RZ(0.31) on wire 8, and measures the five wires in that order into five classical bits. These are nine order-rotated medians after a warmup, with 1,024 shots per request. Rust used a warm worker and pre-lowered requests. All four paths passed the expected GHZ support and marginal checks. Both Rust requests returned the same seeded counts.
+
+| Run | Simulated qubits | FP64 state payload | Median wall time |
+| --- | ---: | ---: | ---: |
+| Rust, original circuit | 23 | 128 MiB | 31.73 ms |
+| Aer, default truncation | 5 | 512 B | 0.60 ms |
+| Rust, manually remapped circuit | 5 | 512 B | 0.11 ms |
+| Aer, truncation disabled | 23 | 128 MiB | 94.12 ms |
+
+With automatic compaction implemented, a new nine-trial comparison measured **38.49 ms** before and **0.15 ms** after on the same declared 23-qubit request. Rust reduced the state payload from 128 MiB to 512 bytes and returned identical seeded counts. Aer with truncation measured **0.73 ms** in the same comparison.
+
+- [x] Compact untouched wires before allocation for terminal counts and shot memory from zero or basis initial states. Remap quantum wire indices, preserve the classical bit mapping, and account for state memory using the compact width.
+- [x] Compare a discontiguous circuit with a nonzero basis input and readout error against its fully used compact equivalent. Check that full-state queries still use the declared layout.
+- [x] Add the idle-wire fixture to the benchmark suite with both Aer truncation settings. Run `.venv-rebuild/bin/python -B tools/benchmark_active_wires.py` against a release binary.
+
+[Rust state allocation](src/program.rs#L514) · [Dense replay configuration](tools/benchmark_saved_26q.py#L76) · [Aer truncation and runtime options](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html)
+
+## 2. Improve noisy-shot scheduling and measurement
+
+The automatic trajectory scheduler allows parallel shots only when each state is at most 16 MiB. A fresh 22-qubit FP64 amplitude-damping replay with 24 shots and a four-worker budget took **766.37 ms** with automatic scheduling and **323.90 ms** with forced shot workers. The modes returned identical seeded Rust results. Aer CPU statevector took **2,562.48 ms** under the same worker cap. These are three order-rotated medians after warmup. The forced policy uses three shot workers and one checkpoint within the existing 256 MiB state budget.
+
+- [x] Replace the fixed state-size cutoff with a policy that considers how many states fit, shot count, and estimated passes for gates, checkpointing, and serial work. The 22-qubit damping replay went from **1,032.70 ms** to **390.42 ms** at four workers, using three shot workers in the new automatic mode. Seeded counts matched in all three rotated trials.
+- [ ] Profile repeated mid-circuit measurement and reset. The probability reduction and collapse currently make separate serial passes, and resetting a measured one adds an X pass. Benchmark chunked reductions and a combined collapse/reset update on low and high target wires.
+- [ ] Expand the noisy suite to interleaved errors, repeated measurements, and realistic mixed Pauli observables. Diagonal expectation terms already share probability reads in groups of eight. Mixed X/Y terms still traverse the state per term. Measure whether common flip masks justify grouping.
+- [ ] Revisit general shot branching once representative circuits show substantial shared work after the first stochastic operation.
+- [x] Reuse the prefix distribution for eligible trailing one- and two-wire Pauli noise. The opt-in path applies sampled X/Y flips during readout and preserves the relative order of noise, basis, and readout draws. Seeded samples can differ from the trajectory path because the basis distribution is sampled in a different order.
+
+[Scheduler](src/program/trajectory.rs#L36) · [Measurement and collapse](src/program/measurement.rs#L66) · [Observable evaluation](src/program/results.rs#L203) · [Replay script](tools/benchmark_noisy_trajectories.py) · [Saved 22-qubit comparison](benchmark-results/general-cpu/noisy-trajectories-2026-12-10/22q.json) · [Shared terminal Pauli timings](BENCHMARKING.md#shared-terminal-pauli-sampling)
+
+## 3. Improve fully dense CPU scaling
+
+The saved matched dense screen favored Rust in all 18 cases. The completed 29-qubit FP64 replay took **28.659 s Rust vs. 63.350 s Aer** at four workers with an 8 GiB state. Rust won all three pairs, all 201 probe checks passed, and the measured rounds recorded zero new swap-outs.
+
+I reran two workload shapes on the current checkout with Qiskit 2.2.3 and Aer 0.17.2. The table shows three order-rotated wall-time medians on Apple M4 with matched FP64 precision and CPU state-update workers. Both engines used fusion. All 67 raw complex probes per trial passed without global-phase alignment.
+
+| Workload | Workers | Rust | Aer | Aer / Rust |
+| --- | ---: | ---: | ---: | ---: |
+| 24-qubit mixed-global | 1 | 534.06 ms | 1,787.17 ms | 3.35× |
+| 24-qubit mixed-global | 4 | 332.77 ms | 694.82 ms | 2.09× |
+| 20-qubit random matching, 136 layers | 4 | 633.36 ms | 2,443.31 ms | 3.86× |
+
+Rust scaled **1.60×** from one to four workers on mixed-global, while Aer scaled **2.57×**. That Rust plan uses standalone and tiled gates. The 20-qubit random-matching plan already recognizes all **1,360** two-qubit blocks as structured operations. The saved wider SGEMM fusion experiments mostly broke even or regressed on full circuits.
+
+The first fixed-plan experiment compared the current traversal with reduced inner Rayon nesting and four times the partition size. Four-worker FP64 medians were 495.0, 489.5, and 652.2 ms. FP32 medians were 278.0, 289.8, and 266.0 ms. Exact probes and plan statistics matched in four rotated rounds after warmup. The apparent wins were within trial variation. Use random matching to isolate quad traversal, since this mixed-global fixture has zero fused blocks.
+
+- [ ] Keep the compiled plan fixed and profile high-wire pair and quad traversal. Sweep chunk sizes by precision and target stride at one and four workers. Measure gate time and wall time, and verify the same complex probes.
+- [ ] Check mixed-local, mixed-global, phase stride, and short and long random matching before changing the fusion cost model. Count state sweeps and report the kernel mix alongside top-level operation counts.
+- [ ] Benchmark the same workload set on Linux/x86-64. Aer 0.17.2 has an AVX2 matrix path, and the current performance evidence is from Apple Silicon. Inspect current ARM64 and x86-64 code generation before choosing explicit SIMD kernels.
+- [x] Replay the former 29-qubit FP64 four-worker loss with sufficient memory headroom. The production plan reduced the 605-gate fixture from 262 execution operations in the November plan to 139 in the replay.
+
+[Pair traversal](src/execution.rs#L86) · [Quad traversal](src/fusion.rs#L197) · [Dense replay and reproduction](benchmark-results/general-cpu/latency-dense-cpu-2026-12-11/REPORT.md) · [29-qubit report](benchmark-results/general-cpu/29q-random-matching-fp64-4t-2026-12-11/REPORT.md) · [Wide fusion results](BENCHMARKING.md#wide-fusion-on-the-saved-circuits) · [Aer 0.17.2 AVX2 source](https://github.com/Qiskit/qiskit-aer/blob/0.17.2/src/simulators/statevector/transformer_avx2.hpp)
+
+## 4. Add simulation methods as workloads justify them
+
+Aer’s stabilizer backend ran 128 shots of a 41-qubit repetition circuit with six measurement/reset rounds in **11.48 ms**. A dense FP64 state for that circuit requires **32 TiB**. On the 13-qubit version with 32 shots, Aer stabilizer took **1.19 ms**, compared with **159.30 ms** for Aer statevector.
+
+- [x] Prototype a packed Clifford tableau in Rust with measurement and reset. The 41-qubit, 128-shot, six-round repetition fixture uses 1,992 bytes of tableau storage. Randomized small circuits agree with independent dense evolution and collapse.
+- [ ] Expose explicit stabilizer selection in the versioned program API and Python adapter. Compare end-to-end counts and timing against Aer with matched circuits and result handling.
+- [ ] For small circuits requiring exact noisy expectations or marginals, benchmark a density-matrix mode against the existing oracle. A 12-qubit FP64 density matrix requires 256 MiB before workspace.
+- [ ] Revisit matrix product states when low-entanglement workloads become a target. Aer’s saved 40-qubit depth-two line circuit provides one starting fixture.
+
+[Packed tableau](src/stabilizer.rs) · [Stabilizer tests](tests/stabilizer.rs) · [Aer method samples](benchmark-results/general-cpu/shot-memory-2026-12-11/aer-simulation-methods.jsonl) · [Aer simulation methods](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html#simulation-method-option) · [Density-matrix oracle](tests/program.rs)
+
+## 5. Reduce overhead for small circuits and parameter sweeps
+
+`RustRunner` reuses the subprocess. The saved pre-lowered two-qubit Bell benchmark fell from **2.240 ms cold to 0.058 ms warm** with identical seeded counts. The eight-circuit sweep went from **18.188 to 0.455 ms**, with Qiskit lowering alone taking **0.106 ms** per sweep. These timings compare Rust adapter paths. `run_many` still lowers each bound circuit and sends it as a separate JSON request. `Program::run` builds a new plan for each request, and parallel runs create request-scoped worker pools.
+
+- [ ] Benchmark plan construction, worker startup, transport, and output serialization independently. Include a direct Aer comparison for representative warm parameter sweeps.
+- [ ] Reuse worker pools and add a prepared-program or batched parameter API if the timing breakdown supports it. Preserve per-request seeds, classical bit order, and error reporting.
+- [x] Add a context-managed Python runner and `run_many` for bound circuits. A rejected request leaves later requests usable.
+- [x] Skip unused Rayon pools below the legacy CLI parallel threshold. The 12-qubit four-worker request improved from **46.96 to 28.04 µs** median with the gate timer at **9.58 µs**.
+
+[Python runner](tools/qiskit_rust_runner.py) · [Program planning](src/program.rs#L383) · [JSON worker](tools/rust_jsonl.py) · [Recorded latency benchmarks](BENCHMARKING.md#december-11-cpu-and-python-latency-checks)
+
+## 6. Finish dynamic-circuit and noise compatibility
+
+- [ ] Add positioned Pauli expectation saves with an explicit mean and standard error across trajectories. Compare saves on either side of a gate against Aer.
+- [ ] Add validated one- and two-qubit Kraus channels. Check finite coefficients and trace preservation, handle zero-probability branches, and compare exact means and distributions against the density-matrix oracle.
+- [ ] Add a bounded correlated readout table when a target workload requires joint assignment errors. Treat in-circuit initialization as a separate operation with reset semantics.
+- [x] Support classical-register equality, nested instruction blocks, branch-local phase, measurement, reset, and noise in branches.
+- [x] Return ordered per-shot classical words for terminal sampling and trajectories, with output budgeting and histogram checks.
+- [x] Lower leading full-register Qiskit `initialize` directly to the initial-state field.
+- [x] Support correlated two-qubit Pauli channels and import the bounded Aer Pauli noise subset using native instruction identity and ordered operands.
+
+Revisit arbitrary classical expressions, loops, native QASM input, and full `BackendV2` integration when representative workloads need them.
+
+[Rust program API](src/program.rs) · [Rust channels](src/program/noise.rs) · [Qiskit adapter](tools/qiskit_rust_adapter.py) · [Aer noise importer](tools/qiskit_rust_noise.py) · [Aer save instructions](https://qiskit.github.io/qiskit-aer/apidocs/circuit.html)
+
+## Verification
+
+The implementation pass used `cargo test --locked --offline --all-features`, `cargo fmt --check`, and `.venv-rebuild/bin/python -B -m unittest discover -s tools/tests` after rebuilding the release binary.

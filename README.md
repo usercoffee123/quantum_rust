@@ -501,6 +501,11 @@ terminal measurements when a single dynamic shot requests exact final results.
 The joint sampler is reproducible at a fixed seed across worker counts, but
 does not use the same random draws as earlier versions that collapsed each bit.
 
+For gate-only programs followed by terminal measurements, the simulator can
+compact untouched quantum wires before allocation when the input is zero or a
+basis state and the output is counts or shot memory. The response reports the
+declared width as `num_qubits` and the actual allocation as `state_bytes`.
+
 - A measurement takes a qubit and destination bit. `{"op":"reset","qubit":0}`
   resets one qubit by measuring it internally. An `if_else` compares
   `(classical_word & mask) == value`. Use `"mask":5,"value":4` to require bit 2
@@ -558,11 +563,12 @@ Rust does this when there are at least four shots, at least four gates left in
 that block after gate rewrites, and room for another state vector. Set
 `trajectory_checkpoint: false` to replay the whole circuit on each shot.
 
-`trajectory_parallelism` defaults to `"auto"`, which uses independent shot
-workers for states up to 16 MiB when there are enough shots and the total work
-is large enough to justify starting a pool. Use `"state"` to run one trajectory
-at a time and let gates use the thread pool, or `"shots"` to prefer independent
-shot workers even for larger states. `memory_limit_bytes` caps total state storage, including any
+`trajectory_parallelism` defaults to `"auto"`. It weighs independent shot
+workers against gate workers using the shot count, available state and
+workspace budgets, and estimated state passes for gates, checkpointing, and
+serial work such as measurement. Use `"state"` to run one trajectory at a time
+and let gates use the thread pool, or `"shots"` to prefer independent shot
+workers. `memory_limit_bytes` caps total state storage, including any
 checkpoint, so fewer shot workers may run than requested. `workspace_limit_bytes`
 also limits the number of in-flight result rows. The optional `trajectory`
 output reports `checkpoint`, `shot_workers`, and `state_buffers`, while

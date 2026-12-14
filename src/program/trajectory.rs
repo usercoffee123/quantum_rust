@@ -1,11 +1,14 @@
 use super::measurement::{Rng, measure, measure_into, sample_trajectory, valid_norm};
-use super::{InitialState, Plan, Program, Query, Step};
-use crate::{Amplitude, Complex64, CpuExecutor, Gate, SimError, TypedStateVector, error};
+use super::{Channel, InitialState, Plan, Program, Query, Step};
+use crate::{
+    Amplitude, Complex16, Complex32, Complex64, CpuExecutor, Gate, Precision, SimError,
+    TypedStateVector, error,
+};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
-const MAX_AUTO_SHOT_STATE_BYTES: usize = 16 << 20;
 const MIN_AUTO_SHOT_WORK_BYTES: usize = 256 << 10;
+const MIN_AUTO_SHOTS_PER_WORKER: usize = 4;
 const MIN_CHECKPOINT_GATES: usize = 4;
 const MIN_CHECKPOINT_SHOTS: usize = 4;
 const MAX_BATCH_SHOTS_PER_WORKER: usize = 64;
@@ -47,15 +50,6 @@ impl Schedule {
             && matches!(plan.body.first(), Some(Step::Gates(gates))
                 if gates.stats().output_gates >= MIN_CHECKPOINT_GATES
                     && gates.stats().execution_operations > 0);
-        let parallel = match program.trajectory_parallelism {
-            TrajectoryParallelism::Auto => {
-                state_bytes <= MAX_AUTO_SHOT_STATE_BYTES
-                    && shots / program.threads >= 4
-                    && state_bytes.saturating_mul(shots) >= MIN_AUTO_SHOT_WORK_BYTES
-            }
-            TrajectoryParallelism::State => false,
-            TrajectoryParallelism::Shots => true,
-        };
         // Charge state payloads to the state budget and in-flight result rows to
         // workspace. The public result budget is consumed only in shot order.
         let row_bytes = plan
@@ -64,15 +58,26 @@ impl Schedule {
             .saturating_mul(size_of::<f64>())
             .saturating_add(size_of::<u64>());
         let rows = program.workspace_limit_bytes / row_bytes;
-        let workers = if parallel {
-            program
-                .threads
-                .min(shots)
-                .min(buffers - usize::from(prefix))
-                .min(rows)
-                .max(1)
-        } else {
-            1
+        let available_workers = program
+            .threads
+            .min(shots)
+            .min(buffers - usize::from(prefix))
+            .min(rows)
+            .max(1);
+        let workers = match program.trajectory_parallelism {
+            TrajectoryParallelism::Shots => available_workers,
+            TrajectoryParallelism::State => 1,
+            TrajectoryParallelism::Auto => {
+                let candidate = available_workers.min(shots / MIN_AUTO_SHOTS_PER_WORKER);
+                if candidate > 1
+                    && state_bytes.saturating_mul(shots) >= MIN_AUTO_SHOT_WORK_BYTES
+                    && shots_are_cheaper(program, plan, prefix, state_bytes, shots, candidate)
+                {
+                    candidate
+                } else {
+                    1
+                }
+            }
         };
         let batch_per_worker = (rows / workers)
             .min(MAX_BATCH_SHOTS_PER_WORKER)
@@ -90,6 +95,128 @@ impl Schedule {
             shot_workers: self.workers,
             state_buffers: self.workers + usize::from(self.prefix),
         }
+    }
+}
+
+fn shots_are_cheaper(
+    program: &Program,
+    plan: &Plan<'_>,
+    prefix: bool,
+    state_bytes: usize,
+    shots: usize,
+    workers: usize,
+) -> bool {
+    let amplitude_bytes = match program.precision {
+        Precision::F16 => size_of::<Complex16>(),
+        Precision::F32 => size_of::<Complex32>(),
+        Precision::F64 => size_of::<Complex64>(),
+    };
+    if state_bytes / amplitude_bytes < program.parallel_threshold {
+        return true;
+    }
+
+    let (mut serial, gate) = state_passes(&plan.body[usize::from(prefix)..]);
+    // Each shot starts with a state initialization or a checkpoint copy.
+    serial += 1;
+    if !plan.terminal.is_empty() || !plan.estimates.is_empty() {
+        serial += 1; // Norm reduction shared by terminal sampling and estimates.
+        serial += usize::from(!plan.terminal.is_empty()) + plan.estimates.len();
+    }
+    let checkpoint_gates = if prefix && let Some(Step::Gates(circuit)) = plan.body.first() {
+        circuit.stats().execution_operations
+    } else {
+        0
+    };
+    // Treat gate workers as scaling ideally. Include the extra cost of serial
+    // checkpoint gates when the thread pool is assigned to shots.
+    let state_time = shots as f64 * serial as f64
+        + (shots as f64 * gate as f64 + checkpoint_gates as f64) / program.threads as f64;
+    let shot_time =
+        shots.div_ceil(workers) as f64 * (serial + gate) as f64 + checkpoint_gates as f64;
+    shot_time < state_time
+}
+
+fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
+    steps.iter().fold((0, 0), |(serial, gate), step| {
+        let (s, g) = match step {
+            Step::Gates(circuit) => (0, circuit.stats().execution_operations),
+            Step::Measure(_) => (2, 0), // Reduce probabilities, then collapse.
+            Step::Reset(_) => (2, 1),   // A one outcome also applies X.
+            Step::Channel(
+                Channel::AmplitudeDamping { gamma, .. } | Channel::PhaseDamping { gamma, .. },
+            ) => {
+                let pass = usize::from(*gamma != 0.);
+                (pass, pass)
+            }
+            Step::Channel(Channel::Pauli { .. }) => (0, 1),
+            Step::Channel(Channel::PauliPair { .. }) => (0, 2),
+            Step::If { yes, no, .. } => [yes, no]
+                .into_iter()
+                .map(|branch| {
+                    let (s, g) = state_passes(&branch.body);
+                    (s + usize::from(branch.phase != 0.), g)
+                })
+                .max_by_key(|(s, g)| s + g)
+                .expect("a conditional has two branches"),
+            Step::Save(..) => (0, 0), // Dynamic saves can run only for a single shot.
+        };
+        (serial + s, gate + g)
+    })
+}
+
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+    use serde_json::json;
+
+    const STATE_BYTES: usize = 64 << 20;
+
+    fn request() -> serde_json::Value {
+        json!({
+            "schema_version": 1, "num_qubits": 22, "num_clbits": 1,
+            "threads": 4, "shots": 24,
+            "instructions": [
+                {"op": "gate", "gate": {"gate": "h", "target": 0}},
+                {"op": "gate", "gate": {"gate": "h", "target": 1}},
+                {"op": "gate", "gate": {"gate": "h", "target": 2}},
+                {"op": "gate", "gate": {"gate": "h", "target": 3}},
+                {"op": "channel", "channel": {
+                    "kind": "amplitude_damping", "target": 0, "gamma": 0.3
+                }},
+                {"op": "measure", "qubit": 0, "bit": 0}
+            ]
+        })
+    }
+
+    #[test]
+    fn auto_can_use_large_states_within_both_budgets() {
+        let mut program: Program = serde_json::from_value(request()).unwrap();
+        let plan = program.plan().unwrap();
+        let schedule = Schedule::new(&program, &plan, STATE_BYTES);
+        assert!(schedule.prefix);
+        assert_eq!(schedule.workers, 3);
+
+        program.memory_limit_bytes = 3 * STATE_BYTES;
+        let plan = program.plan().unwrap();
+        assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 2);
+
+        program.workspace_limit_bytes = size_of::<u64>();
+        let plan = program.plan().unwrap();
+        assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 1);
+    }
+
+    #[test]
+    fn auto_can_keep_gate_workers_on_a_gate_heavy_shot_suffix() {
+        let mut request = request();
+        request["fusion"] = json!(false);
+        request["memory_limit_bytes"] = json!(4 * STATE_BYTES);
+        request["instructions"].as_array_mut().unwrap().splice(
+            5..5,
+            (0..160).map(|_| json!({"op": "gate", "gate": {"gate": "s", "target": 0}})),
+        );
+        let program: Program = serde_json::from_value(request).unwrap();
+        let plan = program.plan().unwrap();
+        assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 1);
     }
 }
 

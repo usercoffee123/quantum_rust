@@ -1,5 +1,6 @@
 //! Versioned execution of physical circuits with classical instructions and results.
 
+mod compaction;
 mod measurement;
 mod noise;
 mod results;
@@ -383,6 +384,15 @@ fn physical(gate: &Gate) -> Result<(), SimError> {
 impl Program {
     pub fn run(&self) -> Result<ProgramOutput, SimError> {
         let start = Instant::now();
+        if let Some(compact) = self.compact_terminal() {
+            let mut output = compact.run_full(start)?;
+            output.num_qubits = self.num_qubits;
+            return Ok(output);
+        }
+        self.run_full(start)
+    }
+
+    fn run_full(&self, start: Instant) -> Result<ProgramOutput, SimError> {
         let plan = self.plan()?;
         let compilation_seconds = start.elapsed().as_secs_f64();
         match self.precision {
