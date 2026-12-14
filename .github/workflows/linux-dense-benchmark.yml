@@ -1,0 +1,64 @@
+name: Linux dense CPU benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/linux-dense-benchmark.yml
+
+permissions:
+  contents: read
+
+jobs:
+  dense:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        workers: [1, 4]
+    env:
+      WORKERS: ${{ matrix.workers }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: tools/requirements-*.txt
+      - name: Install Aer and build Rust
+        run: |
+          python -m pip install -r tools/requirements-retry-aer.txt
+          cargo build --locked --release --bin statevector
+      - name: Replay matched dense CPU workloads
+        run: |
+          test "$(uname -m)" = x86_64
+          test "$(nproc)" -ge "$WORKERS"
+          report=benchmark-results/general-cpu/latency-dense-cpu-2026-12-11
+          mkdir -p dense-replay
+          python "$report/make_workloads.py" 24 dense-replay/workloads-24q.json
+          python "$report/make_workloads.py" 20 dense-replay/workloads-20q-long.json --long-only
+          python tools/benchmark_saved_26q.py dense-replay/workloads-24q.json --qubits 24 --threads "$WORKERS" --rounds 3 --out dense-replay/24q
+          python tools/benchmark_saved_26q.py dense-replay/workloads-20q-long.json --qubits 20 --threads "$WORKERS" --rounds 3 --fp64-only --out dense-replay/20q
+          {
+            echo "| Qubits | Workload | Workers | Precision | Rust (ms) | Aer (ms) | Aer / Rust | Probe error |"
+            echo "|---:|---|---:|---|---:|---:|---:|---:|"
+            python "$report/summarize_dense.py" dense-replay/summary.json dense-replay/24q dense-replay/20q
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          summary = json.loads(Path("dense-replay/summary.json").read_text())
+          for width, result in summary.items():
+              for row in result["rows"]:
+                  rust = row["rust_median_seconds"] * 1000
+                  aer = row["aer_median_seconds"] * 1000
+                  print(f"::notice title={width} {row['case']} {row['precision']}::Rust {rust:.2f} ms, Aer {aer:.2f} ms")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-dense-${{ matrix.workers }}-workers
+          path: dense-replay/
