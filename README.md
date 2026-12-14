@@ -1,5 +1,52 @@
 # Minimal Rust state-vector simulator
 
+## Use as a Qiskit backend
+
+With Rust and Cargo installed, build and install the Python package from
+this checkout with `python -m pip install .`.
+
+```python
+from qiskit import QuantumCircuit, transpile
+from qiskit_rust import RustBackend
+
+circuit = QuantumCircuit(2, 2)
+circuit.h(0)
+circuit.cx(0, 1)
+circuit.measure([0, 1], [0, 1])
+
+with RustBackend(num_qubits=2) as backend:
+    compiled = transpile(circuit, backend)
+    result = backend.run(compiled, shots=1024, memory=True, seed_simulator=42).result()
+    print(result.get_counts())
+```
+
+`RustBackend.run` accepts bound circuits and Aer-style `parameter_binds` and
+returns Qiskit job and result objects. A context-managed backend reuses its
+worker across jobs. Ideal sweeps with native parametric rotations reuse
+lowering and prepare the Rust plan once. Use ordinary Aer save instructions
+to get statevectors, amplitudes, probabilities, density matrices, and Pauli
+expectations from compatible methods. The dictionary forms of statevector
+and probability saves honor `zero_threshold`.
+
+The default `method="automatic"` selects stabilizer for eligible Clifford
+sampling, MPS for suitable low-bond terminal circuits, and density matrix
+for density outputs. It selects statevector for other supported programs and can reuse
+states across shots in suitable dynamic circuits. The result metadata reports
+the selected method and execution mode. Use an explicit method to reproduce
+a run with the same simulator and seed. `backend.max_statevector_qubits`
+reports the fully active dense capacity at the configured precision and
+memory budget. Pass `num_qubits` to describe a particular register layout.
+
+The noise adapter imports one- and two-qubit Aer gate errors, calibrated delay
+relaxation, and supported readout assignments. Trajectories handle mid-circuit
+measurement, feedback, classical expressions over measured bits and registers,
+`switch_case`, static `for_loop`, and bounded `while_loop`. Set
+`backend_options={"max_loop_iterations": n}` to change the per-loop execution
+limit. The FP64 density-matrix method evaluates exact noisy states and
+observables for circuits with terminal measurements.
+
+## Build and benchmark from the checkout
+
 Set up the wheel-based environment and run the comparison from the repository
 root. The pinned dependencies were tested with Python 3.9.6 on ARM64 macOS.
 

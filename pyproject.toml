@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69", "setuptools-rust>=1.10,<2"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qiskit-rust"
+version = "0.1.0"
+description = "CPU quantum circuit simulator with a Qiskit backend"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["qiskit>=2.2,<3"]
+
+[project.scripts]
+qiskit-rust = "qiskit_rust.qiskit_rust_adapter:main"
+
+[tool.setuptools]
+packages = ["qiskit_rust"]
+package-dir = {qiskit_rust = "tools"}
+include-package-data = false
+
+[[tool.setuptools-rust.bins]]
+target = {statevector = "qiskit-rust-statevector"}
+args = ["--locked"]

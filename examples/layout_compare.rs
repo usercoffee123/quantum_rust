@@ -24,6 +24,13 @@ mod arm {
     }
 
     #[derive(Deserialize)]
+    struct PhaseTerm {
+        mask: usize,
+        phases: [Z; 2],
+        parity: bool,
+    }
+
+    #[derive(Deserialize)]
     #[serde(tag = "kind", rename_all = "snake_case")]
     enum Op {
         Matrix {
@@ -39,6 +46,12 @@ mod arm {
         PhaseBatch {
             low: Vec<Z>,
             high: Vec<HighPhase>,
+        },
+        ParityPhaseBatch {
+            tile: usize,
+            cross_wires: Vec<usize>,
+            tables: Vec<Z>,
+            high: Vec<PhaseTerm>,
         },
         Swap {
             target: usize,
@@ -474,6 +487,34 @@ mod arm {
                     phase::<S, SIMD>(s, base + h, n, [-1., 0.]);
                 })
             }
+            Op::ParityPhaseBatch {
+                tile,
+                ref cross_wires,
+                ref tables,
+                ref high,
+            } => {
+                for offset in (0..size).step_by(tile) {
+                    let pattern = cross_wires
+                        .iter()
+                        .enumerate()
+                        .fold(0, |pattern, (bit, wire)| {
+                            pattern | (((offset >> wire) & 1) << bit)
+                        });
+                    let factor = high.iter().fold([1., 0.], |factor, term| {
+                        let active = offset & term.mask;
+                        let selected = if term.parity {
+                            active.count_ones() & 1 == 1
+                        } else {
+                            active == term.mask
+                        };
+                        mul(factor, term.phases[usize::from(selected)])
+                    });
+                    for (i, &local) in tables[pattern * tile..][..tile].iter().enumerate() {
+                        let k = base + offset + i;
+                        s.put(k, mul(mul(factor, local), s.get(k)));
+                    }
+                }
+            }
             Op::PhaseBatch { ref low, ref high } => {
                 let mask = low.len() - 1;
                 for offset in (0..size).step_by(low.len()) {
@@ -530,6 +571,23 @@ mod arm {
             } => {
                 assert!(lo < hi && hi < qubits);
                 assert!(matches!(order, [2, 1, 3] | [2, 3, 1] | [3, 1, 2]));
+                return;
+            }
+            Op::ParityPhaseBatch {
+                tile,
+                ref cross_wires,
+                ref tables,
+                ref high,
+            } => {
+                let size = 1 << qubits;
+                assert!(tile.is_power_of_two() && tile <= size);
+                assert!(cross_wires.len() <= 4 && tables.len() == tile << cross_wires.len());
+                assert!(cross_wires
+                    .iter()
+                    .all(|&wire| (tile.ilog2() as usize..qubits).contains(&wire)));
+                assert!(high.iter().all(
+                    |term| (tile..size).contains(&term.mask) && term.mask & (tile - 1) == 0
+                ));
                 return;
             }
             Op::PhaseBatch { ref low, ref high } => {

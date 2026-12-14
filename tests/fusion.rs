@@ -827,3 +827,57 @@ fn independent_cx_pairs_execute_exact_permutations_without_crossing_barriers() {
         check::<Complex16>(n, a, b);
     }
 }
+
+#[test]
+fn parity_phase_batches_match_unfused_across_tiles_and_preserve_fp16() {
+    fn check<A: Amplitude>(gates: &[Gate], tolerance: f64) {
+        let plan = compile(15, gates);
+        assert_eq!(plan.stats().phase_batches, 2);
+        assert_eq!(plan.stats().execution_operations, 3);
+        let prep: Vec<_> = (0..15).map(|target| Gate::H { target }).collect();
+        let mut reference = TypedStateVector::<A>::new(15).unwrap();
+        reference.apply_all(&prep).unwrap();
+        reference.apply_all(gates).unwrap();
+        for threads in [1, 4] {
+            let mut state = TypedStateVector::<A>::new(15).unwrap();
+            state.apply_all(&prep).unwrap();
+            CpuExecutor::new(threads)
+                .unwrap()
+                .with_parallel_threshold(0)
+                .run_compiled(&mut state, &plan)
+                .unwrap();
+            for (a, b) in state.amplitudes().iter().zip(reference.amplitudes()) {
+                assert!((a.as_complex64() - b.as_complex64()).norm() <= tolerance);
+            }
+        }
+    }
+
+    let mut gates = Vec::new();
+    for block in 0..2 {
+        if block != 0 {
+            gates.push(Gate::H { target: 13 });
+        }
+        for (control, target) in [(1, 0), (13, 11), (10, 14), (13, 14)] {
+            let cx = Gate::Cx { control, target };
+            gates.extend([
+                cx.clone(),
+                Gate::Rz {
+                    target,
+                    theta: 6.33,
+                },
+                cx,
+                Gate::Rz {
+                    target: control,
+                    theta: -0.26,
+                },
+                Gate::Cz {
+                    control: target,
+                    target: 12,
+                },
+            ]);
+        }
+    }
+    check::<Complex64>(&gates, 1e-14);
+    check::<Complex32>(&gates, 1e-7);
+    check::<Complex16>(&gates, 0.);
+}

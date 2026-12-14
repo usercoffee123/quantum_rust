@@ -8,6 +8,15 @@ from operator import index as integer_index
 from pathlib import Path
 import subprocess
 
+if __package__:
+    from .qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
+    from .qiskit_rust_runner import DEFAULT_BINARY
+    from .qiskit_rust_saves import SAVE_NAMES, save_query
+else:
+    from qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
+    from qiskit_rust_runner import DEFAULT_BINARY
+    from qiskit_rust_saves import SAVE_NAMES, save_query
+
 
 ROOT = Path(__file__).resolve().parents[1]
 BASIS = ["h", "x", "y", "z", "s", "t", "rx", "ry", "rz", "cx", "cz"]
@@ -19,17 +28,30 @@ class UnsupportedInstruction(ValueError):
 
 
 class _Lower:
-    def __init__(self, noise=None, *, basis=BASIS):
+    def __init__(self, noise=None, *, basis=BASIS, angle_expressions=None):
         from qiskit import QuantumCircuit, transpile
-        from qiskit.circuit import Barrier, ClassicalRegister, Clbit, Gate, IfElseOp, Measure, Reset
+        from qiskit.circuit import (
+            Barrier, ClassicalRegister, Clbit, Delay, ForLoopOp, Gate, IfElseOp,
+            Measure, Reset, SwitchCaseOp, WhileLoopOp,
+        )
         from qiskit.circuit import library
+        from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 
         self.circuit_type = QuantumCircuit
         self.transpile = transpile
         self.gate_type = Gate
         self.measure_type = Measure
         self.reset_type = Reset
+        self.delay_type = Delay
+        self.standard = {
+            name: (gate.base_class, gate.num_qubits)
+            for name, gate in get_standard_gate_name_mapping().items()
+            if 1 <= gate.num_qubits <= 2
+        }
         self.if_type = IfElseOp
+        self.switch_type = SwitchCaseOp
+        self.for_type = ForLoopOp
+        self.while_type = WhileLoopOp
         self.clbit_type = Clbit
         self.creg_type = ClassicalRegister
         self.unitary_type = library.UnitaryGate
@@ -38,6 +60,7 @@ class _Lower:
         self.basis = basis
         self.native = {getattr(library, name.upper() + "Gate"): name for name in basis}
         self.noise = noise
+        self.angle_expressions = angle_expressions
 
     @staticmethod
     def noise_key(op):
@@ -51,7 +74,11 @@ class _Lower:
         if name:
             result = {"gate": name, "target": wires[0]}
             if name in ("rx", "ry", "rz"):
-                result["theta"] = float(op.params[0])
+                angle = op.params[0]
+                result["theta"] = (
+                    None if self.angle_expressions is not None and getattr(angle, "parameters", ())
+                    else float(angle)
+                )
             return result
         if isinstance(op, self.unitary_type) and len(wires) == 1:
             matrix = [[[float(z.real), float(z.imag)] for z in row] for row in op.to_matrix()]
@@ -82,10 +109,12 @@ class _Lower:
         for index, item in enumerate(circuit.data):
             op = item.operation
             noop = isinstance(op, self.noops)
-            initialize = isinstance(op, self.initialize_type) and op.base_class is self.initialize_type
+            initialize = op.base_class is self.initialize_type
             if self.noise is not None and (noop or initialize):
                 wires = tuple(circuit.find_bit(q).index for q in item.qubits)
-                self.noise.channel(self.noise_key(op), wires, native=False)
+                if self.noise.channel(self.noise_key(op), wires, native=noop and op.name == "id"):
+                    # A noisy identity must execute before a later initialize.
+                    break
             if noop:
                 continue
             if not initialize:
@@ -144,7 +173,11 @@ class _Lower:
               allow_saves=False):
         from qiskit.exceptions import QiskitError
 
-        phase = float(circuit.global_phase)
+        phase = circuit.global_phase
+        phase = (
+            0.0 if self.angle_expressions is not None and getattr(phase, "parameters", ())
+            else float(phase)
+        )
         result = []
         for index, item in enumerate(islice(circuit.data, start, None), start):
             op = item.operation
@@ -159,21 +192,39 @@ class _Lower:
                     if native_name == "u":
                         native_name = "unitary"
                     channel = self.noise.channel(
-                        self.noise_key(op), qargs, native=op.name == native_name,
+                        self.noise_key(op), qargs,
+                        native=(op.name == native_name
+                                or self.standard.get(op.name) == (op.base_class, len(qargs))),
                     )
                 if noop:
+                    if channel is not None:
+                        result.append({"op": "channel", "channel": channel})
                     continue
                 if isinstance(op, self.initialize_type) and op.base_class is self.initialize_type:
                     local = self.initialize_state(op.params, tuple(range(len(qargs))))
                     result.append({"op": "initialize", "targets": qargs, "state": local})
                 elif gate is not None:
+                    if "theta" in gate and gate["theta"] is None:
+                        self.angle_expressions[len(result)] = op.params[0]
+                        gate["theta"] = 0.0
                     result.append({"op": "gate", "gate": gate})
+                elif not gates_only and isinstance(op, self.measure_type):
                     if channel is not None:
                         result.append({"op": "channel", "channel": channel})
-                elif not gates_only and isinstance(op, self.measure_type):
                     result.append({"op": "measure", "qubit": qargs[0], "bit": cargs[0]})
+                    channel = None
                 elif not gates_only and isinstance(op, self.reset_type):
                     result.append({"op": "reset", "qubit": qargs[0]})
+                elif not gates_only and isinstance(op, self.delay_type):
+                    if self.noise is not None:
+                        if channel is not None:
+                            result.append({"op": "channel", "channel": channel})
+                            channel = None
+                        result.extend({"op": "channel", "channel": error}
+                                      for error in self.noise.delay_channels(op, qargs))
+                elif allow_saves and op.name in SAVE_NAMES:
+                    query = save_query(op, qargs, len(wires))
+                    result.append({"op": "save", "label": op.label, "query": query})
                 elif allow_saves and op.name == "save_expval":
                     from qiskit_aer.library import SaveExpectationValue
 
@@ -189,15 +240,45 @@ class _Lower:
                         terms.append({"pauli": "".join(label), "weight": float(real)})
                     result.append({"op": "save_estimate", "label": op.label, "terms": terms})
                 elif not gates_only and isinstance(op, self.if_type):
-                    mask, value = self.condition(circuit, bits, op.condition)
-                    candidate = {"op": "if_else", "mask": mask, "value": value}
+                    if isinstance(op.condition, tuple):
+                        mask, value = self.condition(circuit, bits, op.condition)
+                    else:
+                        mask = 0
+                    if 0 < mask < 1 << 64:
+                        candidate = {"op": "if_else", "mask": mask, "value": value}
+                    else:
+                        candidate = {"op": "if_expr",
+                                     "condition": lower_expression(circuit, bits, op.condition)}
                     for branch, block in zip(("then", "else"), op.blocks):
                         instructions, branch_phase = self.lower(block, qargs, cargs)
                         candidate[f"{branch}_instructions"] = instructions
                         candidate[f"{branch}_phase"] = branch_phase
                     result.append(candidate)
+                elif not gates_only and isinstance(op, self.switch_type):
+                    instructions, block_phase = lower_switch(
+                        circuit, bits, op, lambda block: self.lower(block, qargs, cargs),
+                    )
+                    result.extend(instructions)
+                    phase += block_phase
+                elif not gates_only and isinstance(op, self.for_type):
+                    values, parameter, block = op.params
+                    for value in values:
+                        bound = block
+                        if parameter is not None and parameter in block.parameters:
+                            bound = block.assign_parameters({parameter: value})
+                        instructions, block_phase = self.lower(bound, qargs, cargs)
+                        result.extend(instructions)
+                        phase += block_phase
+                elif not gates_only and isinstance(op, self.while_type):
+                    instructions, block_phase = self.lower(op.blocks[0], qargs, cargs)
+                    result.append({
+                        "op": "while", "condition": lower_expression(circuit, bits, op.condition),
+                        "instructions": instructions, "phase": block_phase,
+                    })
                 elif isinstance(op, self.gate_type) and not basis_only and not cargs:
                     # Lower this gate in isolation and retain the decomposition phase.
+                    if self.angle_expressions is not None and op.is_parameterized():
+                        raise UnsupportedInstruction("prepared binding requires native rotation parameters")
                     local = self.circuit_type(len(qargs))
                     local.append(op, range(len(qargs)))
                     lowered = self.transpile(local, basis_gates=self.basis, optimization_level=0)
@@ -208,40 +289,66 @@ class _Lower:
                     phase += extra_phase
                 else:
                     raise UnsupportedInstruction(f"unsupported operation {op.name!r}")
+                if channel is not None:
+                    result.append({"op": "channel", "channel": channel})
             except (ValueError, TypeError, IndexError, QiskitError) as exc:
                 raise UnsupportedInstruction(f"instruction {index} ({op.name}): {exc}") from exc
         return result, phase
+
+
+def _measured_wires(instructions):
+    for item in instructions:
+        if item["op"] == "measure":
+            yield item["qubit"]
+        elif item["op"] in ("if_else", "if_expr"):
+            yield from _measured_wires(item.get("then_instructions", ()))
+            yield from _measured_wires(item.get("else_instructions", ()))
+        elif item["op"] == "while":
+            yield from _measured_wires(item["instructions"])
 
 
 def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", threads=1,
                method="statevector",
                results=(), estimates=(), initial_state=None, readout_errors=(),
                correlated_readout=(), noise_model=None,
-               backend_options=None):
+               backend_options=None, _angle_expressions=None):
     """Lower a bound QuantumCircuit with optional native results and Pauli estimates."""
-    if circuit.parameters:
+    if (_angle_expressions is None and circuit.parameters
+            and set(circuit.parameters) - loop_parameters(circuit)):
         raise ValueError("bind all circuit parameters before sending the circuit to Rust")
-    if method not in ("statevector", "stabilizer", "matrix_product_state"):
+    if method not in ("statevector", "stabilizer", "matrix_product_state", "density_matrix", "automatic"):
         raise ValueError("unknown Rust simulation method")
     basis = CLIFFORD_BASIS if method == "stabilizer" else BASIS
     readout_errors = list(readout_errors)
+    correlated_readout = list(correlated_readout)
     noise = None
+    lower = _Lower(basis=basis, angle_expressions=_angle_expressions)
     if noise_model is not None:
         if __package__:
             from .qiskit_rust_noise import AerPauliNoise
         else:
             from qiskit_rust_noise import AerPauliNoise
 
-        noise = AerPauliNoise(noise_model, circuit.num_qubits, {*basis, "unitary"})
-        if {rule["qubit"] for rule in readout_errors} & {rule["qubit"] for rule in noise.readout_errors}:
-            raise ValueError("explicit readout_errors overlap the Aer noise model")
-        readout_errors.extend(noise.readout_errors)
-    lower = _Lower(noise, basis=basis)
+        widths = {name: width for name, (_, width) in lower.standard.items()}
+        noise = AerPauliNoise(noise_model, circuit.num_qubits, {*basis, "unitary"},
+                             operation_widths=widths)
+        lower.noise = noise
     initial_state, start = lower.leading_initialize(circuit, initial_state)
     instructions, phase = lower.lower(
         circuit, range(circuit.num_qubits), range(circuit.num_clbits), start=start,
         allow_saves=True,
     )
+    if noise is not None:
+        terminal_start = len(instructions)
+        while terminal_start > 0 and instructions[terminal_start - 1]["op"] == "measure":
+            terminal_start -= 1
+        imported_readout, imported_groups = noise.readout_for(
+            instructions[terminal_start:], set(_measured_wires(instructions)),
+        )
+        if {rule["qubit"] for rule in readout_errors} & {rule["qubit"] for rule in imported_readout}:
+            raise ValueError("explicit readout_errors overlap the Aer noise model")
+        readout_errors.extend(imported_readout)
+        correlated_readout.extend(imported_groups)
     program = {
         "schema_version": 1, "num_qubits": circuit.num_qubits, "num_clbits": circuit.num_clbits,
         "instructions": instructions, "global_phase": phase, "precision": precision,
@@ -250,8 +357,8 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
     }
     if method != "statevector":
         program["method"] = method
-    if groups := list(correlated_readout):
-        program["correlated_readout"] = groups
+    if correlated_readout:
+        program["correlated_readout"] = correlated_readout
     if shots is not None:
         program["shots"] = shots
     if memory:
@@ -261,9 +368,11 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
     if initial_state is not None:
         program["initial_state"] = initial_state
     if backend_options:
-        allowed = {"parallel_threshold", "memory_limit_bytes", "workspace_limit_bytes",
+        allowed = {"parallel_threshold", "max_loop_iterations", "memory_limit_bytes", "workspace_limit_bytes",
                    "result_limit_bytes", "optimize", "fusion", "trajectory_checkpoint",
-                   "trajectory_parallelism", "terminal_pauli_sampling", "shot_branching"}
+                   "trajectory_parallelism", "terminal_pauli_sampling", "shot_branching",
+                   "matrix_product_state_max_bond_dimension",
+                   "matrix_product_state_truncation_threshold"}
         if set(backend_options) - allowed:
             raise ValueError("unknown Rust backend option")
         program.update(backend_options)
@@ -281,19 +390,26 @@ def attach_gate_noise(program, gate_errors):
 
     def with_noise(instructions):
         for item in instructions:
-            if item["op"] == "if_else":
+            if item["op"] in ("if_else", "if_expr"):
                 item = dict(item)
                 for branch in ("then_instructions", "else_instructions"):
                     if branch in item:
                         item[branch] = list(with_noise(item[branch]))
+            elif item["op"] == "while":
+                item = dict(item, instructions=list(with_noise(item["instructions"])))
             elif item["op"] == "if" and any(
                 gate["gate"] in gate_errors
                 for key in ("then_gates", "else_gates") for gate in item.get(key, ())
             ):
                 # Upgrade a legacy gate-only conditional only when its body needs channels.
                 flag = 1 << item["bit"]
+                condition = {"op": "if_else", "mask": flag, "value": flag if item["value"] else 0}
+                if item["bit"] >= 64:
+                    condition = {"op": "if_expr", "condition": {
+                        "kind": "matches", "bits": [item["bit"]], "values": [item["value"]],
+                    }}
                 item = {
-                    "op": "if_else", "mask": flag, "value": flag if item["value"] else 0,
+                    **condition,
                     **{key: item[key] for key in ("then_phase", "else_phase") if key in item},
                     **{f"{branch}_instructions": list(with_noise(
                         {"op": "gate", "gate": gate} for gate in item.get(f"{branch}_gates", ())
@@ -332,7 +448,7 @@ def format_counts(circuit, counts):
     return counts if labels is None else {labels[bits]: count for bits, count in counts.items()}
 
 
-def run_program(program, *, binary=ROOT / "target/release/statevector"):
+def run_program(program, *, binary=DEFAULT_BINARY):
     """Run one versioned request with the existing JSON-lines executable."""
     done = subprocess.run(
         [str(binary)], input=json.dumps(program, allow_nan=False) + "\n",
@@ -346,7 +462,7 @@ def run_program(program, *, binary=ROOT / "target/release/statevector"):
     return result
 
 
-def simulate(circuit, *, binary=ROOT / "target/release/statevector", gate_errors=None, **options):
+def simulate(circuit, *, binary=DEFAULT_BINARY, gate_errors=None, **options):
     """Run a Qiskit circuit and return Rust results with Qiskit-style count groups."""
     return _simulate(circuit, lambda program: run_program(program, binary=binary),
                      gate_errors=gate_errors, **options)
@@ -377,10 +493,12 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--precision", choices=("f64", "f32", "f16"), default="f64")
-    parser.add_argument("--method", choices=("statevector", "stabilizer", "matrix_product_state"),
-                        default="statevector")
+    parser.add_argument(
+        "--method", choices=("statevector", "stabilizer", "matrix_product_state", "density_matrix", "automatic"),
+        default="statevector",
+    )
     parser.add_argument("--statevector", action="store_true")
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/statevector")
+    parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     args = parser.parse_args()
     if args.qasm_version == 3:
         from qiskit import qasm3 as qasm

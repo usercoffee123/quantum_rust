@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 pub(super) fn validate(
     program: &Program,
+    method: SimulationMethod,
     targets: &[usize],
     state: &InitialState,
 ) -> Result<(), SimError> {
@@ -15,8 +16,10 @@ pub(super) fn validate(
     for &target in targets {
         program.validate_qubit(target)?;
     }
-    if program.method != SimulationMethod::Statevector
-        && matches!(state, InitialState::Amplitudes { .. })
+    if !matches!(
+        method,
+        SimulationMethod::Statevector | SimulationMethod::DensityMatrix
+    ) && matches!(state, InitialState::Amplitudes { .. })
     {
         return Err(error(
             "this simulation method requires a zero or basis state for initialization",

@@ -1,10 +1,12 @@
-use super::measurement::{Measurement, Rng, ShotResults, report_bit, write_bit};
+use super::classical::ClassicalWord;
+use super::measurement::{Measurement, Rng, ShotResults, report_bit};
+use super::results::{Observable, weighted_expectation};
 use super::{
-    Budget, InitialState, Program, ProgramOutput, ReadoutError, ReadoutGroup, SimulationMethod,
-    Step,
+    Budget, InitialState, Moments, Plan, Program, ProgramOutput, Query, ReadoutError, ReadoutGroup,
+    ResultValue, SimulationMethod, Step,
 };
 use crate::{Gate, Precision, SimError, error, mps::MpsState, stabilizer::StabilizerState};
-use std::time::Instant;
+use std::{collections::BTreeMap, time::Instant};
 
 enum SamplingState {
     Stabilizer(StabilizerState),
@@ -49,6 +51,25 @@ impl SamplingState {
         }
     }
 
+    fn expectation(&mut self, pauli: &str) -> Result<f64, SimError> {
+        match self {
+            Self::Stabilizer(state) => state.expectation_pauli(pauli),
+            Self::Mps(state) => state.expectation_pauli(pauli),
+        }
+    }
+
+    fn query(&mut self, query: &Query, budget: &mut Budget) -> Result<ResultValue, SimError> {
+        let Query::Expectation { terms } = query else {
+            return Err(error(
+                "this simulation method supports Pauli expectation results only",
+            ));
+        };
+        budget.take(32)?;
+        Ok(ResultValue::Scalar(weighted_expectation(terms, |pauli| {
+            self.expectation(pauli)
+        })?))
+    }
+
     fn state_bytes(&self) -> usize {
         match self {
             Self::Stabilizer(state) => state.state_bytes(),
@@ -58,10 +79,18 @@ impl SamplingState {
 }
 
 impl Program {
-    pub(super) fn run_sampling(&self, started: Instant) -> Result<ProgramOutput, SimError> {
-        if !self.results.is_empty() || !self.estimates.is_empty() {
+    pub(super) fn run_sampling(
+        &self,
+        method: SimulationMethod,
+        started: Instant,
+    ) -> Result<ProgramOutput, SimError> {
+        if self
+            .results
+            .iter()
+            .any(|result| !matches!(&result.query, Query::Expectation { .. }))
+        {
             return Err(error(
-                "this simulation method supports classical sampling results only",
+                "this simulation method supports Pauli expectation results only",
             ));
         }
         let basis = match self.initial_state {
@@ -76,11 +105,7 @@ impl Program {
         if self.threads == 0 {
             return Err(error("threads must be positive"));
         }
-        let shots = self
-            .shots
-            .filter(|&shots| shots != 0)
-            .ok_or_else(|| error("this simulation method requires positive shots"))?;
-        let (mut state, execution_mode) = match self.method {
+        let (mut state, execution_mode) = match method {
             SimulationMethod::Stabilizer => (
                 SamplingState::Stabilizer(StabilizerState::with_memory_limit(
                     self.num_qubits,
@@ -93,68 +118,137 @@ impl Program {
                     return Err(error("matrix product state requires f64 precision"));
                 }
                 (
-                    SamplingState::Mps(MpsState::with_limits(
+                    SamplingState::Mps(MpsState::with_truncation(
                         self.num_qubits,
                         self.memory_limit_bytes,
                         self.workspace_limit_bytes,
+                        self.matrix_product_state_max_bond_dimension,
+                        self.matrix_product_state_truncation_threshold,
                     )?),
                     "matrix_product_state",
                 )
             }
-            SimulationMethod::Statevector => unreachable!("dense simulation has a separate runner"),
+            SimulationMethod::Statevector | SimulationMethod::DensityMatrix => {
+                unreachable!("dense simulation has a separate runner")
+            }
+            SimulationMethod::Automatic => unreachable!("automatic selects a concrete method"),
         };
-        let plan = self.plan()?;
-        if !plan.counts {
-            return Err(error("this simulation method requires a measurement"));
-        }
+        let plan = self.plan(method)?;
+        let shots = self.shots.unwrap_or(1);
         let mut budget = Budget::new(self.result_limit_bytes);
-        let mut results =
+        let mut shot_results =
             ShotResults::new(self.num_clbits, self.memory.then_some(shots), &mut budget)?;
+        let mut moments = Vec::new();
+        for label in plan.estimate_labels() {
+            budget.take(label.len().saturating_add(128))?;
+            moments.push(Moments::default());
+        }
+        let mut observations = Observations {
+            positioned: vec![0.; plan.positioned_estimates.len()],
+            snapshots: BTreeMap::new(),
+            budget: &mut budget,
+            record: true,
+        };
         let compilation_seconds = started.elapsed().as_secs_f64();
         let started = Instant::now();
-        if self.method == SimulationMethod::MatrixProductState && !plan.dynamic {
+        let mut discarded_weight = 0.;
+        let mut exact = BTreeMap::new();
+        if plan.dynamic {
+            for shot in 0..shots {
+                state.prepare(basis)?;
+                let mut rng = Rng::for_shot(self.seed, shot);
+                let mut word = ClassicalWord::default();
+                run_steps(
+                    &plan.body,
+                    &mut state,
+                    &plan.readout,
+                    &mut rng,
+                    &mut word,
+                    &mut observations,
+                    plan.max_loop_iterations,
+                )?;
+                observations.finish_estimates(&mut state, &plan, &mut moments)?;
+                for &measurement in &plan.terminal {
+                    measure(&mut state, measurement, &plan.readout, &mut rng, &mut word)?;
+                }
+                if plan.counts {
+                    ReadoutGroup::apply(&plan.readout_groups, &mut word, &mut rng);
+                    shot_results.record(shot, &word, observations.budget)?;
+                }
+                if let SamplingState::Mps(tensor) = &state {
+                    discarded_weight += tensor.discarded_weight() / shots as f64;
+                }
+            }
+            self.evaluate_local_results(&mut state, &mut exact, observations.budget)?;
+        } else {
             state.prepare(basis)?;
-            let mut unused_word = 0;
-            let mut unused_rng = Rng::for_shot(self.seed, 0);
             run_steps(
                 &plan.body,
                 &mut state,
                 &plan.readout,
-                &mut unused_rng,
-                &mut unused_word,
+                &mut Rng::for_shot(self.seed, 0),
+                &mut ClassicalWord::default(),
+                &mut observations,
+                plan.max_loop_iterations,
             )?;
-            let SamplingState::Mps(tensor) = &mut state else {
-                unreachable!("only MPS has a prepared sampling path");
-            };
-            tensor.prepare_sampling()?;
-            for shot in 0..shots {
-                let mut rng = Rng::for_shot(self.seed, shot);
-                let sampled = tensor.sample_basis(|| rng.uniform())?;
-                let mut word = 0;
-                for &(qubit, bit) in &plan.terminal {
-                    write_bit(
-                        &mut word,
-                        bit,
-                        report_bit(&plan.readout, qubit, sampled[qubit], &mut rng),
-                    );
-                }
-                let word = ReadoutGroup::apply(&plan.readout_groups, word, &mut rng);
-                results.record(shot, word, &mut budget)?;
+            observations.finish_estimates(&mut state, &plan, &mut moments)?;
+            self.evaluate_local_results(&mut state, &mut exact, observations.budget)?;
+            if let SamplingState::Mps(tensor) = &state {
+                discarded_weight = tensor.discarded_weight();
             }
-        } else {
-            for shot in 0..shots {
-                state.prepare(basis)?;
-                let mut rng = Rng::for_shot(self.seed, shot);
-                let mut word = 0;
-                run_steps(&plan.body, &mut state, &plan.readout, &mut rng, &mut word)?;
-                for &measurement in &plan.terminal {
-                    measure(&mut state, measurement, &plan.readout, &mut rng, &mut word)?;
+            if plan.counts {
+                let terminal = match &mut state {
+                    SamplingState::Mps(tensor) => {
+                        tensor.prepare_sampling()?;
+                        None
+                    }
+                    SamplingState::Stabilizer(tableau) if shots > 1 => tableau.terminal_plan(
+                        plan.terminal.iter().map(|&(qubit, _)| qubit),
+                        self.workspace_limit_bytes,
+                    )?,
+                    SamplingState::Stabilizer(_) => None,
+                };
+                observations.record = false;
+                for shot in 0..shots {
+                    let mut rng = Rng::for_shot(self.seed, shot);
+                    let mut word = ClassicalWord::default();
+                    if let SamplingState::Mps(tensor) = &state {
+                        let sampled = tensor.sample_basis(|| rng.uniform())?;
+                        for &(qubit, bit) in &plan.terminal {
+                            word.write(
+                                bit,
+                                report_bit(&plan.readout, qubit, sampled[qubit], &mut rng),
+                            );
+                        }
+                    } else if let Some(terminal) = &terminal {
+                        let mut draws = 0;
+                        for (&(qubit, bit), expression) in plan.terminal.iter().zip(terminal) {
+                            let sampled = expression.sample(&mut draws, || rng.uniform() >= 0.5);
+                            word.write(bit, report_bit(&plan.readout, qubit, sampled, &mut rng));
+                        }
+                    } else {
+                        if shots > 1 {
+                            state.prepare(basis)?;
+                            run_steps(
+                                &plan.body,
+                                &mut state,
+                                &plan.readout,
+                                &mut rng,
+                                &mut word,
+                                &mut observations,
+                                plan.max_loop_iterations,
+                            )?;
+                        }
+                        for &measurement in &plan.terminal {
+                            measure(&mut state, measurement, &plan.readout, &mut rng, &mut word)?;
+                        }
+                    }
+                    ReadoutGroup::apply(&plan.readout_groups, &mut word, &mut rng);
+                    shot_results.record(shot, &word, observations.budget)?;
                 }
-                let word = ReadoutGroup::apply(&plan.readout_groups, word, &mut rng);
-                results.record(shot, word, &mut budget)?;
             }
         }
-        let (counts, memory) = results.finish();
+        let (counts, memory) = shot_results.finish();
         let max_bond_dimension = match &state {
             SamplingState::Stabilizer(_) => None,
             SamplingState::Mps(tensor) => Some(tensor.max_bond_dimension()),
@@ -167,18 +261,89 @@ impl Program {
             state_bytes: state.state_bytes(),
             threads: self.threads,
             execution_mode,
+            selected_method: None,
             compilation_seconds,
             execution_seconds: started.elapsed().as_secs_f64(),
-            shots: Some(shots),
-            seed: Some(self.seed),
-            counts: Some(counts),
+            shots: self.shots,
+            seed: self.shots.map(|_| self.seed),
+            counts: plan.counts.then_some(counts),
             memory,
-            results: Default::default(),
-            snapshots: Default::default(),
-            estimates: Default::default(),
+            results: exact,
+            snapshots: observations.snapshots,
+            estimates: plan
+                .estimate_labels()
+                .zip(moments)
+                .map(|(label, stats)| (label.to_owned(), stats.finish(shots)))
+                .collect(),
             trajectory: None,
             max_bond_dimension,
+            mps_discarded_weight: (method == SimulationMethod::MatrixProductState)
+                .then_some(discarded_weight),
         })
+    }
+
+    fn evaluate_local_results(
+        &self,
+        state: &mut SamplingState,
+        results: &mut BTreeMap<String, ResultValue>,
+        budget: &mut Budget,
+    ) -> Result<(), SimError> {
+        for result in &self.results {
+            budget.take(result.label.len().saturating_add(64))?;
+            results.insert(result.label.clone(), state.query(&result.query, budget)?);
+        }
+        Ok(())
+    }
+}
+
+struct Observations<'a> {
+    positioned: Vec<f64>,
+    snapshots: BTreeMap<String, ResultValue>,
+    budget: &'a mut Budget,
+    record: bool,
+}
+
+impl Observations<'_> {
+    fn finish_estimates(
+        &self,
+        state: &mut SamplingState,
+        plan: &Plan<'_>,
+        moments: &mut [Moments],
+    ) -> Result<(), SimError> {
+        let (positioned, final_estimates) = moments.split_at_mut(self.positioned.len());
+        for (stats, &value) in positioned.iter_mut().zip(&self.positioned) {
+            stats.push(value)?;
+        }
+        for (stats, (_, observable)) in final_estimates.iter_mut().zip(&plan.estimates) {
+            stats.push(observable.evaluate_local(|pauli| state.expectation(pauli))?)?;
+        }
+        Ok(())
+    }
+
+    fn snapshot(
+        &mut self,
+        label: &str,
+        query: &Query,
+        state: &mut SamplingState,
+    ) -> Result<(), SimError> {
+        if self.record {
+            self.budget.take(label.len().saturating_add(64))?;
+            self.snapshots
+                .insert(label.to_owned(), state.query(query, self.budget)?);
+        }
+        Ok(())
+    }
+
+    fn estimate(
+        &mut self,
+        index: usize,
+        observable: &Observable,
+        state: &mut SamplingState,
+    ) -> Result<(), SimError> {
+        if self.record {
+            self.positioned[index] = observable.evaluate_local(|pauli| state.expectation(pauli))?;
+        }
+        Ok(())
     }
 }
 
@@ -187,7 +352,9 @@ fn run_steps(
     state: &mut SamplingState,
     readout: &[Option<ReadoutError>],
     rng: &mut Rng,
-    word: &mut u64,
+    word: &mut ClassicalWord,
+    observations: &mut Observations<'_>,
+    max_loop_iterations: usize,
 ) -> Result<(), SimError> {
     for step in steps {
         match step {
@@ -208,23 +375,47 @@ fn run_steps(
                     }
                 }
             }
-            Step::If {
-                mask,
-                value,
-                yes,
-                no,
-            } => {
-                let branch = if *word & mask == *value { yes } else { no };
-                run_steps(&branch.body, state, readout, rng, word)?;
+            Step::If { condition, yes, no } => {
+                let branch = if condition.evaluate(word)? { yes } else { no };
+                run_steps(
+                    &branch.body,
+                    state,
+                    readout,
+                    rng,
+                    word,
+                    observations,
+                    max_loop_iterations,
+                )?;
+            }
+            Step::While { condition, branch } => {
+                for iteration in 0.. {
+                    if condition.evaluate(word)? == 0 {
+                        break;
+                    }
+                    if iteration == max_loop_iterations {
+                        return Err(error("while loop exceeds max_loop_iterations"));
+                    }
+                    run_steps(
+                        &branch.body,
+                        state,
+                        readout,
+                        rng,
+                        word,
+                        observations,
+                        max_loop_iterations,
+                    )?;
+                }
             }
             Step::Channel(channel) => {
                 for gate in channel.sample_paulis(rng).iter().flatten() {
                     state.apply(gate)?;
                 }
             }
-            Step::Gates(_) | Step::Save(..) | Step::Estimate(..) => {
-                unreachable!("sampling methods validate their instruction set")
+            Step::Save(label, query) => observations.snapshot(label, query, state)?,
+            Step::Estimate(index, observable) => {
+                observations.estimate(*index, observable, state)?
             }
+            Step::Gates(_) => unreachable!("sampling methods use local gates"),
         }
     }
     Ok(())
@@ -235,9 +426,9 @@ fn measure(
     (qubit, bit): Measurement,
     readout: &[Option<ReadoutError>],
     rng: &mut Rng,
-    word: &mut u64,
+    word: &mut ClassicalWord,
 ) -> Result<(), SimError> {
     let value = state.measure(qubit, rng)?;
-    write_bit(word, bit, report_bit(readout, qubit, value, rng));
+    word.write(bit, report_bit(readout, qubit, value, rng));
     Ok(())
 }

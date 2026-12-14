@@ -55,6 +55,9 @@ pub struct MpsState {
     entries: usize,
     state_limit: usize,
     workspace_limit: usize,
+    max_bond: Option<usize>,
+    truncation_threshold: f64,
+    discarded_weight: f64,
 }
 
 impl MpsState {
@@ -67,6 +70,23 @@ impl MpsState {
         state_limit: usize,
         workspace_limit: usize,
     ) -> Result<Self, SimError> {
+        Self::with_truncation(qubits, state_limit, workspace_limit, None, 0.)
+    }
+
+    /// Limit retained Schmidt coefficients and optionally discard small modes.
+    ///
+    /// The threshold is the maximum fraction of squared Schmidt weight discarded
+    /// at each two-site update. A bond cap may discard additional weight.
+    pub fn with_truncation(
+        qubits: usize,
+        state_limit: usize,
+        workspace_limit: usize,
+        max_bond: Option<usize>,
+        truncation_threshold: f64,
+    ) -> Result<Self, SimError> {
+        if max_bond == Some(0) || !(0. ..=1.).contains(&truncation_threshold) {
+            return Err(error("invalid MPS bond cap or truncation threshold"));
+        }
         let bytes = payload_bytes(qubits, qubits.checked_mul(2).ok_or_else(overflow)?)?;
         if bytes > state_limit {
             return Err(error("MPS state exceeds memory limit"));
@@ -90,7 +110,25 @@ impl MpsState {
             entries: 2 * qubits,
             state_limit,
             workspace_limit,
+            max_bond,
+            truncation_threshold,
+            discarded_weight: 0.,
         })
+    }
+
+    pub(crate) fn fits_estimated_limits(
+        qubits: usize,
+        entries: usize,
+        peak: usize,
+        state_limit: usize,
+        workspace_limit: usize,
+    ) -> bool {
+        let workspace = 40usize
+            .saturating_mul(peak)
+            .saturating_mul(peak)
+            .saturating_mul(size_of::<C>());
+        payload_bytes(qubits, entries).is_ok_and(|bytes| bytes <= state_limit)
+            && workspace.max(qubits.saturating_add(3 * peak * size_of::<C>())) <= workspace_limit
     }
 
     pub fn num_qubits(&self) -> usize {
@@ -108,6 +146,11 @@ impl MpsState {
             .map(|tensor| tensor.right)
             .max()
             .unwrap_or(1)
+    }
+
+    /// Sum of discarded squared Schmidt weight fractions since the last reset.
+    pub fn discarded_weight(&self) -> f64 {
+        self.discarded_weight
     }
 
     pub fn reset_basis(&mut self, index: usize) -> Result<(), SimError> {
@@ -129,6 +172,7 @@ impl MpsState {
         }
         self.center = 0;
         self.entries = 2 * n;
+        self.discarded_weight = 0.;
         Ok(())
     }
 
@@ -269,6 +313,62 @@ impl MpsState {
         Ok(outcome)
     }
 
+    /// Contract a Pauli expectation without expanding the statevector.
+    /// The rightmost label character is logical wire zero.
+    pub fn expectation_pauli(&self, label: &str) -> Result<f64, SimError> {
+        if label.len() != self.num_qubits() {
+            return Err(error("Pauli word width differs from the register"));
+        }
+        let bond = self.max_bond_dimension();
+        let entries = bond.checked_mul(bond).ok_or_else(overflow)?;
+        self.require_workspace(
+            entries
+                .checked_mul(3 * size_of::<C>())
+                .ok_or_else(overflow)?,
+        )?;
+        let mut environment = vec![C::ZERO; entries];
+        let mut next = vec![C::ZERO; entries];
+        let mut partial = vec![C::ZERO; entries];
+        environment[0] = C::ONE;
+        for (tensor, &wire) in self.tensors.iter().zip(&self.order) {
+            let (flip, phases) = match label.as_bytes()[label.len() - 1 - wire] {
+                b'I' => (0, [C::ONE, C::ONE]),
+                b'X' => (1, [C::ONE, C::ONE]),
+                b'Y' => (1, [C::I, -C::I]),
+                b'Z' => (0, [C::ONE, -C::ONE]),
+                _ => return Err(error("invalid Pauli factor")),
+            };
+            let (l, r) = (tensor.left, tensor.right);
+            next[..r * r].fill(C::ZERO);
+            for (ket, phase) in phases.into_iter().enumerate() {
+                let bra = ket ^ flip;
+                partial[..l * r].fill(C::ZERO);
+                for i in 0..l {
+                    for j in 0..l {
+                        let coefficient = environment[i * l + j] * phase;
+                        for b in 0..r {
+                            partial[i * r + b] += coefficient * tensor.get(j, ket, b);
+                        }
+                    }
+                }
+                for a in 0..r {
+                    for i in 0..l {
+                        let coefficient = tensor.get(i, bra, a).conj();
+                        for b in 0..r {
+                            next[a * r + b] += coefficient * partial[i * r + b];
+                        }
+                    }
+                }
+            }
+            std::mem::swap(&mut next, &mut environment);
+        }
+        let value = environment[0].re;
+        if !value.is_finite() {
+            return Err(error("MPS expectation is nonfinite"));
+        }
+        Ok(value)
+    }
+
     /// Contract a single basis amplitude without allocating the full statevector.
     pub fn amplitude(&self, basis: &[bool]) -> Result<C, SimError> {
         if basis.len() != self.num_qubits() {
@@ -317,7 +417,8 @@ impl MpsState {
                 }
             }
         }
-        let factors = Factors::decompose(merged)?;
+        let mut factors = Factors::decompose(merged)?;
+        let discarded = factors.truncate(self.max_bond, self.truncation_threshold);
         let rank = factors.rank;
         let entries = self.resize_entries(left, rows, cols, rank)?;
         let mut lower = Tensor::zeros(a.left, rank);
@@ -342,6 +443,7 @@ impl MpsState {
             }
         }
         self.replace_neighbors(left, lower, upper, entries, left + 1);
+        self.discarded_weight += discarded;
         Ok(())
     }
 
@@ -486,6 +588,35 @@ struct Factors {
 }
 
 impl Factors {
+    fn truncate(&mut self, cap: Option<usize>, threshold: f64) -> f64 {
+        let cap = cap.unwrap_or(self.rank);
+        if self.rank == 1 || (cap >= self.rank && threshold == 0.) {
+            return 0.;
+        }
+        let total: f64 = self.values.iter().map(|sigma| sigma * sigma).sum();
+        let mut discarded = 0.;
+        while self.rank > 1 {
+            let sigma = self.values[self.rank - 1];
+            let next = discarded + sigma * sigma;
+            if self.rank <= cap && next > threshold * total {
+                break;
+            }
+            self.rank -= 1;
+            discarded = next;
+        }
+        if discarded != 0. {
+            let kept: f64 = self.values[..self.rank]
+                .iter()
+                .map(|sigma| sigma * sigma)
+                .sum();
+            let scale = (total / kept).sqrt();
+            for sigma in &mut self.values[..self.rank] {
+                *sigma *= scale;
+            }
+        }
+        discarded / total
+    }
+
     fn decompose(matrix: Matrix) -> Result<Self, SimError> {
         // One-sided Jacobi orthogonalizes the columns without forming MᴴM,
         // so rank-deficient complex inputs do not lose their small modes to

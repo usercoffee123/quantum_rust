@@ -1,3 +1,4 @@
+use super::classical::{ClassicalWord, format_word};
 use super::results::Budget;
 use crate::{Amplitude, Complex64, CpuExecutor, SimError, TypedStateVector, error, execution};
 use serde::{Deserialize, Serialize, Serializer, ser::SerializeSeq};
@@ -79,19 +80,18 @@ impl ReadoutGroup {
             .collect()
     }
 
-    pub fn apply(groups: &[Self], mut word: u64, rng: &mut Rng) -> u64 {
+    pub fn apply(groups: &[Self], word: &mut ClassicalWord, rng: &mut Rng) {
         for group in groups {
             let [lo, hi] = group.bits;
-            let true_word = (((word >> lo) & 1) | (((word >> hi) & 1) << 1)) as usize;
+            let true_word = usize::from(word.get(lo)) | (usize::from(word.get(hi)) << 1);
             let row = &group.cdf[true_word];
             let threshold = rng.uniform() * row[3];
             let index = row
                 .partition_point(|&value| value <= threshold)
                 .min(row.partition_point(|&value| value < row[3]));
-            write_bit(&mut word, lo, index & 1 != 0);
-            write_bit(&mut word, hi, index & 2 != 0);
+            word.write(lo, index & 1 != 0);
+            word.write(hi, index & 2 != 0);
         }
-        word
     }
 }
 
@@ -225,21 +225,16 @@ pub(super) fn report_bit(
     }
 }
 
-pub(super) fn write_bit(word: &mut u64, index: usize, value: bool) {
-    let mask = 1 << index;
-    *word = (*word & !mask) | (u64::from(value) << index);
-}
-
 pub(super) fn measure_into<A: Amplitude>(
     executor: &CpuExecutor,
     state: &mut TypedStateVector<A>,
     (qubit, bit): Measurement,
     readout: &[Option<ReadoutError>],
-    word: &mut u64,
+    word: &mut ClassicalWord,
     rng: &mut Rng,
 ) -> Result<(), SimError> {
     let measured = collapse(executor, state, qubit, rng, false)?;
-    write_bit(word, bit, report_bit(readout, qubit, measured, rng));
+    word.write(bit, report_bit(readout, qubit, measured, rng));
     Ok(())
 }
 
@@ -248,7 +243,7 @@ pub(super) fn sample_trajectory<A: Amplitude>(
     norm: f64,
     instructions: &[Measurement],
     readout: &[Option<ReadoutError>],
-    word: &mut u64,
+    word: &mut ClassicalWord,
     rng: &mut Rng,
 ) {
     // One diagonal sample preserves all qubit correlations without writing the state.
@@ -272,13 +267,13 @@ pub(super) fn sample_trajectory<A: Amplitude>(
 pub(super) fn report_basis(
     instructions: &[Measurement],
     readout: &[Option<ReadoutError>],
-    word: &mut u64,
+    word: &mut ClassicalWord,
     rng: &mut Rng,
     index: usize,
 ) {
     for &(q, c) in instructions {
         let value = report_bit(readout, q, index >> q & 1 != 0, rng);
-        write_bit(word, c, value);
+        word.write(c, value);
     }
 }
 
@@ -289,6 +284,7 @@ pub(super) fn report_basis(
 pub struct ShotMemory {
     width: usize,
     words: Vec<u64>,
+    upper: Vec<u64>,
 }
 
 impl ShotMemory {
@@ -296,30 +292,46 @@ impl ShotMemory {
         self.width
     }
 
+    /// The low 64 bits of each shot. For wider registers, see [Self::upper_words].
     pub fn words(&self) -> &[u64] {
         &self.words
+    }
+
+    /// The upper chunks for one shot, in ascending bit order from bit 64.
+    pub fn upper_words(&self, shot: usize) -> Option<&[u64]> {
+        if shot >= self.words.len() {
+            return None;
+        }
+        let stride = ClassicalWord::upper_chunks(self.width);
+        Some(&self.upper[shot * stride..(shot + 1) * stride])
     }
 }
 
 impl Serialize for ShotMemory {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        struct BitString {
+        struct BitString<'a> {
             word: u64,
             width: usize,
+            upper: &'a [u64],
         }
 
-        impl Serialize for BitString {
+        impl Serialize for BitString<'_> {
             fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                let Self { word, width } = *self;
-                serializer.collect_str(&format_args!("{word:0width$b}"))
+                let Self { word, width, upper } = *self;
+                if upper.is_empty() {
+                    serializer.collect_str(&format_args!("{word:0width$b}"))
+                } else {
+                    serializer.serialize_str(&format_word(width, word, upper))
+                }
             }
         }
 
         let mut seq = serializer.serialize_seq(Some(self.words.len()))?;
-        for &word in &self.words {
+        for (shot, &word) in self.words.iter().enumerate() {
             seq.serialize_element(&BitString {
                 word,
                 width: self.width,
+                upper: self.upper_words(shot).unwrap(),
             })?;
         }
         seq.end()
@@ -329,6 +341,7 @@ impl Serialize for ShotMemory {
 pub(super) struct ShotResults {
     width: usize,
     values: BTreeMap<u64, u64>,
+    wide_values: BTreeMap<ClassicalWord, u64>,
     memory: Option<ShotMemory>,
 }
 
@@ -338,49 +351,92 @@ impl ShotResults {
         memory_shots: Option<usize>,
         budget: &mut Budget,
     ) -> Result<Self, SimError> {
+        if width > 64 && width > budget.remaining() {
+            return Err(error("classical register exceeds result_limit_bytes"));
+        }
         let memory = if let Some(shots) = memory_shots {
             // Account for packed words and their compact JSON representation.
-            let bytes = shots
-                .checked_mul(size_of::<u64>() + width + 3)
+            let bytes = size_of::<u64>()
+                .checked_add(ClassicalWord::upper_bytes(width))
+                .and_then(|bytes| bytes.checked_add(width))
+                .and_then(|bytes| bytes.checked_add(3))
+                .and_then(|bytes| shots.checked_mul(bytes))
                 .ok_or_else(|| error("shot memory exceeds result_limit_bytes"))?;
             budget.take(bytes)?;
+            let upper_len = shots * ClassicalWord::upper_chunks(width);
             let mut words = Vec::new();
+            let mut upper = Vec::new();
             words
                 .try_reserve_exact(shots)
                 .map_err(|_| error("cannot allocate shot memory"))?;
+            upper
+                .try_reserve_exact(upper_len)
+                .map_err(|_| error("cannot allocate shot memory"))?;
             words.resize(shots, 0);
-            Some(ShotMemory { width, words })
+            upper.resize(upper_len, 0);
+            Some(ShotMemory {
+                width,
+                words,
+                upper,
+            })
         } else {
             None
         };
         Ok(Self {
             width,
             values: BTreeMap::new(),
+            wide_values: BTreeMap::new(),
             memory,
         })
     }
 
-    pub fn record(&mut self, shot: usize, word: u64, budget: &mut Budget) -> Result<(), SimError> {
-        match self.values.entry(word) {
-            Entry::Occupied(mut value) => *value.get_mut() += 1,
-            Entry::Vacant(entry) => {
-                budget.take(self.width + 128)?;
-                entry.insert(1);
+    pub fn record(
+        &mut self,
+        shot: usize,
+        word: &ClassicalWord,
+        budget: &mut Budget,
+    ) -> Result<(), SimError> {
+        if self.width <= 64 {
+            match self.values.entry(word.low) {
+                Entry::Occupied(mut entry) => *entry.get_mut() += 1,
+                Entry::Vacant(entry) => {
+                    budget.take(self.width + 128)?;
+                    entry.insert(1);
+                }
             }
+        } else if let Some(count) = self.wide_values.get_mut(word) {
+            *count += 1;
+        } else {
+            budget.take(
+                self.width
+                    .saturating_add(128)
+                    .saturating_add(word.high.len() * size_of::<u64>()),
+            )?;
+            self.wide_values.insert(word.clone(), 1);
         }
         if let Some(memory) = &mut self.memory {
-            memory.words[shot] = word;
+            memory.words[shot] = word.low;
+            let stride = ClassicalWord::upper_chunks(self.width);
+            let start = shot * stride;
+            let upper = &mut memory.upper[start..start + stride];
+            upper[..word.high.len()].copy_from_slice(&word.high);
         }
         Ok(())
     }
 
     pub fn finish(self) -> (BTreeMap<String, u64>, Option<ShotMemory>) {
         let width = self.width;
-        let counts = self
-            .values
-            .into_iter()
-            .map(|(bits, count)| (format!("{bits:0width$b}"), count))
-            .collect();
+        let counts = if width <= 64 {
+            self.values
+                .into_iter()
+                .map(|(bits, count)| (format_word(width, bits, &[]), count))
+                .collect()
+        } else {
+            self.wide_values
+                .into_iter()
+                .map(|(bits, count)| (format_word(width, bits.low, &bits.high), count))
+                .collect()
+        };
         (counts, self.memory)
     }
 }
@@ -458,17 +514,14 @@ impl TerminalSampling<'_> {
                 let flips = draw_flips(&mut rng);
                 let threshold = rng.uniform() * norm;
                 let sample = cdf.partition_point(|&p| p <= threshold).min(last);
-                let mut word = 0;
+                let mut word = ClassicalWord::default();
                 for &(q, pos, c) in &mappings {
                     let bit = ((sample >> pos) ^ (flips >> q)) & 1 != 0;
                     let value = report_bit(self.readout, q, bit, &mut rng);
-                    write_bit(&mut word, c, value);
+                    word.write(c, value);
                 }
-                results.record(
-                    shot,
-                    ReadoutGroup::apply(self.readout_groups, word, &mut rng),
-                    budget,
-                )?;
+                ReadoutGroup::apply(self.readout_groups, &mut word, &mut rng);
+                results.record(shot, &word, budget)?;
             }
             return Ok(());
         }
@@ -494,12 +547,13 @@ impl TerminalSampling<'_> {
             // Replay the noise and threshold draws instead of saving RNG state per shot.
             let index = index ^ draw_flips(&mut rng);
             rng.uniform();
-            let mut word = 0;
+            let mut word = ClassicalWord::default();
             for &(q, c) in self.instructions {
                 let value = report_bit(self.readout, q, index >> q & 1 != 0, &mut rng);
-                write_bit(&mut word, c, value);
+                word.write(c, value);
             }
-            ReadoutGroup::apply(self.readout_groups, word, &mut rng)
+            ReadoutGroup::apply(self.readout_groups, &mut word, &mut rng);
+            word
         };
         let mut sum = Sum::default();
         let mut last = 0;
@@ -510,7 +564,7 @@ impl TerminalSampling<'_> {
             }
             let total = sum.add(p);
             while let Some((_, shot)) = draws.next_if(|&(threshold, _)| threshold < total) {
-                results.record(shot, record(i, shot), budget)?;
+                results.record(shot, &record(i, shot), budget)?;
             }
             if draws.peek().is_none() {
                 return Ok(());
@@ -518,7 +572,7 @@ impl TerminalSampling<'_> {
         }
         // A positive final bin absorbs any rounding at the upper endpoint.
         for (_, shot) in draws {
-            results.record(shot, record(last, shot), budget)?;
+            results.record(shot, &record(last, shot), budget)?;
         }
         Ok(())
     }

@@ -141,9 +141,9 @@ class QiskitRustAdapterTests(unittest.TestCase):
 
         qc = QuantumCircuit(1, 1)
         qc.h(0)
-        with qc.while_loop((qc.clbits[0], 0)):
-            qc.x(0)
-        with self.assertRaisesRegex(adapter.UnsupportedInstruction, "instruction 1 .*while_loop"):
+        with qc.for_loop(range(1)):
+            qc.break_loop()
+        with self.assertRaisesRegex(adapter.UnsupportedInstruction, "instruction 1 .*for_loop.*break_loop"):
             adapter.to_program(qc, shots=1)
 
     def test_qasm2_cli_returns_seeded_counts(self):

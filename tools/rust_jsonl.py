@@ -59,11 +59,12 @@ class RustSession:
             raise value
         return value, time.perf_counter() - start
 
-    def run_batch(self, requests):
+    def run_batch(self, requests, *, response_count=None):
         """Return one response or RustRequestError per submitted request, in order."""
         requests = list(requests)
         self._write(json.dumps(requests, allow_nan=False) + '\n')
-        return [self._read() for _ in requests]
+        count = len(requests) if response_count is None else response_count
+        return [self._read() for _ in range(count)]
 
     def _write(self, encoded):
         if self._closed:

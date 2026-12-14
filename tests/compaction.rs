@@ -68,3 +68,36 @@ fn unused_readout_rules_still_undergo_validation() {
         "duplicate readout error for qubit",
     );
 }
+
+#[test]
+fn compact_noisy_feedback_with_physical_wire_indices() {
+    let request = |width, first, second| {
+        json!({
+            "schema_version": 1,
+            "num_qubits": width,
+            "num_clbits": 2,
+            "shots": 256,
+            "memory": true,
+            "seed": 42,
+            "memory_limit_bytes": 64,
+            "readout_errors": [
+                {"qubit":first, "p_1_given_0":0.1, "p_0_given_1":0.2}
+            ],
+            "instructions": [
+                {"op":"gate", "gate":{"gate":"x", "target":first}},
+                {"op":"channel", "channel":{"kind":"amplitude_damping", "target":first, "gamma":0.3}},
+                {"op":"measure", "qubit":first, "bit":0},
+                {"op":"if_else", "mask":1, "value":1, "then_instructions":[
+                    {"op":"gate", "gate":{"gate":"x", "target":second}}
+                ]},
+                {"op":"measure", "qubit":second, "bit":1}
+            ]
+        })
+    };
+    let compact = run(request(127, 97, 121));
+    let explicit = run(request(2, 0, 1));
+    assert_eq!(compact["num_qubits"], 127);
+    assert_eq!(compact["state_bytes"], 64);
+    assert_eq!(compact["counts"], explicit["counts"]);
+    assert_eq!(compact["memory"], explicit["memory"]);
+}

@@ -1,5 +1,6 @@
 use super::measurement::Sum;
 use crate::{Amplitude, Complex64, SimError, TypedStateVector, error};
+use base64::{Engine, encoded_len, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -13,9 +14,20 @@ pub struct ResultRequest {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Query {
     Statevector,
-    Amplitudes { indices: Vec<usize> },
-    Probabilities { qubits: Vec<usize> },
-    Expectation { terms: Vec<PauliTerm> },
+    PackedStatevector,
+    DensityMatrix {
+        #[serde(default)]
+        qubits: Option<Vec<usize>>,
+    },
+    Amplitudes {
+        indices: Vec<usize>,
+    },
+    Probabilities {
+        qubits: Vec<usize>,
+    },
+    Expectation {
+        terms: Vec<PauliTerm>,
+    },
     NormSquared,
 }
 
@@ -44,7 +56,7 @@ pub struct Estimate {
     pub samples: usize,
 }
 
-pub(super) struct Observable(Vec<PauliMask>);
+pub(super) struct Observable(Vec<PauliMask>, Vec<PauliTerm>);
 
 #[derive(Default)]
 pub(super) struct Moments {
@@ -90,7 +102,12 @@ fn one() -> f64 {
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum ResultValue {
+    DensityMatrix(Vec<Vec<[f64; 2]>>),
     Amplitudes(Vec<[f64; 2]>),
+    PackedStatevector {
+        encoding: &'static str,
+        data: String,
+    },
     Probabilities(Vec<f64>),
     Scalar(f64),
 }
@@ -100,6 +117,10 @@ pub(super) struct Budget(usize);
 impl Budget {
     pub fn new(bytes: usize) -> Self {
         Self(bytes)
+    }
+
+    pub fn remaining(&self) -> usize {
+        self.0
     }
 
     pub fn take(&mut self, bytes: usize) -> Result<(), SimError> {
@@ -117,12 +138,15 @@ impl Query {
             Self::Amplitudes { indices } if indices.iter().any(|&i| i >= 1 << n) => {
                 Err(error("amplitude index outside state"))
             }
-            Self::Probabilities { qubits } => {
+            Self::Probabilities { qubits }
+            | Self::DensityMatrix {
+                qubits: Some(qubits),
+            } => {
                 let mut seen = 0usize;
                 for &q in qubits {
                     if q >= n || seen & (1 << q) != 0 {
                         return Err(error(
-                            "probability qubits must be distinct and within the register",
+                            "query qubits must be distinct and within the register",
                         ));
                     }
                     seen |= 1 << q;
@@ -145,10 +169,14 @@ impl Query {
         };
         // Charge conservative per-element estimates before allocating output.
         let value = match self {
+            Self::DensityMatrix { .. } => {
+                return Err(error("density matrix requires the density_matrix method"));
+            }
             Self::Statevector => {
                 budget.take(state.data.len().saturating_mul(96))?;
                 ResultValue::Amplitudes(state.data.iter().copied().map(pair).collect())
             }
+            Self::PackedStatevector => packed_statevector(state, budget)?,
             Self::Amplitudes { indices } => {
                 budget.take(indices.len().saturating_mul(96))?;
                 ResultValue::Amplitudes(indices.iter().map(|&i| pair(state.data[i])).collect())
@@ -179,6 +207,39 @@ impl Query {
     }
 }
 
+fn packed_statevector<A: Amplitude>(
+    state: &TypedStateVector<A>,
+    budget: &mut Budget,
+) -> Result<ResultValue, SimError> {
+    const AMPLITUDE_BYTES: usize = 2 * size_of::<f64>();
+    const CHUNK_AMPLITUDES: usize = 192; // A multiple of three avoids intermediate base64 padding.
+    let capacity = state
+        .data
+        .len()
+        .checked_mul(AMPLITUDE_BYTES)
+        .and_then(|bytes| encoded_len(bytes, true))
+        .ok_or_else(|| error("packed statevector size overflows address space"))?;
+    budget.take(capacity)?;
+
+    let mut data = String::new();
+    data.try_reserve_exact(capacity)
+        .map_err(|err| error(format!("cannot allocate packed statevector: {err}")))?;
+    let mut bytes = [0; CHUNK_AMPLITUDES * AMPLITUDE_BYTES];
+    for chunk in state.data.chunks(CHUNK_AMPLITUDES) {
+        for (&amplitude, packed) in chunk.iter().zip(bytes.chunks_exact_mut(AMPLITUDE_BYTES)) {
+            let z = amplitude.as_complex64();
+            let (real, imaginary) = packed.split_at_mut(size_of::<f64>());
+            real.copy_from_slice(&z.re.to_le_bytes());
+            imaginary.copy_from_slice(&z.im.to_le_bytes());
+        }
+        STANDARD.encode_string(&bytes[..chunk.len() * AMPLITUDE_BYTES], &mut data);
+    }
+    Ok(ResultValue::PackedStatevector {
+        encoding: "complex_f64_le_base64",
+        data,
+    })
+}
+
 impl Observable {
     pub fn validate(terms: &[PauliTerm], n: usize) -> Result<(), SimError> {
         if terms.iter().any(|t| {
@@ -197,7 +258,46 @@ impl Observable {
     }
 
     pub fn new(terms: &[PauliTerm]) -> Self {
-        Self(terms.iter().map(PauliMask::new).collect())
+        Self(terms.iter().map(PauliMask::new).collect(), Vec::new())
+    }
+
+    pub(super) fn for_method(terms: &[PauliTerm], method: super::SimulationMethod) -> Self {
+        if matches!(
+            method,
+            super::SimulationMethod::Stabilizer | super::SimulationMethod::MatrixProductState
+        ) {
+            Self(Vec::new(), terms.to_vec())
+        } else {
+            Self::new(terms)
+        }
+    }
+
+    pub(super) fn evaluate_local(
+        &self,
+        expectation: impl FnMut(&str) -> Result<f64, SimError>,
+    ) -> Result<f64, SimError> {
+        weighted_expectation(&self.1, expectation)
+    }
+
+    pub(super) fn evaluate_density(
+        &self,
+        dimension: usize,
+        data: &[Complex64],
+    ) -> Result<f64, SimError> {
+        let mut total = Sum::default();
+        for term in &self.0 {
+            let mut sum = Sum::default();
+            for index in 0..dimension {
+                let rho = data[index * dimension + (index ^ term.flip)];
+                sum.add(signed_probability(index, term.sign, (term.phase * rho).re));
+            }
+            total.add(term.weight * sum.get());
+        }
+        if total.get().is_finite() {
+            Ok(total.get())
+        } else {
+            Err(error("Pauli expectation overflows"))
+        }
     }
 
     pub fn evaluate<A: Amplitude>(
@@ -253,6 +353,21 @@ impl Observable {
         } else {
             Err(error("Pauli expectation overflows"))
         }
+    }
+}
+
+pub(super) fn weighted_expectation(
+    terms: &[PauliTerm],
+    mut expectation: impl FnMut(&str) -> Result<f64, SimError>,
+) -> Result<f64, SimError> {
+    let mut total = Sum::default();
+    for term in terms {
+        total.add(term.weight * expectation(&term.pauli)?);
+    }
+    if total.get().is_finite() {
+        Ok(total.get())
+    } else {
+        Err(error("Pauli expectation overflows"))
     }
 }
 

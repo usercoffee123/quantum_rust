@@ -1,10 +1,11 @@
+use qiskit_rust::program::{ParameterBinding, Program, ProgramOutput};
 use qiskit_rust::{
     Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuPools, Gate,
     Precision, SimError, TypedStateVector,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Value, json, value::RawValue};
 use std::{
     io::{self, BufRead, BufWriter, Write},
     path::PathBuf,
@@ -162,7 +163,12 @@ fn run<A: Amplitude>(
 #[serde(untagged)]
 enum Response {
     Legacy(Value),
-    Program(Box<qiskit_rust::program::ProgramOutput>),
+    Program(Box<ProgramOutput>),
+    Prepared {
+        #[serde(flatten)]
+        output: Box<ProgramOutput>,
+        prepared_parameter_bind: bool,
+    },
 }
 
 fn process(line: &str, pools: &mut CpuPools) -> Result<Response, Box<dyn std::error::Error>> {
@@ -193,6 +199,59 @@ fn process(line: &str, pools: &mut CpuPools) -> Result<Response, Box<dyn std::er
     }
     .map(Response::Legacy)
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreparedRequest<'a> {
+    #[serde(borrow)]
+    prepared_program: &'a RawValue,
+    rotation_instructions: Vec<usize>,
+    #[serde(borrow)]
+    bindings: Vec<&'a RawValue>,
+}
+
+fn write_request(
+    line: &str,
+    pools: &mut CpuPools,
+    mut write: impl FnMut(Result<Response, Box<dyn std::error::Error>>) -> io::Result<()>,
+) -> io::Result<()> {
+    if line.contains("\"prepared_program\"")
+        && let Ok(request) = serde_json::from_str::<PreparedRequest<'_>>(line)
+    {
+        if request.bindings.is_empty() {
+            return write(Err("prepared sweep requires at least one binding".into()));
+        }
+        let program = match serde_json::from_str::<Program>(request.prepared_program.get()) {
+            Ok(program) => program,
+            Err(err) => {
+                for _ in &request.bindings {
+                    write(Err(err.to_string().into()))?;
+                }
+                return Ok(());
+            }
+        };
+        let bindings = request.bindings.into_iter().map(|row| {
+            serde_json::from_str::<ParameterBinding>(row.get())
+                .map_err(|err| SimError(err.to_string()))
+        });
+        return program.run_parameter_sweep(
+            &request.rotation_instructions,
+            bindings,
+            pools,
+            |result| {
+                write(
+                    result
+                        .map(|output| Response::Prepared {
+                            output: Box::new(output),
+                            prepared_parameter_bind: true,
+                        })
+                        .map_err(Into::into),
+                )
+            },
+        );
+    }
+    write(process(line, pools))
+}
+
 fn main() {
     let mut failed = false;
     let mut pools = CpuPools::default();
@@ -211,14 +270,14 @@ fn main() {
         };
         let result = match line {
             Ok(line) if line.trim_start().starts_with('[') => {
-                match serde_json::from_str::<Vec<&serde_json::value::RawValue>>(&line) {
+                match serde_json::from_str::<Vec<&RawValue>>(&line) {
                     Ok(batch) => batch
                         .into_iter()
-                        .try_for_each(|item| write(process(item.get(), &mut pools))),
+                        .try_for_each(|item| write_request(item.get(), &mut pools, &mut write)),
                     Err(e) => write(Err(e.into())),
                 }
             }
-            Ok(line) => write(process(&line, &mut pools)),
+            Ok(line) => write_request(&line, &mut pools, &mut write),
             Err(e) => write(Err(e.into())),
         };
         if result.and_then(|_| out.flush()).is_err() {

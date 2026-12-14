@@ -1,8 +1,9 @@
 //! Share exact statevectors among shots with the same execution history.
 
+use super::classical::{ClassicalWord, Condition};
 use super::kraus::{Operator, Outcomes};
 use super::measurement::{
-    Rng, Sum, apply_outcome, draw_outcome, report_basis, report_bit, split, valid_norm, write_bit,
+    Rng, Sum, apply_outcome, draw_outcome, report_basis, report_bit, split, valid_norm,
 };
 use super::noise::DampingOutcome;
 use super::trajectory::{Runner, TrajectoryExecution, apply_phase};
@@ -22,7 +23,12 @@ impl Schedule {
     pub fn new(program: &Program, plan: &Plan<'_>, state_bytes: usize) -> Option<Self> {
         let shots = program.shots?;
         let max_states = (program.memory_limit_bytes / state_bytes).min(shots);
-        if !plan.dynamic || shots < 2 || max_states < 2 || !program.results.is_empty() {
+        if !plan.dynamic
+            || plan.has_loop
+            || shots < 2
+            || max_states < 2
+            || !program.results.is_empty()
+        {
             return None;
         }
         let (node_count, max_scratch) = requirements(&plan.body);
@@ -33,7 +39,8 @@ impl Schedule {
         let per_shot = plan
             .estimate_count()
             .checked_mul(size_of::<f64>())?
-            .checked_add(size_of::<Shot>())?;
+            .checked_add(size_of::<Shot>())?
+            .checked_add(ClassicalWord::upper_bytes(program.num_clbits))?;
         let per_state =
             size_of::<TypedStateVector<Complex64>>() + size_of::<Job>() + size_of::<usize>();
         let max_states = max_states
@@ -50,12 +57,34 @@ impl Schedule {
         })
     }
 
+    pub fn automatic(program: &Program, plan: &Plan<'_>, state_bytes: usize) -> Option<Self> {
+        let schedule = Self::new(program, plan, state_bytes)?;
+        if state_bytes < (64 << 10)
+            || schedule.batch < 16
+            || !matches!(
+                program.trajectory_parallelism,
+                super::TrajectoryParallelism::Auto
+            )
+        {
+            return None;
+        }
+        let histories = history_bound(&plan.body, plan);
+        // Require at least four shots per possible history and worker on average.
+        // This leaves room for forks, shot grouping, and trajectory shot parallelism.
+        (histories <= schedule.max_states
+            && histories
+                .saturating_mul(program.threads.max(1))
+                .saturating_mul(4)
+                <= schedule.batch)
+            .then_some(schedule)
+    }
+
     pub fn run<A: Amplitude>(
         &self,
         runner: &Runner<'_, A>,
         executor: &CpuExecutor,
         state: &mut TypedStateVector<A>,
-        mut observe: impl FnMut(usize, u64, &[f64]) -> Result<(), SimError>,
+        mut observe: impl FnMut(usize, &ClassicalWord, &[f64]) -> Result<(), SimError>,
     ) -> Result<TrajectoryExecution, SimError> {
         debug_assert!(runner.checkpoint.is_none());
         let mut nodes = Vec::with_capacity(self.node_count);
@@ -74,7 +103,7 @@ impl Schedule {
             shots.extend((0..len).map(|index| Shot {
                 index,
                 rng: Rng::for_shot(runner.seed, first + index),
-                word: 0,
+                word: ClassicalWord::default(),
                 key: 0,
                 threshold: 0.,
             }));
@@ -104,7 +133,7 @@ impl Schedule {
             shots.sort_unstable_by_key(|shot| shot.index);
             for shot in &shots {
                 let index = shot.index * count;
-                observe(first + shot.index, shot.word, &rows[index..index + count])?;
+                observe(first + shot.index, &shot.word, &rows[index..index + count])?;
             }
         }
 
@@ -122,14 +151,49 @@ impl Schedule {
 enum Node<'p, 'a> {
     Apply(&'p Step<'a>),
     Conditional {
-        mask: u64,
-        value: u64,
+        condition: &'p Condition<'a>,
         otherwise: usize,
     },
     Reset(usize),
     Prepare(&'a [usize], &'a InitialState),
     Phase(f64),
     Jump(usize),
+}
+
+fn history_bound(steps: &[Step<'_>], plan: &Plan<'_>) -> usize {
+    steps.iter().fold(1usize, |histories, step| {
+        let outcomes = match step {
+            Step::Gates(_) | Step::Estimate(..) => 1,
+            Step::Measure((qubit, _)) => {
+                if plan.readout[*qubit].is_some() {
+                    4
+                } else {
+                    2
+                }
+            }
+            Step::Reset(_) => 2,
+            Step::Initialize(targets, _) => 1usize
+                .checked_shl(targets.len().try_into().unwrap_or(u32::MAX))
+                .unwrap_or(usize::MAX),
+            Step::Channel(Channel::Pauli { x, y, z, .. }) => [*x, *y, *z, 1. - (x + y + z)]
+                .into_iter()
+                .filter(|p| *p > 0.)
+                .count(),
+            Step::Channel(Channel::PauliPair { terms, .. }) => {
+                terms.iter().filter(|term| term.probability > 0.).count()
+            }
+            Step::Channel(
+                Channel::AmplitudeDamping { gamma, .. } | Channel::PhaseDamping { gamma, .. },
+            ) => 1 + usize::from(*gamma != 0.),
+            Step::Channel(Channel::Kraus { operators, .. }) => operators.len(),
+            Step::If { yes, no, .. } => {
+                history_bound(&yes.body, plan).max(history_bound(&no.body, plan))
+            }
+            // Unknown control and output instructions use the ordinary scheduler.
+            _ => usize::MAX,
+        };
+        histories.saturating_mul(outcomes.max(1))
+    })
 }
 
 fn requirements(steps: &[Step<'_>]) -> (usize, usize) {
@@ -164,12 +228,7 @@ fn requirements(steps: &[Step<'_>]) -> (usize, usize) {
 fn compile<'p, 'a>(steps: &'p [Step<'a>], nodes: &mut Vec<Node<'p, 'a>>) {
     for step in steps {
         match step {
-            Step::If {
-                mask,
-                value,
-                yes,
-                no,
-            } => {
+            Step::If { condition, yes, no } => {
                 let start = nodes.len();
                 nodes.push(Node::Jump(0));
                 compile(&yes.body, nodes);
@@ -177,8 +236,7 @@ fn compile<'p, 'a>(steps: &'p [Step<'a>], nodes: &mut Vec<Node<'p, 'a>>) {
                 let jump = nodes.len();
                 nodes.push(Node::Jump(0));
                 nodes[start] = Node::Conditional {
-                    mask: *mask,
-                    value: *value,
+                    condition,
                     otherwise: nodes.len(),
                 };
                 compile(&no.body, nodes);
@@ -198,7 +256,7 @@ fn compile<'p, 'a>(steps: &'p [Step<'a>], nodes: &mut Vec<Node<'p, 'a>>) {
 struct Shot {
     index: usize,
     rng: Rng,
-    word: u64,
+    word: ClassicalWord,
     key: usize,
     threshold: f64,
 }
@@ -296,8 +354,7 @@ enum Event<'a> {
         operators: &'a [Operator],
     },
     Conditional {
-        mask: u64,
-        value: u64,
+        condition: &'a Condition<'a>,
         otherwise: usize,
     },
 }
@@ -342,8 +399,8 @@ impl<'a> Event<'a> {
         }
     }
 
-    fn draw(&self, shot: &mut Shot, plan: &Plan<'_>) -> usize {
-        match self {
+    fn draw(&self, shot: &mut Shot, plan: &Plan<'_>) -> Result<usize, SimError> {
+        Ok(match self {
             Self::Measure {
                 qubit,
                 bit,
@@ -353,15 +410,15 @@ impl<'a> Event<'a> {
                 let outcome = draw_outcome(*probabilities, *norm, &mut shot.rng);
                 if let Some(bit) = bit {
                     let reported = report_bit(&plan.readout, *qubit, outcome, &mut shot.rng);
-                    write_bit(&mut shot.word, *bit, reported);
+                    shot.word.write(*bit, reported);
                 }
                 usize::from(outcome)
             }
             Self::Damping { outcome, .. } => usize::from(outcome.draw(&mut shot.rng)),
             Self::Pauli(channel) => channel.sample_pauli_outcome(&mut shot.rng),
             Self::Kraus { outcome, .. } => outcome.draw(&mut shot.rng),
-            Self::Conditional { mask, value, .. } => usize::from(shot.word & mask == *value),
-        }
+            Self::Conditional { condition, .. } => usize::from(condition.evaluate(&shot.word)?),
+        })
     }
 
     fn apply<A: Amplitude>(
@@ -437,12 +494,10 @@ impl<A: Amplitude> Batch<'_, '_, '_, '_, A> {
                 Node::Reset(qubit) => Some(Event::measure(state, qubit, None)?),
                 Node::Apply(Step::Channel(channel)) => Event::channel(state, channel)?,
                 Node::Conditional {
-                    mask,
-                    value,
+                    condition,
                     otherwise,
                 } => Some(Event::Conditional {
-                    mask,
-                    value,
+                    condition,
                     otherwise,
                 }),
                 Node::Prepare(targets, initial) => {
@@ -469,7 +524,7 @@ impl<A: Amplitude> Batch<'_, '_, '_, '_, A> {
             };
             if let Some(event) = event {
                 for shot in &mut *shots {
-                    shot.key = event.draw(shot, self.runner.plan);
+                    shot.key = event.draw(shot, self.runner.plan)?;
                 }
                 let key = shots[0].key;
                 if shots.iter().all(|shot| shot.key == key) {

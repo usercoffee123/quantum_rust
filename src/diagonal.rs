@@ -172,3 +172,180 @@ impl PhaseBatch {
         }
     }
 }
+
+struct PhaseTerm {
+    mask: usize,
+    phases: [C; 2],
+    parity: bool,
+}
+
+impl PhaseTerm {
+    fn at(&self, index: usize) -> C {
+        let bits = index & self.mask;
+        let on = if self.parity {
+            bits.count_ones() & 1 == 1
+        } else {
+            bits == self.mask
+        };
+        self.phases[usize::from(on)]
+    }
+}
+
+/// A diagonal block containing Z-string rotations produced by CNOT conjugation.
+pub(crate) struct ParityPhaseBatch {
+    source: Vec<Gate>,
+    tile: usize,
+    cross_wires: Vec<usize>,
+    tables: Vec<C>,
+    high: Vec<PhaseTerm>,
+}
+
+pub(crate) fn parity_rotation(gates: &[Gate]) -> Option<(usize, &Gate)> {
+    let [
+        Gate::Cx { control, target },
+        rotation @ Gate::Rz { target: wire, .. },
+        Gate::Cx {
+            control: end_control,
+            target: end_target,
+        },
+        ..,
+    ] = gates
+    else {
+        return None;
+    };
+    if target != wire || control != end_control || target != end_target {
+        return None;
+    }
+    Some(((1 << control) | (1 << target), rotation))
+}
+
+impl ParityPhaseBatch {
+    pub(crate) fn new(source: &[Gate], n: usize) -> Option<Self> {
+        let mut terms = Vec::new();
+        let mut remaining = source;
+        while let Some(gate) = remaining.first() {
+            let term = if let Some((mask, rotation)) = parity_rotation(remaining) {
+                remaining = &remaining[3..];
+                let matrix = rotation.matrix();
+                PhaseTerm {
+                    mask,
+                    phases: [matrix[0][0], matrix[1][1]],
+                    parity: true,
+                }
+            } else {
+                remaining = &remaining[1..];
+                let mask = 1 << gate.target();
+                if let Gate::Cz { control, .. } = gate {
+                    PhaseTerm {
+                        mask: mask | (1 << control),
+                        phases: [C::ONE, -C::ONE],
+                        parity: false,
+                    }
+                } else {
+                    let matrix = gate.matrix();
+                    PhaseTerm {
+                        mask,
+                        phases: [matrix[0][0], matrix[1][1]],
+                        parity: false,
+                    }
+                }
+            };
+            terms.push(term);
+        }
+        let tile = 1 << n.min(TABLE_BITS);
+        let low_mask = tile - 1;
+        let (high, local): (Vec<_>, Vec<_>) = terms
+            .into_iter()
+            .partition(|term| term.mask & low_mask == 0);
+        let cross_mask = local
+            .iter()
+            .fold(0, |mask, term| mask | (term.mask & !low_mask));
+        // Bound this lookup even for dense all-to-all patterns. The ordinary planner
+        // remains available when the number of cross-tile patterns is too large.
+        if cross_mask.count_ones() > 4 {
+            return None;
+        }
+        let cross_wires: Vec<_> = (TABLE_BITS..n)
+            .filter(|wire| cross_mask & (1 << wire) != 0)
+            .collect();
+        let mut tables = vec![C::ONE; tile << cross_wires.len()];
+        for (pattern, table) in tables.chunks_exact_mut(tile).enumerate() {
+            let base = cross_wires
+                .iter()
+                .enumerate()
+                .fold(0, |base, (bit, &wire)| {
+                    base | (((pattern >> bit) & 1) << wire)
+                });
+            for term in &local {
+                for (index, phase) in table.iter_mut().enumerate() {
+                    *phase *= term.at(base | index);
+                }
+            }
+        }
+        Some(Self {
+            source: source.to_vec(),
+            tile,
+            cross_wires,
+            tables,
+            high,
+        })
+    }
+
+    #[cfg(feature = "layout-experiment")]
+    pub(crate) fn layout_plan(&self) -> serde_json::Value {
+        let pairs = |z: C| [z.re, z.im];
+        serde_json::json!({
+            "kind": "parity_phase_batch",
+            "tile": self.tile,
+            "cross_wires": self.cross_wires,
+            "tables": self.tables.iter().copied().map(pairs).collect::<Vec<_>>(),
+            "high": self.high.iter().map(|term| serde_json::json!({
+                "mask": term.mask, "phases": term.phases.map(pairs), "parity": term.parity,
+            })).collect::<Vec<_>>(),
+        })
+    }
+
+    pub(crate) fn apply<A: Amplitude>(&self, data: &mut [A], parallel: bool) {
+        if A::PRECISION == Precision::F16 {
+            for gate in &self.source {
+                execution::apply(data, gate, parallel);
+            }
+            return;
+        }
+        let tables: Vec<_> = self.tables.iter().copied().map(A::coefficient).collect();
+        let apply_tile = |index: usize, chunk: &mut [A]| {
+            let base = index * self.tile;
+            let pattern = self
+                .cross_wires
+                .iter()
+                .enumerate()
+                .fold(0, |pattern, (bit, &wire)| {
+                    pattern | (((base >> wire) & 1) << bit)
+                });
+            let table = &tables[pattern * self.tile..][..self.tile];
+            if self.high.is_empty() {
+                for (amplitude, &phase) in chunk.iter_mut().zip(table) {
+                    *amplitude = A::store(phase * amplitude.load());
+                }
+            } else {
+                let phase = self
+                    .high
+                    .iter()
+                    .fold(C::ONE, |phase, term| phase * term.at(base));
+                let phase = A::coefficient(phase);
+                for (amplitude, &local) in chunk.iter_mut().zip(table) {
+                    *amplitude = A::store((phase * local) * amplitude.load());
+                }
+            }
+        };
+        if parallel {
+            data.par_chunks_mut(self.tile)
+                .enumerate()
+                .for_each(|(index, chunk)| apply_tile(index, chunk));
+        } else {
+            for (index, chunk) in data.chunks_mut(self.tile).enumerate() {
+                apply_tile(index, chunk);
+            }
+        }
+    }
+}

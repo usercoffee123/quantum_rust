@@ -181,3 +181,34 @@ fn fusion_flag_executes_fused_blocks_independently_of_cx_optimization() {
         }
     }
 }
+
+#[test]
+fn prepared_sweep_streams_rows_including_a_rejected_binding() {
+    let sweep = json!({
+        "prepared_program": {
+            "schema_version": 1, "num_qubits": 4, "num_clbits": 1, "shots": 3,
+            "instructions": [
+                {"op": "gate", "gate": {"gate": "ry", "target": 3, "theta": 0.0}},
+                {"op": "measure", "qubit": 3, "bit": 0}
+            ]
+        },
+        "rotation_instructions": [0],
+        "bindings": [
+            {"angles": [0], "phase": 0, "seed": 7},
+            {"angles": [], "phase": 0, "seed": 8},
+            {"angles": [std::f64::consts::PI], "phase": 0, "seed": 9}
+        ]
+    });
+    let legacy = json!({"num_qubits": 1, "gates": [{"gate": "x", "target": 0}]});
+    let (ok, rows) = run(&format!("{}\n", json!([sweep, legacy])));
+    assert!(!ok);
+    assert_eq!(rows.len(), 4);
+    assert_eq!(rows[0]["prepared_parameter_bind"], true);
+    assert_eq!(rows[0]["num_qubits"], 4);
+    assert_eq!(rows[0]["state_bytes"], 32);
+    assert_eq!(rows[0]["counts"], json!({"0": 3}));
+    assert!(rows[1]["error"].is_string());
+    assert_eq!(rows[2]["counts"], json!({"1": 3}));
+    assert_eq!(rows[2]["seed"], 9);
+    assert_eq!(rows[3]["amplitudes"][1], json!([1.0, 0.0]));
+}

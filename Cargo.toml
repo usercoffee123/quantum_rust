@@ -9,6 +9,7 @@ license = "Apache-2.0"
 layout-experiment = []
 
 [dependencies]
+base64 = "0.22.1"
 half = "2.7"
 num-complex = { version = "0.4", features = ["serde"] }
 num-traits = "0.2"

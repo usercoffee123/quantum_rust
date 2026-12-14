@@ -1,8 +1,9 @@
+use super::classical::ClassicalWord;
 use super::measurement::{Rng, collapse, measure_into, sample_trajectory, valid_norm};
 use super::{Channel, InitialState, Plan, Program, Query, Step};
 use crate::{
     Amplitude, Complex16, Complex32, Complex64, CpuExecutor, CpuPools, Precision, SimError,
-    TypedStateVector,
+    TypedStateVector, error,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -56,10 +57,16 @@ impl Schedule {
                     && gates.stats().execution_operations > 0);
         // Charge state payloads to the state budget and in-flight result rows to
         // workspace. The public result budget is consumed only in shot order.
+        let word_bytes = if program.num_clbits <= 64 {
+            size_of::<u64>()
+        } else {
+            size_of::<ClassicalWord>()
+                .saturating_add(ClassicalWord::upper_bytes(program.num_clbits))
+        };
         let row_bytes = plan
             .estimate_count()
             .saturating_mul(size_of::<f64>())
-            .saturating_add(size_of::<u64>());
+            .saturating_add(word_bytes);
         let rows = program.workspace_limit_bytes / row_bytes;
         let available_workers = program
             .threads
@@ -165,6 +172,7 @@ fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
                 })
                 .max_by_key(|(s, g)| s + g)
                 .expect("a conditional has two branches"),
+            Step::While { branch, .. } => state_passes(&branch.body),
             Step::Save(..) => (0, 0), // Dynamic saves can run only for a single shot.
             Step::Estimate(..) => (2, 0),
         };
@@ -175,6 +183,7 @@ fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
 #[cfg(test)]
 mod schedule_tests {
     use super::*;
+    use crate::program::SimulationMethod;
     use serde_json::json;
 
     const STATE_BYTES: usize = 64 << 20;
@@ -199,17 +208,17 @@ mod schedule_tests {
     #[test]
     fn auto_can_use_large_states_within_both_budgets() {
         let mut program: Program = serde_json::from_value(request()).unwrap();
-        let plan = program.plan().unwrap();
+        let plan = program.plan(SimulationMethod::Statevector).unwrap();
         let schedule = Schedule::new(&program, &plan, STATE_BYTES);
         assert!(schedule.prefix);
         assert_eq!(schedule.workers, 3);
 
         program.memory_limit_bytes = 3 * STATE_BYTES;
-        let plan = program.plan().unwrap();
+        let plan = program.plan(SimulationMethod::Statevector).unwrap();
         assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 2);
 
         program.workspace_limit_bytes = size_of::<u64>();
-        let plan = program.plan().unwrap();
+        let plan = program.plan(SimulationMethod::Statevector).unwrap();
         assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 1);
     }
 
@@ -223,8 +232,30 @@ mod schedule_tests {
             (0..160).map(|_| json!({"op": "gate", "gate": {"gate": "s", "target": 0}})),
         );
         let program: Program = serde_json::from_value(request).unwrap();
-        let plan = program.plan().unwrap();
+        let plan = program.plan(SimulationMethod::Statevector).unwrap();
         assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 1);
+    }
+}
+
+enum ShotWords {
+    Narrow(Vec<u64>),
+    Wide(Vec<ClassicalWord>),
+}
+
+impl ShotWords {
+    fn new(width: usize, len: usize) -> Self {
+        if width <= 64 {
+            Self::Narrow(vec![0; len])
+        } else {
+            Self::Wide(vec![ClassicalWord::default(); len])
+        }
+    }
+
+    fn set(&mut self, index: usize, word: ClassicalWord) {
+        match self {
+            Self::Narrow(words) => words[index] = word.low,
+            Self::Wide(words) => words[index] = word,
+        }
     }
 }
 
@@ -245,7 +276,7 @@ impl<A: Amplitude> Runner<'_, A> {
         shot: usize,
         observations: &mut [f64],
         mut save: impl FnMut(&str, &Query, &TypedStateVector<A>) -> Result<(), SimError>,
-    ) -> Result<u64, SimError> {
+    ) -> Result<ClassicalWord, SimError> {
         let body = if let Some(checkpoint) = self.checkpoint {
             state.data.copy_from_slice(&checkpoint.data);
             &self.plan.body[1..]
@@ -253,7 +284,7 @@ impl<A: Amplitude> Runner<'_, A> {
             self.initial.prepare(self.phase, state);
             &self.plan.body
         };
-        let mut word = 0u64;
+        let mut word = ClassicalWord::default();
         let mut rng = Rng::for_shot(self.seed, shot);
         let readout = &self.plan.readout;
         self.run_steps(
@@ -302,7 +333,7 @@ impl<A: Amplitude> Runner<'_, A> {
         body: &[Step<'_>],
         executor: &CpuExecutor,
         state: &mut TypedStateVector<A>,
-        word: &mut u64,
+        word: &mut ClassicalWord,
         rng: &mut Rng,
         observations: &mut [f64],
         save: &mut impl FnMut(&str, &Query, &TypedStateVector<A>) -> Result<(), SimError>,
@@ -320,15 +351,30 @@ impl<A: Amplitude> Runner<'_, A> {
                 Step::Initialize(targets, initial) => {
                     super::initialize::apply(executor, state, targets, initial, rng)?;
                 }
-                Step::If {
-                    mask,
-                    value,
-                    yes,
-                    no,
-                } => {
-                    let branch = if *word & mask == *value { yes } else { no };
+                Step::If { condition, yes, no } => {
+                    let branch = if condition.evaluate(word)? { yes } else { no };
                     self.run_steps(&branch.body, executor, state, word, rng, observations, save)?;
                     apply_phase(state, branch.phase);
+                }
+                Step::While { condition, branch } => {
+                    for iteration in 0.. {
+                        if condition.evaluate(word)? == 0 {
+                            break;
+                        }
+                        if iteration == self.plan.max_loop_iterations {
+                            return Err(error("while loop exceeds max_loop_iterations"));
+                        }
+                        self.run_steps(
+                            &branch.body,
+                            executor,
+                            state,
+                            word,
+                            rng,
+                            observations,
+                            save,
+                        )?;
+                        apply_phase(state, branch.phase);
+                    }
                 }
                 Step::Save(label, query) => save(label, query, state)?,
                 Step::Estimate(index, observable) => {
@@ -348,7 +394,8 @@ impl<A: Amplitude> Runner<'_, A> {
         serial: &CpuExecutor,
         first_state: &mut TypedStateVector<A>,
         shots: usize,
-        mut observe: impl FnMut(usize, u64, &[f64]) -> Result<(), SimError>,
+        width: usize,
+        mut observe: impl FnMut(usize, &ClassicalWord, &[f64]) -> Result<(), SimError>,
     ) -> Result<(), SimError> {
         let mut other_states = (1..schedule.workers)
             .map(|_| {
@@ -366,7 +413,7 @@ impl<A: Amplitude> Runner<'_, A> {
             .map(|state| {
                 (
                     state,
-                    vec![0u64; per_worker],
+                    ShotWords::new(width, per_worker),
                     vec![0.; per_worker * estimates],
                 )
             })
@@ -381,8 +428,8 @@ impl<A: Amplitude> Runner<'_, A> {
                     .try_for_each(|(lane, (state, words, values))| {
                         let offset = lane * per_worker;
                         let len = len.saturating_sub(offset).min(per_worker);
-                        for (i, word) in words[..len].iter_mut().enumerate() {
-                            *word = self.run_one(
+                        for i in 0..len {
+                            let word = self.run_one(
                                 serial,
                                 state,
                                 first + offset + i,
@@ -393,6 +440,7 @@ impl<A: Amplitude> Runner<'_, A> {
                                     )
                                 },
                             )?;
+                            words.set(i, word);
                         }
                         Ok::<(), SimError>(())
                     })
@@ -400,8 +448,19 @@ impl<A: Amplitude> Runner<'_, A> {
             // Keep the original shot order for budget checks and bit-for-bit Welford reduction.
             for (lane, (_, words, values)) in lanes.iter().enumerate() {
                 let len = len.saturating_sub(lane * per_worker).min(per_worker);
-                for (i, &word) in words[..len].iter().enumerate() {
+                for i in 0..len {
                     let shot = first + lane * per_worker + i;
+                    let narrow;
+                    let word = match words {
+                        ShotWords::Narrow(words) => {
+                            narrow = ClassicalWord {
+                                low: words[i],
+                                high: Vec::new(),
+                            };
+                            &narrow
+                        }
+                        ShotWords::Wide(words) => &words[i],
+                    };
                     observe(shot, word, &values[i * estimates..(i + 1) * estimates])?;
                 }
             }

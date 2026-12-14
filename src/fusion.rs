@@ -1,4 +1,4 @@
-use crate::diagonal::{PhaseBatch, is_diagonal};
+use crate::diagonal::{ParityPhaseBatch, PhaseBatch, is_diagonal, parity_rotation};
 use crate::{Amplitude, CompilationStats, Complex64 as C, Gate, Precision, execution};
 use rayon::prelude::*;
 
@@ -16,6 +16,7 @@ pub(crate) enum Operation {
         source: Vec<Gate>,
     },
     PhaseBatch(PhaseBatch),
+    ParityPhaseBatch(ParityPhaseBatch),
     LinearPair {
         wires: [usize; 2],
         order: [usize; 3],
@@ -44,6 +45,7 @@ impl Operation {
                 json!({"kind":"gate", "gate":gate})
             }
             Self::PhaseBatch(batch) => batch.layout_plan(),
+            Self::ParityPhaseBatch(batch) => batch.layout_plan(),
             Self::LinearPair { wires, order } => {
                 json!({"kind":"linear_pair", "wires":wires, "order":order})
             }
@@ -74,7 +76,7 @@ impl Operation {
             }
             Self::Fused { wires, .. } => wires.iter().copied().all(fits),
             Self::LinearPair { wires, .. } => fits(wires[1]),
-            Self::Tiled(_) | Self::PhaseBatch(_) => false,
+            Self::Tiled(_) | Self::PhaseBatch(_) | Self::ParityPhaseBatch(_) => false,
         }
     }
 
@@ -82,6 +84,7 @@ impl Operation {
         match self {
             Self::Gate(g) => execution::apply(data, g, parallel),
             Self::PhaseBatch(batch) => batch.apply(data, parallel),
+            Self::ParityPhaseBatch(batch) => batch.apply(data, parallel),
             Self::LinearPair {
                 wires: [low, high],
                 order,
@@ -556,7 +559,35 @@ fn collect_cx_pairs(raw: Vec<Operation>, n: usize, stats: &mut CompilationStats)
 }
 
 pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) -> Vec<Operation> {
-    let raw = wide_dependency_plan(gates, n, stats);
+    let mut raw = Vec::new();
+    let mut start = 0;
+    let mut end = 0;
+    while end < gates.len() {
+        if !is_diagonal(&gates[end]) && parity_rotation(&gates[end..]).is_none() {
+            end += 1;
+            continue;
+        }
+        let first = end;
+        let mut has_parity = false;
+        while end < gates.len() {
+            if is_diagonal(&gates[end]) {
+                end += 1;
+            } else if parity_rotation(&gates[end..]).is_some() {
+                has_parity = true;
+                end += 3;
+            } else {
+                break;
+            }
+        }
+        if has_parity && let Some(batch) = ParityPhaseBatch::new(&gates[first..end], n) {
+            raw.extend(wide_dependency_plan(&gates[start..first], n, stats));
+            raw.push(Operation::ParityPhaseBatch(batch));
+            stats.phase_batches += 1;
+            stats.batched_phase_gates += end - first;
+            start = end;
+        }
+    }
+    raw.extend(wide_dependency_plan(&gates[start..], n, stats));
     let raw = collect_cx_pairs(raw, n, stats);
     // Fold only standalone operations, so dense fusion sees the original circuit.
     let mut raw = raw.into_iter().peekable();

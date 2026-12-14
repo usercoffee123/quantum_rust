@@ -1,6 +1,8 @@
 """Reuse one Rust worker for Qiskit circuits or native simulator programs."""
 
 from functools import partial
+from importlib.metadata import PackageNotFoundError, distribution
+import os
 from pathlib import Path
 
 if __package__:
@@ -10,7 +12,23 @@ else:
 
 __all__ = ["RustRunner", "RustRequestError", "RustWorkerError"]
 
-DEFAULT_BINARY = Path(__file__).resolve().parents[1] / "target/release/statevector"
+def _default_binary():
+    suffix = ".exe" if os.name == "nt" else ""
+    if __package__ == "qiskit_rust":
+        try:
+            package = distribution("qiskit-rust")
+        except PackageNotFoundError:
+            pass
+        else:
+            for entry in package.files or ():
+                if entry.name == f"qiskit-rust-statevector{suffix}":
+                    binary = Path(package.locate_file(entry)).resolve()
+                    if binary.is_file():
+                        return binary
+    return Path(__file__).resolve().parents[1] / "target" / "release" / f"statevector{suffix}"
+
+
+DEFAULT_BINARY = _default_binary()
 
 
 class RustRunner:
@@ -37,11 +55,11 @@ class RustRunner:
         result, _ = self._session.run(program)
         return result
 
-    def run_programs(self, programs):
+    def run_programs(self, programs, *, response_count=None):
         """Submit a batch of native programs and return ordered results or request errors."""
         if self._session is None:
             raise RustWorkerError("Use RustRunner inside a with block")
-        return self._session.run_batch(programs)
+        return self._session.run_batch(programs, response_count=response_count)
 
     def simulate(self, circuit, *, gate_errors=None, **options):
         """Lower a bound Qiskit circuit and run it through the open worker."""

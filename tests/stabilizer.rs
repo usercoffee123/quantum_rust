@@ -84,3 +84,40 @@ fn invalid_operations_leave_state_untouched() {
     assert!(state.measure_z(1, || unreachable!()).is_err());
     assert!(!state.measure_z(0, || unreachable!()).unwrap());
 }
+
+#[test]
+fn prepared_terminal_tableau_preserves_seeded_measurement_and_readout_order() {
+    use qiskit_rust::program::Program;
+    use serde_json::json;
+
+    let mut request = json!({
+        "schema_version": 1,
+        "method": "stabilizer",
+        "num_qubits": 66,
+        "num_clbits": 4,
+        "shots": 257,
+        "memory": true,
+        "seed": 87,
+        "readout_errors": [
+            {"qubit": 0, "p_1_given_0": 0.21, "p_0_given_1": 0.13},
+            {"qubit": 65, "p_1_given_0": 0.08, "p_0_given_1": 0.09}
+        ],
+        "instructions": [
+            {"op": "gate", "gate": {"gate": "h", "target": 0}},
+            {"op": "gate", "gate": {"gate": "cx", "control": 0, "target": 65}},
+            {"op": "gate", "gate": {"gate": "x", "target": 65}},
+            {"op": "gate", "gate": {"gate": "h", "target": 12}},
+            {"op": "measure", "qubit": 0, "bit": 3},
+            {"op": "measure", "qubit": 12, "bit": 2},
+            {"op": "measure", "qubit": 65, "bit": 1},
+            {"op": "measure", "qubit": 0, "bit": 0}
+        ]
+    });
+    let prepared: Program = serde_json::from_value(request.clone()).unwrap();
+    request["workspace_limit_bytes"] = 0.into();
+    let fallback: Program = serde_json::from_value(request).unwrap();
+    let a = serde_json::to_value(prepared.run().unwrap()).unwrap();
+    let b = serde_json::to_value(fallback.run().unwrap()).unwrap();
+    assert_eq!(a["memory"], b["memory"]);
+    assert_eq!(a["counts"], b["counts"]);
+}

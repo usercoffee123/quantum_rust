@@ -329,6 +329,53 @@ count before timing a multiworker suite and again on each measured run. Do
 not compare a four-worker Rust run to a macOS Aer wheel that reports only one
 worker.
 
+### Replay the 700-layer scrambled Bell circuit
+
+The historical 25-qubit comparison used seed 42, 700 layers, and four CPU
+workers. Reconstruct the gate list with the same generator. The reconstructed
+list has 43,425 gates and 8,412 CX gates. Its first 21,725 gates match the
+available 350-layer replay fixture gate for gate. The 700-layer raw artifact
+linked from the historical report is absent from the checkout. [Historical
+measurements](BENCHMARK_CHECKPOINT.md#what-has-actually-been-measured) ·
+[Original generator settings](tools/find_four_minute_circuit.py)
+
+```sh
+cargo build --release --locked --offline --bin statevector
+run_dir=$(mktemp -d)
+PYTHONPATH=tools .venv-rebuild/bin/python -B - "$run_dir/input.json" <<'PY'
+import hashlib
+import json
+import random
+import sys
+from pathlib import Path
+from benchmark_aer import entangled_gates
+
+width = 25
+gates = entangled_gates(width, 700, 42, "scrambled_bell")
+digest = hashlib.sha256(json.dumps(gates, sort_keys=True).encode()).hexdigest()
+assert digest == "cd287d66438c60d800a62a902b2c498fa7cdac76a4e3657119925580432c99da"
+probes = sorted({
+    0, 1, 1_234_567, (1 << width) - 1,
+    *random.Random(42).sample(range(1 << width), 64),
+})
+workloads = {
+    "scrambled_bell_700": {"gates": gates, "probe_indices": probes, "fusion": True},
+}
+Path(sys.argv[1]).write_text(json.dumps(workloads))
+PY
+.venv-rebuild/bin/python -B tools/benchmark_saved_26q.py "$run_dir/input.json" \
+  --qubits 25 --threads 4 --fp64-only --rounds 1 --out "$run_dir/replay"
+echo "$run_dir/replay/results.json"
+```
+
+Each FP64 state uses 512 MiB before simulator overhead. The replay enables
+fusion on both engines, checks 68 complex amplitudes including the four
+historical probes, and checks Aer’s reported worker count. One paired trial
+uses a fresh state per engine and takes several minutes. For a comparison
+with alternating engine order, set `--rounds 3` and use a new output directory.
+The eight-layer prefix passed all 68 checks at four workers on Apple M4
+with Aer 0.17.2. Its maximum absolute probe error was `6.70e-19`.
+
 ## FP32 Accelerate dense-block experiment
 
 [The standalone example](examples/accelerate_dense.rs) links Apple Accelerate
@@ -506,6 +553,22 @@ cargo build --release --locked --offline --bin statevector
 .venv-rebuild/bin/python -B tools/benchmark_qiskit_runner.py \
   --output benchmark-results/qiskit-runner/results.json
 ```
+
+## Public CPU backend workflows
+
+Build a release binary and use the benchmark environment above.
+
+```sh
+cargo build --release --locked --bin statevector
+.venv-rebuild/bin/python -B tools/benchmark_aer_workflows.py --out /tmp/aer-workflows.json
+```
+
+The harness compares a warm `RustBackend` with Aer CPU statevector for terminal
+sampling, statevector saves, parameter sweeps, and calibrated delay and feedback.
+It uses a shared circuit and seed for each pair, one worker, one warmup, and
+alternating measured runs. It checks saved amplitudes and sampled frequencies
+before reporting wall-time medians. Use `--cases`, `--bindings`, and `--shots`
+to vary the workflow or batch size.
 
 ## Ordered shot memory
 

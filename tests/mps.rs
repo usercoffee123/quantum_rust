@@ -218,3 +218,34 @@ fn budget_failure_preserves_the_logical_state_during_routing() {
             .contains("workspace limit")
     );
 }
+
+#[test]
+fn cap_and_truncation_report_discarded_weight_and_keep_normalization() {
+    use qiskit_rust::program::Program;
+    use serde_json::json;
+
+    for options in [
+        json!({"matrix_product_state_max_bond_dimension": 1}),
+        json!({"matrix_product_state_truncation_threshold": 0.2}),
+    ] {
+        let mut request = json!({
+            "schema_version": 1, "method": "matrix_product_state",
+            "num_qubits": 2, "num_clbits": 2, "shots": 64, "seed": 21,
+            "instructions": [
+                {"op": "gate", "gate": {"gate": "ry", "target": 0, "theta": 0.6}},
+                {"op": "gate", "gate": {"gate": "cx", "control": 0, "target": 1}},
+                {"op": "measure", "qubit": 0, "bit": 0},
+                {"op": "measure", "qubit": 1, "bit": 1}
+            ]
+        });
+        request
+            .as_object_mut()
+            .unwrap()
+            .extend(options.as_object().unwrap().clone());
+        let program: Program = serde_json::from_value(request).unwrap();
+        let output = program.run().unwrap();
+        assert_eq!(output.max_bond_dimension, Some(1));
+        assert_eq!(output.counts.unwrap().get("00"), Some(&64));
+        assert!((output.mps_discarded_weight.unwrap() - 0.3_f64.sin().powi(2)).abs() < 1e-14);
+    }
+}

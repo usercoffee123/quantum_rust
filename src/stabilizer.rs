@@ -42,22 +42,52 @@ pub struct StabilizerState {
     data: Vec<u64>,
 }
 
+enum RowUpdate {
+    Multiply { destination: usize, source: usize },
+    Copy { destination: usize, source: usize },
+    Clear(usize),
+    Random(usize),
+}
+
+pub(crate) struct TerminalBit {
+    sign: bool,
+    mask: u64,
+    fresh: u64,
+}
+
+impl TerminalBit {
+    pub(crate) fn sample(&self, draws: &mut u64, random_bit: impl FnOnce() -> bool) -> bool {
+        if self.fresh != 0 && random_bit() {
+            *draws |= self.fresh;
+        }
+        self.sign ^ ((self.mask & *draws).count_ones() & 1 != 0)
+    }
+}
+
 impl StabilizerState {
     pub fn new(qubits: usize) -> Result<Self, SimError> {
         Self::with_memory_limit(qubits, 256 << 20)
     }
 
-    pub fn with_memory_limit(qubits: usize, limit: usize) -> Result<Self, SimError> {
-        let words = qubits.div_ceil(u64::BITS as usize);
-        let row_words = 2 * words + 1;
+    fn tableau_words(qubits: usize) -> Result<usize, SimError> {
+        let row_words = 2 * qubits.div_ceil(u64::BITS as usize) + 1;
         // The last row is scratch space for deterministic measurements.
         let rows = qubits
             .checked_mul(2)
             .and_then(|n| n.checked_add(1))
             .ok_or_else(|| error("tableau row count overflows address space"))?;
-        let len = rows
-            .checked_mul(row_words)
-            .ok_or_else(|| error("tableau size overflows address space"))?;
+        rows.checked_mul(row_words)
+            .ok_or_else(|| error("tableau size overflows address space"))
+    }
+
+    pub(crate) fn fits_memory(qubits: usize, limit: usize) -> bool {
+        Self::tableau_words(qubits).is_ok_and(|len| len <= limit / size_of::<u64>())
+    }
+
+    pub fn with_memory_limit(qubits: usize, limit: usize) -> Result<Self, SimError> {
+        let words = qubits.div_ceil(u64::BITS as usize);
+        let row_words = 2 * words + 1;
+        let len = Self::tableau_words(qubits)?;
         if len > limit / size_of::<u64>() {
             return Err(error("tableau exceeds memory limit"));
         }
@@ -121,11 +151,73 @@ impl StabilizerState {
         Ok(())
     }
 
+    /// Compute the expectation of a Pauli word in Qiskit bit order.
+    pub fn expectation_pauli(&mut self, label: &str) -> Result<f64, SimError> {
+        if label.len() != self.qubits {
+            return Err(error("Pauli word width differs from the register"));
+        }
+        let mut pauli = vec![0; self.row_words];
+        let mut phase = 0;
+        for (wire, factor) in label.bytes().rev().enumerate() {
+            let (x, z) = match factor {
+                b'I' => (false, false),
+                b'X' => (true, false),
+                b'Y' => (true, true),
+                b'Z' => (false, true),
+                _ => return Err(error("invalid Pauli factor")),
+            };
+            let (index, bit) = location(wire);
+            if x {
+                pauli[index] |= bit;
+            }
+            if z {
+                pauli[self.words + index] |= bit;
+            }
+            phase += u64::from(x && z);
+        }
+        let words = self.words;
+        let anti_commutes = |row: &[u64]| {
+            let mut parity = 0;
+            for i in 0..words {
+                parity ^= (row[i] & pauli[words + i]) ^ (row[words + i] & pauli[i]);
+            }
+            parity.count_ones() & 1 != 0
+        };
+        let scratch = 2 * self.qubits;
+        if (self.qubits..scratch).any(|row| anti_commutes(self.row(row))) {
+            return Ok(0.);
+        }
+
+        // The symplectic dual (the destabilizer rows) identifies the
+        // stabilizer-generator product representing the commuting Pauli.
+        self.row_mut(scratch).fill(0);
+        for row in 0..self.qubits {
+            if anti_commutes(self.row(row)) {
+                self.multiply_row(scratch, row + self.qubits);
+            }
+        }
+        debug_assert_eq!(self.row(scratch)[..2 * words], pauli[..2 * words]);
+        Ok(if self.row(scratch)[2 * words] == phase & 3 {
+            1.
+        } else {
+            -1.
+        })
+    }
+
     /// Measure a qubit in the computational basis and collapse the tableau.
     pub fn measure_z(
         &mut self,
         qubit: usize,
         random_bit: impl FnOnce() -> bool,
+    ) -> Result<bool, SimError> {
+        self.measure_z_traced(qubit, random_bit, |_| {})
+    }
+
+    fn measure_z_traced(
+        &mut self,
+        qubit: usize,
+        random_bit: impl FnOnce() -> bool,
+        mut update: impl FnMut(RowUpdate),
     ) -> Result<bool, SimError> {
         let (x, bit) = self.wire(qubit)?;
         let rows = 2 * self.qubits;
@@ -135,27 +227,98 @@ impl StabilizerState {
             for row in 0..rows {
                 if row != pivot && row != partner && self.row(row)[x] & bit != 0 {
                     self.multiply_row(row, pivot);
+                    update(RowUpdate::Multiply {
+                        destination: row,
+                        source: pivot,
+                    });
                 }
             }
             let width = self.row_words;
             self.data
                 .copy_within(pivot * width..(pivot + 1) * width, partner * width);
+            update(RowUpdate::Copy {
+                destination: partner,
+                source: pivot,
+            });
             let words = self.words;
             let row = self.row_mut(pivot);
             row.fill(0);
             row[words + x] = bit;
             row[2 * words] = 2 * u64::from(outcome);
+            update(RowUpdate::Random(pivot));
             Ok(outcome)
         } else {
             // The matching destabilizers select the stabilizers whose product is Z.
             self.row_mut(rows).fill(0);
+            update(RowUpdate::Clear(rows));
             for row in 0..self.qubits {
                 if self.row(row)[x] & bit != 0 {
                     self.multiply_row(rows, row + self.qubits);
+                    update(RowUpdate::Multiply {
+                        destination: rows,
+                        source: row + self.qubits,
+                    });
                 }
             }
             Ok(self.row(rows)[2 * self.words] == 2)
         }
+    }
+
+    // Clifford terminal measurements have outcome-independent tableau operators.
+    // Only their signs depend on previous random measurements, by XOR.
+    pub(crate) fn terminal_plan(
+        &mut self,
+        qubits: impl ExactSizeIterator<Item = usize>,
+        workspace: usize,
+    ) -> Result<Option<Vec<TerminalBit>>, SimError> {
+        let rows = 2 * self.qubits + 1;
+        if rows
+            .saturating_mul(size_of::<u64>())
+            .saturating_add(qubits.len().saturating_mul(size_of::<TerminalBit>()))
+            > workspace
+        {
+            return Ok(None);
+        }
+        let mut expressions = vec![0; rows];
+        let mut instructions = Vec::with_capacity(qubits.len());
+        let mut used = 0;
+        for qubit in qubits {
+            let mut fresh = None;
+            let sign = self.measure_z_traced(
+                qubit,
+                || false,
+                |update| match update {
+                    RowUpdate::Multiply {
+                        destination,
+                        source,
+                    } => {
+                        expressions[destination] ^= expressions[source];
+                    }
+                    RowUpdate::Copy {
+                        destination,
+                        source,
+                    } => {
+                        expressions[destination] = expressions[source];
+                    }
+                    RowUpdate::Clear(row) => expressions[row] = 0,
+                    RowUpdate::Random(row) => {
+                        fresh = 1u64.checked_shl(used);
+                        expressions[row] = fresh.unwrap_or_default();
+                        used += 1;
+                    }
+                },
+            )?;
+            if used > u64::BITS {
+                return Ok(None);
+            }
+            let mask = fresh.unwrap_or(expressions[rows - 1]);
+            instructions.push(TerminalBit {
+                sign,
+                mask,
+                fresh: fresh.unwrap_or_default(),
+            });
+        }
+        Ok(Some(instructions))
     }
 
     /// Reset a qubit to zero, collapsing any entanglement with other qubits.

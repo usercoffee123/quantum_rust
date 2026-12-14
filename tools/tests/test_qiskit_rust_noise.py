@@ -47,24 +47,66 @@ class ImporterTests(unittest.TestCase):
         self.assertAlmostEqual(next(t["probability"] for t in terms if t["pauli"] == "II"), 0.775)
         self.assertEqual(importer.channel("x", [1], native=True), {"kind": "pauli", "target": 1, "x": 0.125})
 
+    def test_converts_only_used_kraus_errors_once(self):
+        from unittest.mock import patch
+        from qiskit_aer.noise import NoiseModel, amplitude_damping_error
+        from qiskit_rust_noise import kraus_operators
+
+        model = NoiseModel()
+        model.add_quantum_error(amplitude_damping_error(0.3), "x", [0])
+        model.add_quantum_error(amplitude_damping_error(0.6), "x", [1])
+        with patch("qiskit_rust_noise.kraus_operators", wraps=kraus_operators) as convert:
+            importer = AerPauliNoise(model, 2, NATIVE)
+            self.assertEqual(convert.call_count, 0)
+            first = importer.channel("x", [1], native=True)
+            self.assertEqual(first, importer.channel("x", [1], native=True))
+            self.assertEqual(convert.call_count, 1)
+
+    def test_reuses_identical_kraus_content_and_observes_circuit_mutations(self):
+        from collections import OrderedDict
+        from unittest.mock import patch
+        from qiskit_aer.noise import QuantumError, amplitude_damping_error
+        from qiskit_rust_noise import kraus_operators
+
+        original = amplitude_damping_error(0.3)
+        equivalent = amplitude_damping_error(0.3)
+        changed = amplitude_damping_error(0.6)
+        calls = []
+        convert = QuantumError.to_quantumchannel
+
+        def counted(error):
+            calls.append(error)
+            return convert(error)
+
+        with patch("qiskit_rust_noise._KRAUS_CACHE", OrderedDict()), patch.object(
+            QuantumError, "to_quantumchannel", counted,
+        ):
+            first = kraus_operators(original, 1)
+            self.assertEqual(first, kraus_operators(equivalent, 1))
+            self.assertEqual(len(calls), 1)
+
+            # Callers can mutate a returned program and the source noise circuit.
+            first[0][0][0][0] = 99.0
+            self.assertNotEqual(first, kraus_operators(equivalent, 1))
+            source = original.circuits[0]
+            source.data[0] = source.data[0].replace(
+                operation=changed.circuits[0].data[0].operation,
+            )
+            updated = kraus_operators(original, 1)
+            self.assertEqual(len(calls), 2)
+            self.assertNotEqual(updated, kraus_operators(equivalent, 1))
+            self.assertEqual(updated, kraus_operators(changed, 1))
+            self.assertEqual(len(calls), 2)
+
     def test_unsupported_errors_are_not_silently_dropped(self):
-        from qiskit_aer.noise import LocalNoisePass, NoiseModel, ReadoutError
-        from qiskit_aer.noise import amplitude_damping_error, pauli_error
+        from qiskit_aer.noise import LocalNoisePass, NoiseModel
+        from qiskit_aer.noise import pauli_error
 
         with self.assertRaisesRegex(TypeError, "must be a Qiskit Aer NoiseModel"):
             AerPauliNoise({}, 2, NATIVE)
         model = NoiseModel()
-        model.add_all_qubit_quantum_error(amplitude_damping_error(0.2), "x")
-        with self.assertRaisesRegex(UnsupportedNoiseModel, "unsupported instruction 'kraus'"):
-            AerPauliNoise(model, 2, NATIVE)
-        model = NoiseModel()
-        model.add_all_qubit_quantum_error(pauli_error([("X", 1.0)]), "id")
-        with self.assertRaisesRegex(UnsupportedNoiseModel, "unsupported Aer quantum error operation 'id'"):
-            AerPauliNoise(model, 2, NATIVE)
-        model = NoiseModel()
-        matrix = [[0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
-        model.add_readout_error(ReadoutError(matrix), [0, 1])
-        with self.assertRaisesRegex(UnsupportedNoiseModel, "2-by-2"):
+        model.add_all_qubit_quantum_error(pauli_error([("X", 1.0)]), "unsupported_gate")
+        with self.assertRaisesRegex(UnsupportedNoiseModel, "unsupported Aer quantum error operation"):
             AerPauliNoise(model, 2, NATIVE)
         model = NoiseModel()
         model._custom_noise_passes.append(LocalNoisePass(lambda instruction, wires: None))
@@ -156,3 +198,51 @@ class AerIntegrationTests(unittest.TestCase):
         model.add_all_qubit_quantum_error(pauli_error([("X", 1.0)]), "h")
         self.assertEqual(self.expected(circuit, model, 8), {"10": 8})
         self.assertEqual(adapter.simulate(circuit, shots=8, noise_model=model)["counts"], {"10": 8})
+
+    def test_calibrated_delay_and_feedback(self):
+        from qiskit import QuantumCircuit
+        from qiskit.providers.fake_provider import GenericBackendV2
+        from qiskit_aer.noise import NoiseModel
+
+        backend = GenericBackendV2(3, basis_gates=["x", "cx", "rz"], seed=8)
+        model = NoiseModel.from_backend(backend)
+        circuit = QuantumCircuit(3, 2)
+        circuit.x(0)
+        circuit.delay(60_000, 0)
+        circuit.measure(0, 0)
+        with circuit.if_test((circuit.clbits[0], 1)):
+            circuit.x(1)
+        circuit.measure(1, 1)
+        shots = 6000
+        expected = self.expected(circuit, model, shots)
+        actual = adapter.simulate(circuit, shots=shots, seed=117, noise_model=model)
+        self.assertGreater(expected["00"], shots * 0.04)
+        self.assertGreater(expected["11"], shots * 0.5)
+        for key in set(expected) | set(actual["counts"]):
+            self.assertLess(abs(expected.get(key, 0) - actual["counts"].get(key, 0)) / shots, 0.025)
+
+    def test_correlated_readout_preserves_noise_model_qubit_order(self):
+        from qiskit import QuantumCircuit
+        from qiskit_aer.noise import NoiseModel, ReadoutError
+
+        circuit = QuantumCircuit(2, 2)
+        circuit.measure([0, 1], [0, 1])
+        model = NoiseModel()
+        model.add_readout_error(ReadoutError([
+            [0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0],
+        ]), [1, 0])
+        actual = adapter.simulate(circuit, shots=8, noise_model=model, memory=True)
+        self.assertEqual(actual["counts"], {"10": 8})
+        self.assertEqual(actual["memory"], ["10"] * 8)
+
+    def test_calibrated_gate_noise_survives_standard_gate_decomposition(self):
+        from qiskit import QuantumCircuit
+        from qiskit_aer.noise import NoiseModel, amplitude_damping_error
+
+        circuit = QuantumCircuit(1, 1)
+        circuit.sx(0)
+        circuit.measure(0, 0)
+        model = NoiseModel()
+        model.add_all_qubit_quantum_error(amplitude_damping_error(1.0), "sx")
+        self.assertEqual(self.expected(circuit, model, 32), {"0": 32})
+        self.assertEqual(adapter.simulate(circuit, shots=32, noise_model=model)["counts"], {"0": 32})
