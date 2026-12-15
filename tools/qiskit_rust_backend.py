@@ -115,17 +115,24 @@ class RustBackend(BackendV2):
             self._runner_lock = None
             return runner.__exit__(*exc)
 
-    def _execute(self, programs, extra_responses=0):
+    def _execute(self, programs, extra_responses=0, packed_saves=()):
         response_count = {"response_count": len(programs) + extra_responses} if extra_responses else {}
+
+        def execute(runner):
+            if packed_saves and runner.supports_binary_statevectors():
+                for query in packed_saves:
+                    query["kind"] = "binary_statevector"
+            return runner.run_programs(programs, **response_count)
+
         lock = self._runner_lock
         if lock is not None:
             # Primitives may run jobs on different Python threads. Each batch
             # must receive its complete response before the next is submitted.
             with lock:
                 if lock is self._runner_lock:
-                    return self._runner.run_programs(programs, **response_count)
+                    return execute(self._runner)
         with RustRunner(binary=self._binary) as runner:
-            return runner.run_programs(programs, **response_count)
+            return execute(runner)
 
     def run(self, run_input, parameter_binds=None, **run_options):
         """Run a circuit or a batch of circuits and return a completed Qiskit job."""
@@ -183,9 +190,8 @@ class RustBackend(BackendV2):
                 omit_unused_shots(program)
                 programs.append(program)
                 experiments.append((operation_circuit, job_seed))
-        for program in programs:
-            pack_statevector_saves(program)
-        outputs = self._execute(programs, len(experiments) - len(programs))
+        packed_saves = [query for program in programs for query in pack_statevector_saves(program)]
+        outputs = self._execute(programs, len(experiments) - len(programs), packed_saves)
 
         results = [
             _experiment(circuit, output, options["shots"], job_seed, zero_threshold)

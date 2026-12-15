@@ -10,6 +10,7 @@ layout-experiment = []
 
 [dependencies]
 base64 = "0.22.1"
+faer = { version = "0.24", default-features = false, features = ["std", "linalg"] }
 half = "2.7"
 num-complex = { version = "0.4", features = ["serde"] }
 num-traits = "0.2"

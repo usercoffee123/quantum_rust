@@ -758,7 +758,10 @@ impl Program {
         match (method, query) {
             (
                 SimulationMethod::DensityMatrix,
-                Query::Statevector | Query::PackedStatevector | Query::Amplitudes { .. },
+                Query::Statevector
+                | Query::PackedStatevector
+                | Query::BinaryStatevector
+                | Query::Amplitudes { .. },
             ) => {
                 return Err(error("density matrix cannot return pure-state amplitudes"));
             }

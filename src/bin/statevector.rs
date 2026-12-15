@@ -1,4 +1,4 @@
-use qiskit_rust::program::{ParameterBinding, Program, ProgramOutput};
+use qiskit_rust::program::{ParameterBinding, Program, ProgramOutput, ResultValue};
 use qiskit_rust::{
     Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuPools, Gate,
     Precision, SimError, TypedStateVector,
@@ -171,6 +171,24 @@ enum Response {
     },
 }
 
+impl Response {
+    fn write(&self, mut stream: impl Write) -> io::Result<()> {
+        serde_json::to_writer(&mut stream, self)?;
+        stream.write_all(b"\n")?;
+        let output = match self {
+            Self::Legacy(_) => return Ok(()),
+            Self::Program(output) | Self::Prepared { output, .. } => output,
+        };
+        // Each binary field follows the JSON header in map traversal order.
+        for value in output.results.values().chain(output.snapshots.values()) {
+            if let ResultValue::BinaryStatevector { bytes, .. } = value {
+                stream.write_all(bytes)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 fn process(line: &str, pools: &mut CpuPools) -> Result<Response, Box<dyn std::error::Error>> {
     // Do not buffer or reparse successful legacy gate requests.
     let r: Request = match serde_json::from_str(line) {
@@ -265,8 +283,7 @@ fn main() {
                     Response::Legacy(json!({"error":e.to_string()}))
                 }
             };
-            serde_json::to_writer(&mut out, &value)?;
-            out.write_all(b"\n")
+            value.write(&mut out)
         };
         let result = match line {
             Ok(line) if line.trim_start().starts_with('[') => {

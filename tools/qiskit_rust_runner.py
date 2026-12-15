@@ -37,11 +37,13 @@ class RustRunner:
     def __init__(self, *, binary=DEFAULT_BINARY):
         self.binary = binary
         self._session = None
+        self._binary_statevectors = None
 
     def __enter__(self):
         if self._session is not None:
             raise RustWorkerError("RustRunner is already active")
         self._session = RustSession(self.binary)
+        self._binary_statevectors = None
         return self
 
     def __exit__(self, *exc):
@@ -60,6 +62,19 @@ class RustRunner:
         if self._session is None:
             raise RustWorkerError("Use RustRunner inside a with block")
         return self._session.run_batch(programs, response_count=response_count)
+
+    def supports_binary_statevectors(self):
+        if self._binary_statevectors is None:
+            try:
+                self.run_program({
+                    "schema_version": 1, "num_qubits": 1, "instructions": [],
+                    "results": [{"label": "probe", "query": {"kind": "binary_statevector"}}],
+                })
+            except RustRequestError:
+                self._binary_statevectors = False
+            else:
+                self._binary_statevectors = True
+        return self._binary_statevectors
 
     def simulate(self, circuit, *, gate_errors=None, **options):
         """Lower a bound Qiskit circuit and run it through the open worker."""

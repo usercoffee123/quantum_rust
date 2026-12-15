@@ -29,8 +29,7 @@ class RustSession:
         self._stderr = tempfile.TemporaryFile()
         try:
             self._proc = subprocess.Popen([str(binary), *map(str, args)], stdin=subprocess.PIPE,
-                                          stdout=subprocess.PIPE, stderr=self._stderr,
-                                          encoding='utf-8', bufsize=1)
+                                          stdout=subprocess.PIPE, stderr=self._stderr)
         except BaseException:
             self._stderr.close()
             raise
@@ -70,7 +69,7 @@ class RustSession:
         if self._closed:
             raise RustWorkerError('Rust session is closed')
         try:
-            self._proc.stdin.write(encoded)
+            self._proc.stdin.write(encoded.encode('utf-8'))
             self._proc.stdin.flush()
         except (OSError, UnicodeError) as exc:
             raise self._stop('Rust worker I/O failed') from exc
@@ -83,12 +82,27 @@ class RustSession:
         if not line:
             raise self._stop('Rust worker stopped before responding')
         try:
-            if not line.endswith('\n'):
+            if not line.endswith(b'\n'):
                 raise ValueError('unterminated JSON line')
             value = json.loads(line)
             if not isinstance(value, dict):
                 raise ValueError('expected a JSON object')
-        except ValueError as exc:
+            for field in ('results', 'snapshots'):
+                # The CLI emits raw payloads in the same order as the JSON
+                # map entries. Read them before the next response header.
+                entries = value.get(field)
+                if not isinstance(entries, dict):
+                    continue
+                for entry in entries.values():
+                    if isinstance(entry, dict) and entry.get('encoding') == 'complex_f64_le':
+                        size = entry.get('byte_length')
+                        if type(size) is not int or size <= 0 or size % 16:
+                            raise ValueError('invalid binary statevector length')
+                        payload = bytearray(size)
+                        if self._proc.stdout.readinto(payload) != size:
+                            raise ValueError('truncated binary statevector')
+                        entry['data'] = payload
+        except (OSError, ValueError, OverflowError, MemoryError) as exc:
             raise self._stop(f'Invalid Rust worker response ({exc})', abort=True) from exc
         if 'error' in value:
             self._rejected = True

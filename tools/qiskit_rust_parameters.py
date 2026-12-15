@@ -3,12 +3,15 @@
 from collections.abc import Mapping
 from math import isfinite, tau
 
-from qiskit.circuit import ControlFlowOp
+from qiskit.circuit import ControlFlowOp, Gate
+from qiskit.circuit.equivalence_library import SessionEquivalenceLibrary
+from qiskit.transpiler import PassManager, TranspilerError
+from qiskit.transpiler.passes import BasisTranslator, UnrollCustomDefinitions
 
 if __package__:
-    from .qiskit_rust_adapter import UnsupportedInstruction, to_program
+    from .qiskit_rust_adapter import BASIS, UnsupportedInstruction, to_program
 else:
-    from qiskit_rust_adapter import UnsupportedInstruction, to_program
+    from qiskit_rust_adapter import BASIS, UnsupportedInstruction, to_program
 
 
 def binding_rows(circuits, parameter_binds):
@@ -40,8 +43,23 @@ def binding_rows(circuits, parameter_binds):
     return rows
 
 
+def _phase_after_snapshot(circuit, gate_basis, translate):
+    """Check whether translation would move a phase across a complex save."""
+    segment = None
+    for item in circuit.data:
+        name = item.operation.name
+        if name in ("save_statevector", "save_statevector_dict", "save_amplitudes"):
+            if segment is not None and segment.data and translate.run(segment).global_phase != 0:
+                return True
+            segment = circuit.copy_empty_like()
+            segment.global_phase = 0
+        elif segment is not None and isinstance(item.operation, Gate) and name not in gate_basis:
+            segment.append(item.operation, item.qubits)
+    return segment is not None and bool(segment.data) and translate.run(segment).global_phase != 0
+
+
 def prepared_request(circuit, rows, seeds, options):
-    """Share lowering and plan preparation for ideal circuits with native rotations."""
+    """Share symbolic lowering and plan preparation for ideal circuits."""
     if (options["method"] not in ("statevector", "automatic") or options["noise_model"] is not None
             or any(isinstance(item.operation, ControlFlowOp) for item in circuit.data)):
         return None
@@ -49,7 +67,25 @@ def prepared_request(circuit, rows, seeds, options):
     try:
         program = to_program(circuit, _angle_expressions=expressions, **options)
     except UnsupportedInstruction:
-        return None
+        # A basis translation keeps the register and snapshot positions while
+        # exposing symbolic rotations and any phase from their decomposition.
+        gate_basis = {*BASIS, "id", "unitary"}
+        basis = sorted(gate_basis | {
+            item.operation.name for item in circuit.data
+            if not isinstance(item.operation, Gate)
+        })
+        translate = PassManager([
+            UnrollCustomDefinitions(SessionEquivalenceLibrary, basis),
+            BasisTranslator(SessionEquivalenceLibrary, basis),
+        ])
+        expressions.clear()
+        try:
+            if _phase_after_snapshot(circuit, gate_basis, translate):
+                return None
+            circuit = translate.run(circuit)
+            program = to_program(circuit, _angle_expressions=expressions, **options)
+        except (TranspilerError, UnsupportedInstruction):
+            return None
 
     instructions = program["instructions"]
     if options["method"] == "automatic" and (

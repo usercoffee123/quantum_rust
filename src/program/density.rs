@@ -357,7 +357,10 @@ impl Density {
                 budget.take(32)?;
                 Ok(ResultValue::Scalar(self.trace()))
             }
-            Query::Statevector | Query::PackedStatevector | Query::Amplitudes { .. } => {
+            Query::Statevector
+            | Query::PackedStatevector
+            | Query::BinaryStatevector
+            | Query::Amplitudes { .. } => {
                 unreachable!("density query validation rejects pure-state output")
             }
         }

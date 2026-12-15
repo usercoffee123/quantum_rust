@@ -111,6 +111,35 @@ class AerFacingTests(unittest.TestCase):
             with self.assertRaisesRegex(RustRequestError, "result_limit_bytes"):
                 runner.run_program(limited)
 
+    def test_binary_snapshots_keep_batch_order_and_use_raw_result_budget(self):
+        circuit = QuantumCircuit(12)
+        circuit.x(0)
+        circuit.save_statevector(label="z_first")
+        circuit.x(11)
+        circuit.save_statevector(label="a_second")
+        fixed = QuantumCircuit(1, 1)
+        fixed.x(0)
+        fixed.measure(0, 0)
+
+        with RustBackend(num_qubits=12) as backend:
+            result = backend.run([circuit, fixed], shots=1, backend_options={
+                "result_limit_bytes": 132_000,
+            }).result()
+            rejected = backend.run(circuit, shots=1, backend_options={
+                "result_limit_bytes": 130_000,
+            }).result()
+            self.assertFalse(rejected.success)
+            self.assertIn("result_limit_bytes", rejected.results[0].status)
+            self.assertEqual(backend.run(fixed, shots=1).result().get_counts(), {"1": 1})
+
+        self.assertTrue(result.success)
+        self.assertEqual(result.get_counts(1), {"1": 1})
+        for label, index in [("z_first", 1), ("a_second", 2049)]:
+            state = result.data(0)[label].data
+            self.assertTrue(state.flags.writeable)
+            np.testing.assert_array_equal(np.flatnonzero(state), [index])
+            self.assertEqual(state[index], 1)
+
     def test_pershot_save_is_rejected(self):
         circuit = QuantumCircuit(1)
         circuit.save_statevector(pershot=True)
@@ -165,7 +194,7 @@ class AerFacingTests(unittest.TestCase):
             self.assertEqual(prepared.get_memory(position), separate.get_memory(position))
         self.assertNotIn("prepared_parameter_bind", prepared.results[2].metadata)
 
-    def test_parameter_binds_validates_shape_and_falls_back_for_other_gates(self):
+    def test_parameter_binds_validates_shape_and_lowers_phase_gate(self):
         angle = Parameter("angle")
         circuit = QuantumCircuit(1, 1)
         circuit.h(0)
@@ -184,5 +213,40 @@ class AerFacingTests(unittest.TestCase):
                                  precision="single", max_parallel_threads=1,
                                  device="CPU", fusion_enable=False, shots=4).result()
         self.assertEqual(result.get_counts(), [{"0": 4}, {"1": 4}])
-        self.assertTrue(all("prepared_parameter_bind" not in experiment.metadata
+        self.assertTrue(all(experiment.metadata["prepared_parameter_bind"]
                             for experiment in result.results))
+
+    def test_symbolic_decomposition_preserves_saves_and_global_phase(self):
+        from qiskit.quantum_info import SparsePauliOp, Statevector
+
+        angle = Parameter("angle")
+        circuit = QuantumCircuit(3, 2)
+        circuit.global_phase = 0.2 + 0.7 * angle
+        circuit.h(2)
+        circuit.ry(0.31, 0)
+        circuit.rzz(2 * angle, 2, 0)
+        circuit.p(angle / 3, 2)
+        state_circuit = circuit.copy()
+        circuit.save_statevector(label="first")
+        circuit.save_expectation_value(SparsePauliOp("XIZ"), [0, 1, 2], label="energy")
+        circuit.rx(angle, 1)
+        circuit.rzz(-angle, 0, 1)
+        circuit.save_statevector(label="second")
+        circuit.measure([2, 0], [0, 1])
+        values = [0.12, -0.63, 1.04]
+
+        with RustBackend(num_qubits=3) as backend:
+            options = dict(parameter_binds=[{angle: values}], shots=11,
+                           memory=True, seed_simulator=51)
+            prepared = backend.run(circuit, **options).result()
+            separate = backend.run(circuit, runtime_parameter_bind_enable=False, **options).result()
+        self.assertTrue(prepared.success, [experiment.status for experiment in prepared.results])
+        for i, value in enumerate(values):
+            reference = Statevector.from_instruction(state_circuit.assign_parameters({angle: value}))
+            self.assertTrue(prepared.results[i].metadata["prepared_parameter_bind"])
+            np.testing.assert_allclose(prepared.data(i)["first"].data, reference.data, atol=1e-12)
+            np.testing.assert_allclose(prepared.data(i)["second"].data,
+                                       separate.data(i)["second"].data, atol=1e-12)
+            self.assertAlmostEqual(prepared.data(i)["energy"],
+                                   reference.expectation_value(SparsePauliOp("XIZ")).real)
+            self.assertEqual(prepared.get_memory(i), separate.get_memory(i))

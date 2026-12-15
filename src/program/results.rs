@@ -15,6 +15,7 @@ pub struct ResultRequest {
 pub enum Query {
     Statevector,
     PackedStatevector,
+    BinaryStatevector,
     DensityMatrix {
         #[serde(default)]
         qubits: Option<Vec<usize>>,
@@ -108,6 +109,12 @@ pub enum ResultValue {
         encoding: &'static str,
         data: String,
     },
+    BinaryStatevector {
+        encoding: &'static str,
+        byte_length: usize,
+        #[serde(skip)]
+        bytes: Vec<u8>,
+    },
     Probabilities(Vec<f64>),
     Scalar(f64),
 }
@@ -177,6 +184,28 @@ impl Query {
                 ResultValue::Amplitudes(state.data.iter().copied().map(pair).collect())
             }
             Self::PackedStatevector => packed_statevector(state, budget)?,
+            Self::BinaryStatevector => {
+                let byte_length = state
+                    .data
+                    .len()
+                    .checked_mul(2 * size_of::<f64>())
+                    .ok_or_else(|| error("binary statevector size overflows address space"))?;
+                budget.take(byte_length)?;
+                let mut bytes = Vec::new();
+                bytes
+                    .try_reserve_exact(byte_length)
+                    .map_err(|err| error(format!("cannot allocate binary statevector: {err}")))?;
+                for &amplitude in &state.data {
+                    let z = amplitude.as_complex64();
+                    bytes.extend_from_slice(&z.re.to_le_bytes());
+                    bytes.extend_from_slice(&z.im.to_le_bytes());
+                }
+                ResultValue::BinaryStatevector {
+                    encoding: "complex_f64_le",
+                    byte_length,
+                    bytes,
+                }
+            }
             Self::Amplitudes { indices } => {
                 budget.take(indices.len().saturating_mul(96))?;
                 ResultValue::Amplitudes(indices.iter().map(|&i| pair(state.data[i])).collect())

@@ -50,9 +50,12 @@ def save_query(operation, wires, width):
 def pack_statevector_saves(request):
     """Select compact transport for a backend request, including prepared batches."""
     program = request.get("prepared_program", request)
+    packed = []
     for item in program["instructions"]:
         if item["op"] == "save" and item["query"]["kind"] == "statevector":
             item["query"]["kind"] = "packed_statevector"
+            packed.append(item["query"])
+    return packed
 
 
 def saved_data(circuit, output, zero_threshold=1e-10):
@@ -80,11 +83,15 @@ def saved_data(circuit, output, zero_threshold=1e-10):
             data[label] = DensityMatrix(pairs[..., 0] + 1j * pairs[..., 1])
         else:
             if isinstance(value, dict):
-                if value.get("encoding") != "complex_f64_le_base64":
+                encoding = value.get("encoding")
+                if encoding == "complex_f64_le":
+                    vector = np.frombuffer(value["data"], dtype="<c16").astype(np.complex128, copy=False)
+                elif encoding == "complex_f64_le_base64":
+                    vector = np.frombuffer(b64decode(value["data"], validate=True), dtype="<c16").astype(
+                        np.complex128, copy=True
+                    )
+                else:
                     raise ValueError("unsupported saved statevector encoding")
-                vector = np.frombuffer(b64decode(value["data"], validate=True), dtype="<c16").astype(
-                    np.complex128, copy=True
-                )
                 if vector.size != 1 << circuit.num_qubits:
                     raise ValueError("saved statevector length does not match circuit width")
             else:

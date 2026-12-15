@@ -1,10 +1,12 @@
 //! FP64 matrix product states with a movable orthogonality center.
 
 use crate::{Complex64 as C, Gate, SimError, error};
+use faer::{MatRef, Par, linalg::svd};
 use std::ops::{Index, IndexMut};
 
 const DEFAULT_STATE_LIMIT: usize = 256 << 20;
 const DEFAULT_WORKSPACE_LIMIT: usize = 32 << 20;
+const JACOBI_MAX_COLUMNS: usize = 32;
 
 struct Tensor {
     left: usize,
@@ -396,7 +398,9 @@ impl MpsState {
     }
 
     fn apply_neighbors(&mut self, left: usize, gate: PairGate) -> Result<(), SimError> {
-        self.move_center(left)?;
+        // The tensors outside this pair are already canonical if the center
+        // lies on either site. The new decomposition puts it on the right.
+        self.move_center(self.center.clamp(left, left + 1))?;
         let a = &self.tensors[left];
         let b = &self.tensors[left + 1];
         let rows = 2 * a.left;
@@ -561,15 +565,35 @@ impl MpsState {
     }
 
     fn svd_workspace(&self, rows: usize, cols: usize, other: usize) -> Result<(), SimError> {
-        // Include the input and factor matrices, Jacobi work arrays, and new
+        // Include the input and factor matrices, work arrays, and new
         // tensors while the previous tensors remain resident.
         let rank = rows.min(cols);
-        let elements = rows
-            .checked_mul(cols)
-            .and_then(|size| size.checked_mul(8))
+        let matrix = rows.checked_mul(cols).ok_or_else(overflow)?;
+        let elements = matrix
+            .checked_mul(8)
             .and_then(|size| size.checked_add(rank.checked_mul(other)?))
             .ok_or_else(overflow)?;
-        self.require_workspace(elements.checked_mul(size_of::<C>()).ok_or_else(overflow)?)
+        let bytes = elements.checked_mul(size_of::<C>()).ok_or_else(overflow)?;
+        self.require_workspace(bytes)?;
+        if rank > JACOBI_MAX_COLUMNS {
+            use svd::ComputeSvdVectors::Thin;
+            let scratch =
+                svd::svd_scratch::<C>(rows, cols, Thin, Thin, Par::Seq, Default::default());
+            // At factorization time the input and the two thin outputs share
+            // memory with the solver's scratch. Repacking and tensor writes
+            // happen after the solver has released its scratch.
+            let storage = matrix
+                .checked_mul(5)
+                .and_then(|size| size.checked_add(rank))
+                .and_then(|size| size.checked_mul(size_of::<C>()))
+                .ok_or_else(overflow)?;
+            self.require_workspace(
+                storage
+                    .checked_add(scratch.size_bytes())
+                    .ok_or_else(overflow)?,
+            )?;
+        }
+        Ok(())
     }
 
     fn require_workspace(&self, bytes: usize) -> Result<(), SimError> {
@@ -618,6 +642,9 @@ impl Factors {
     }
 
     fn decompose(matrix: Matrix) -> Result<Self, SimError> {
+        if matrix.rows.min(matrix.cols) > JACOBI_MAX_COLUMNS {
+            return Self::decompose_large(matrix);
+        }
         // One-sided Jacobi orthogonalizes the columns without forming MᴴM,
         // so rank-deficient complex inputs do not lose their small modes to
         // a squared condition number.
@@ -701,6 +728,42 @@ impl Factors {
             }
         }
         Err(error("MPS singular-value decomposition did not converge"))
+    }
+
+    fn decompose_large(matrix: Matrix) -> Result<Self, SimError> {
+        let norm = matrix
+            .data
+            .iter()
+            .map(|value| value.norm_sqr())
+            .sum::<f64>()
+            .sqrt();
+        if !norm.is_finite() || norm <= 0. {
+            return Err(error("cannot factor a zero or nonfinite MPS"));
+        }
+        let input = MatRef::from_column_major_slice(&matrix.data, matrix.rows, matrix.cols);
+        let svd = input
+            .thin_svd()
+            .map_err(|_| error("MPS singular-value decomposition did not converge"))?;
+        let tolerance = norm * f64::EPSILON * matrix.rows.max(matrix.cols) as f64;
+        let values: Vec<_> = svd
+            .S()
+            .column_vector()
+            .iter()
+            .map(|value| value.re)
+            .take_while(|&value| value > tolerance)
+            .collect();
+        let rank = values.len();
+        if rank == 0 {
+            return Err(error("MPS decomposition lost all modes"));
+        }
+        let u = Matrix::from_fn(matrix.rows, rank, |row, col| svd.U()[(row, col)]);
+        let vh = Matrix::from_fn(rank, matrix.cols, |row, col| svd.V()[(col, row)].conj());
+        Ok(Self {
+            u,
+            vh,
+            values,
+            rank,
+        })
     }
 }
 
@@ -827,7 +890,15 @@ mod tests {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
             ((seed >> 11) as f64) * (1. / (1u64 << 53) as f64) - 0.5
         };
-        for (rows, cols, expected_rank) in [(2, 2, 1), (16, 24, 16), (24, 16, 16), (24, 32, 3)] {
+        for (rows, cols, expected_rank) in [
+            (2, 2, 1),
+            (16, 24, 16),
+            (24, 16, 16),
+            (24, 32, 3),
+            (40, 56, 40),
+            (56, 40, 40),
+            (48, 40, 4),
+        ] {
             let a = Matrix::from_fn(rows, expected_rank, |_, _| C::new(scalar(), scalar()));
             let b = Matrix::from_fn(expected_rank, cols, |_, _| C::new(scalar(), scalar()));
             let value = |row, col| {

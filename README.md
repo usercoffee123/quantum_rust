@@ -22,11 +22,26 @@ with RustBackend(num_qubits=2) as backend:
 
 `RustBackend.run` accepts bound circuits and Aer-style `parameter_binds` and
 returns Qiskit job and result objects. A context-managed backend reuses its
-worker across jobs. Ideal sweeps with native parametric rotations reuse
-lowering and prepare the Rust plan once. Use ordinary Aer save instructions
+worker across jobs. Ideal sweeps reuse lowering and prepare the Rust plan
+once when the circuit's parameterized gates can be expressed as symbolic
+rotations, including gates such as `RZZ`. Use ordinary Aer save instructions
 to get statevectors, amplitudes, probabilities, density matrices, and Pauli
 expectations from compatible methods. The dictionary forms of statevector
-and probability saves honor `zero_threshold`.
+and probability saves honor `zero_threshold`. Compatible workers transfer full
+statevector saves as binary complex doubles, counted against `result_limit_bytes`.
+
+`RustEstimatorV2` accepts Qiskit V2 estimator PUBs for ideal circuits and
+evaluates weighted Pauli expectations directly in Rust.
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_rust import RustEstimatorV2
+
+circuit = QuantumCircuit(1)
+circuit.h(0)
+estimate = RustEstimatorV2().run([(circuit, "X")]).result()[0]
+print(estimate.data.evs)
+```
 
 The default `method="automatic"` selects stabilizer for eligible Clifford
 sampling, MPS for suitable low-bond terminal circuits, and density matrix
@@ -631,7 +646,9 @@ Set `"method":"matrix_product_state"` for an FP64 tensor chain. It
 supports the same sampling instructions as the tableau, plus arbitrary
 one-qubit unitaries. Two-qubit CX and CZ gates can address distant wires.
 For ideal circuits, the chain is prepared once and sampled repeatedly.
-The bond dimensions grow with entanglement. The method discards singular
+The bond dimensions grow with entanglement. Small local factorizations use
+the built-in Jacobi solver and larger factorizations use faer's thin SVD.
+The method discards singular
 values at the scale of FP64 roundoff, and honors the configured state and
 workspace budgets. It accepts a zero or basis initial state and returns
 counts and optional shot memory. The response reports the sampled chain's
