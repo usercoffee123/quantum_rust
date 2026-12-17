@@ -53,6 +53,16 @@ class UnitaryLoweringTests(unittest.TestCase):
                                         "instruction 1 .*unitary.*transpilation did not preserve"):
                 adapter.to_program(circuit)
 
+    def test_direct_executor_options_match_the_mapping_form(self):
+        from qiskit import QuantumCircuit
+
+        circuit = QuantumCircuit(1)
+        options = {"fusion": False, "result_limit_bytes": 2048}
+        self.assertEqual(adapter.to_program(circuit, **options),
+                         adapter.to_program(circuit, backend_options=options))
+        with self.assertRaisesRegex(TypeError, "unknown Rust executor options: bogus"):
+            adapter.to_program(circuit, bogus=False)
+
 
 @unittest.skipUnless(HAS_QISKIT and HAVE_RUST, "requires Qiskit and a release statevector binary")
 class QiskitRustAdapterTests(unittest.TestCase):
@@ -398,7 +408,7 @@ class QiskitRustAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(adapter.UnsupportedInstruction, "instruction 1 .*for_loop.*break_loop"):
             adapter.to_program(qc, shots=1)
 
-    def test_qasm2_cli_returns_seeded_counts(self):
+    def test_qasm2_cli_defaults_to_shots_for_measurements(self):
         source = """OPENQASM 2.0;
 include "qelib1.inc";
 qreg q[2];
@@ -409,12 +419,20 @@ measure q -> c;
         with tempfile.TemporaryDirectory() as out:
             circuit = Path(out) / "example.qasm"
             circuit.write_text(source)
-            result = subprocess.run(
-                [sys.executable, "-B", str(adapter.ROOT / "tools/qiskit_rust_adapter.py"),
-                 str(circuit), "--shots", "64", "--seed", "71"],
-                capture_output=True, text=True, check=True,
-            )
-        self.assertEqual(json.loads(result.stdout)["counts"], {"01": 64})
+            command = [sys.executable, "-B", str(adapter.ROOT / "tools/qiskit_rust_adapter.py"),
+                       str(circuit)]
+            for flags, shots in ((["--shots", "64", "--seed", "71"], 64), (["--memory"], 1024)):
+                result = subprocess.run(command + flags, capture_output=True, text=True, check=True)
+                output = json.loads(result.stdout)
+                self.assertEqual(output["counts"], {"01": shots})
+                if "--memory" in flags:
+                    self.assertEqual(output["memory"], ["01"] * shots)
+
+            circuit.write_text(source.replace("measure q -> c;", ""))
+            result = subprocess.run(command + ["--statevector"], capture_output=True, text=True, check=True)
+            output = json.loads(result.stdout)
+            self.assertNotIn("shots", output)
+            self.assertEqual(output["results"]["final"][1], [1., 0.])
 
     def test_qasm2_register_condition(self):
         from qiskit import qasm2

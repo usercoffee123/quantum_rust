@@ -1,4 +1,4 @@
-# Minimal Rust state-vector simulator
+# Qiskit Rust simulator
 
 ## Use as a Qiskit backend
 
@@ -6,7 +6,7 @@ With Rust and Cargo installed, build and install the Python package from
 this checkout with `python -m pip install .`.
 
 ```python
-from qiskit import QuantumCircuit, transpile
+from qiskit import QuantumCircuit
 from qiskit_rust import RustBackend
 
 circuit = QuantumCircuit(2, 2)
@@ -14,9 +14,8 @@ circuit.h(0)
 circuit.cx(0, 1)
 circuit.measure([0, 1], [0, 1])
 
-with RustBackend(num_qubits=2) as backend:
-    compiled = transpile(circuit, backend)
-    result = backend.run(compiled, shots=1024, memory=True, seed_simulator=42).result()
+with RustBackend(shots=1024, seed_simulator=42) as backend:
+    result = backend.run(circuit, memory=True).result()
     print(result.get_counts())
 ```
 
@@ -30,41 +29,37 @@ expectations from compatible methods. The dictionary forms of statevector
 and probability saves honor `zero_threshold`. Compatible workers transfer full
 statevector saves as binary complex doubles, counted against `result_limit_bytes`.
 
-`RustSamplerV2` accepts Qiskit V2 sampler PUBs with parameter arrays and optional
-per-PUB shot counts. It uses the supplied `RustBackend` for method selection,
-noise, and dynamic circuits. Each named classical register gets a `BitArray`
-in register bit order, including reordered and overlapping views.
+Use `backend.sampler()` or `backend.estimator()` to share the same simulator
+configuration and worker with a Qiskit V2 primitive. You can also construct
+`RustSamplerV2` and `RustEstimatorV2` directly.
+
+The sampler accepts PUBs with parameter arrays and optional per-PUB shot
+counts. `backend.sampler()` uses the backend's configured shot count unless
+you pass `default_shots`. Each named classical register gets a `BitArray` in
+register bit order, including reordered and overlapping views.
 
 ```python
-from qiskit import QuantumCircuit
-from qiskit_rust import RustBackend, RustSamplerV2
-
-circuit = QuantumCircuit(2, 2)
-circuit.x(0)
-circuit.measure([0, 1], [0, 1])
-with RustBackend() as backend:
-    sampled = RustSamplerV2(backend=backend, seed=42).run([circuit], shots=32).result()
+with RustBackend(shots=32, seed_simulator=42) as backend:
+    sampled = backend.sampler().run([circuit]).result()
     print(sampled[0].data.c.get_counts())
 ```
 
 Qiskit's `BackendSamplerV2(backend=backend)` also works for ordinary contiguous
 classical registers. Use `RustSamplerV2` for arbitrary register views.
 
-`RustEstimatorV2` accepts Qiskit V2 estimator PUBs for ideal circuits and
-evaluates weighted Pauli expectations directly in Rust. Observable arrays and
+The estimator accepts Qiskit V2 estimator PUBs for ideal circuits and evaluates
+weighted Pauli expectations directly in Rust. Observable arrays and
 parameter arrays broadcast according to the PUB shape. Apply a transpiled
 circuit's layout to observables with `SparsePauliOp.apply_layout` before
 submission. Estimator `precision` is the standard deviation of seeded Gaussian
 noise added to the estimate. Backend `precision` selects amplitude storage.
 
 ```python
-from qiskit import QuantumCircuit
-from qiskit_rust import RustEstimatorV2
-
-circuit = QuantumCircuit(1)
-circuit.h(0)
-estimate = RustEstimatorV2().run([(circuit, "X")]).result()[0]
-print(estimate.data.evs)
+ideal = QuantumCircuit(1)
+ideal.h(0)
+with RustBackend() as backend:
+    estimate = backend.estimator().run([(ideal, "X")]).result()[0]
+    print(estimate.data.evs)
 ```
 
 The default `method="automatic"` selects stabilizer for eligible Clifford
@@ -106,8 +101,8 @@ and bounded `while_loop`. Conditions can use measured bits and register views.
 Expressions support Boolean operations, unsigned arithmetic, comparisons, bit
 operations, shifts, and casts through 64 bits. Wider registers support equality,
 inequality, direct indexing, and Boolean conversion. Standalone variables, stores, and
-loop `break` and `continue` are unsupported. Set
-`backend_options={"max_loop_iterations": n}` to change the loop limit.
+loop `break` and `continue` are unsupported. Set `max_loop_iterations=n` to
+change the loop limit.
 
 The noise adapter applies one- and two-qubit Aer gate rules to the original
 operation and ordered operands, with local rules taking precedence. It supports
@@ -144,9 +139,22 @@ method, execution mode, state bytes, precision, worker count, and timings.
 Supported Aer aliases include `device="CPU"`, `meas_level=2`,
 `precision="double"` or `"single"`, `max_parallel_threads`, `max_memory_mb`,
 `statevector_parallel_threshold`, `fusion_enable`, and `shot_branching_enable`.
-Unknown options raise with their names. Set `memory_limit_bytes`,
-`workspace_limit_bytes`, and `result_limit_bytes` in `backend_options` to
-control resource use.
+Pass executor settings directly, for example
+`RustBackend(threads=4, memory_limit_bytes=512 << 20, fusion=False)`. You can
+use the same keywords in `set_options`, `run`, and the circuit adapter. The
+`backend_options` dictionary and Aer aliases still work. Conflicting settings
+for the same option in one call raise an error. Per-run settings override the
+backend defaults for that run.
+
+### OpenQASM command line
+
+```sh
+qiskit-rust bell.qasm --memory --seed 42
+qiskit-rust preparation.qasm --statevector
+```
+
+Circuits with measurements default to 1,024 shots. Set `--shots` to override
+that count. For OpenQASM 3, use `--qasm-version 3` with Qiskit's QASM 3 importer.
 
 ## Build and benchmark from the checkout
 

@@ -19,13 +19,13 @@ if __package__:
     from .qiskit_rust_adapter import BASIS, CLIFFORD_BASIS, to_program
     from .qiskit_rust_runner import DEFAULT_BINARY, RustRequestError, RustRunner
     from .qiskit_rust_saves import add_save_instructions, pack_statevector_saves, saved_data
-    from .qiskit_rust_options import normalize_options, statevector_capacity, target_width
+    from .qiskit_rust_options import DEFAULT_SHOTS, normalize_options, statevector_capacity, target_width
     from .qiskit_rust_parameters import binding_rows, omit_unused_shots, prepared_request
 else:
     from qiskit_rust_adapter import BASIS, CLIFFORD_BASIS, to_program
     from qiskit_rust_runner import DEFAULT_BINARY, RustRequestError, RustRunner
     from qiskit_rust_saves import add_save_instructions, pack_statevector_saves, saved_data
-    from qiskit_rust_options import normalize_options, statevector_capacity, target_width
+    from qiskit_rust_options import DEFAULT_SHOTS, normalize_options, statevector_capacity, target_width
     from qiskit_rust_parameters import binding_rows, omit_unused_shots, prepared_request
 
 __all__ = ["RustBackend"]
@@ -74,7 +74,7 @@ class RustBackend(BackendV2):
     @classmethod
     def _default_options(cls):
         return Options(
-            shots=1024, memory=False, seed_simulator=None, precision="f64", threads=1,
+            shots=DEFAULT_SHOTS, memory=False, seed_simulator=None, precision="f64", threads=1,
             method="automatic", noise_model=None, backend_options=None,
             runtime_parameter_bind_enable=True, zero_threshold=1e-10,
         )
@@ -86,6 +86,25 @@ class RustBackend(BackendV2):
                 **(self.options.backend_options or {}), **options["backend_options"],
             }
         return super().set_options(**options)
+
+    def sampler(self, *, default_shots=None, seed=None):
+        """Create a V2 sampler using this backend and its default shot count."""
+        if __package__:
+            from .qiskit_rust_primitives import RustSamplerV2
+        else:
+            from qiskit_rust_primitives import RustSamplerV2
+
+        shots = self.options.shots if default_shots is None else default_shots
+        return RustSamplerV2(backend=self, default_shots=shots, seed=seed)
+
+    def estimator(self, *, default_precision=0.0, seed=None):
+        """Create a V2 estimator using this backend for ideal circuits."""
+        if __package__:
+            from .qiskit_rust_primitives import RustEstimatorV2
+        else:
+            from qiskit_rust_primitives import RustEstimatorV2
+
+        return RustEstimatorV2(backend=self, default_precision=default_precision, seed=seed)
 
     @property
     def max_circuits(self):

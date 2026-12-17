@@ -11,12 +11,12 @@ import subprocess
 
 if __package__:
     from .qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
-    from .qiskit_rust_options import normalize_backend_options
+    from .qiskit_rust_options import DEFAULT_SHOTS, METHODS, PRECISIONS, normalize_backend_options
     from .qiskit_rust_runner import DEFAULT_BINARY
     from .qiskit_rust_saves import SAVE_NAMES, save_query
 else:
     from qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
-    from qiskit_rust_options import normalize_backend_options
+    from qiskit_rust_options import DEFAULT_SHOTS, METHODS, PRECISIONS, normalize_backend_options
     from qiskit_rust_runner import DEFAULT_BINARY
     from qiskit_rust_saves import SAVE_NAMES, save_query
 
@@ -388,12 +388,13 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
                method="statevector",
                results=(), estimates=(), initial_state=None, readout_errors=(),
                correlated_readout=(), noise_model=None,
-               backend_options=None, _angle_expressions=None):
-    """Lower a bound QuantumCircuit with optional native results and Pauli estimates."""
+               backend_options=None, _angle_expressions=None, **executor_options):
+    """Lower a bound circuit with result queries and optional Rust executor settings."""
+    executor_options = normalize_backend_options(backend_options, executor_options) or {}
     if (_angle_expressions is None and circuit.parameters
             and set(circuit.parameters) - loop_parameters(circuit)):
         raise ValueError("bind all circuit parameters before sending the circuit to Rust")
-    if method not in ("statevector", "stabilizer", "matrix_product_state", "density_matrix", "automatic"):
+    if method not in METHODS:
         raise ValueError("unknown Rust simulation method")
     basis = CLIFFORD_BASIS if method == "stabilizer" else BASIS
     readout_errors = list(readout_errors)
@@ -444,7 +445,7 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
         program["estimates"] = estimate_requests
     if initial_state is not None:
         program["initial_state"] = initial_state
-    program.update(normalize_backend_options(backend_options) or {})
+    program.update(executor_options)
     return program
 
 
@@ -554,19 +555,16 @@ def _simulate(circuit, execute, *, gate_errors=None, **options):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Simulate an OpenQASM circuit with the Rust backend.")
     parser.add_argument("circuit", type=Path, help="OpenQASM circuit")
     parser.add_argument("--qasm-version", type=int, choices=(2, 3), default=2)
-    parser.add_argument("--shots", type=int)
+    parser.add_argument("--shots", type=int, help=f"shot count for sampling (default {DEFAULT_SHOTS})")
     parser.add_argument("--memory", action="store_true", help="return the final classical bits per shot")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--threads", type=int, default=1)
-    parser.add_argument("--precision", choices=("f64", "f32", "f16"), default="f64")
-    parser.add_argument(
-        "--method", choices=("statevector", "stabilizer", "matrix_product_state", "density_matrix", "automatic"),
-        default="statevector",
-    )
-    parser.add_argument("--statevector", action="store_true")
+    parser.add_argument("--precision", choices=PRECISIONS, default="f64")
+    parser.add_argument("--method", choices=METHODS, default="statevector")
+    parser.add_argument("--statevector", action="store_true", help="return the final statevector")
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     args = parser.parse_args()
     if args.qasm_version == 3:
@@ -574,9 +572,14 @@ def main():
     else:
         from qiskit import qasm2 as qasm
 
+    def execute(program):
+        if args.shots is None and next(_measured_wires(program["instructions"]), None) is not None:
+            program["shots"] = DEFAULT_SHOTS
+        return run_program(program, binary=args.binary)
+
     results = [{"label": "final", "query": {"kind": "statevector"}}] if args.statevector else []
-    print(json.dumps(simulate(
-        qasm.load(str(args.circuit)), binary=args.binary, shots=args.shots, memory=args.memory,
+    print(json.dumps(_simulate(
+        qasm.load(str(args.circuit)), execute, shots=args.shots, memory=args.memory,
         seed=args.seed, threads=args.threads, precision=args.precision, method=args.method,
         results=results,
     ), indent=2))

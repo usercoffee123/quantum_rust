@@ -15,11 +15,13 @@ from qiskit.primitives.containers.sampler_pub import SamplerPub
 if __package__:
     from .qiskit_rust_adapter import to_program
     from .qiskit_rust_backend import RustBackend
+    from .qiskit_rust_options import DEFAULT_SHOTS
     from .qiskit_rust_parameters import prepared_request
     from .qiskit_rust_runner import RustRequestError
 else:
     from qiskit_rust_adapter import to_program
     from qiskit_rust_backend import RustBackend
+    from qiskit_rust_options import DEFAULT_SHOTS
     from qiskit_rust_parameters import prepared_request
     from qiskit_rust_runner import RustRequestError
 
@@ -27,7 +29,7 @@ else:
 class RustSamplerV2(BaseSamplerV2):
     """Sample circuits through RustBackend with one BitArray per named register."""
 
-    def __init__(self, *, backend=None, default_shots=1024, seed=None):
+    def __init__(self, *, backend=None, default_shots=DEFAULT_SHOTS, seed=None):
         if not isinstance(default_shots, Integral) or isinstance(default_shots, bool):
             raise TypeError("default_shots must be an integer")
         if default_shots <= 0:

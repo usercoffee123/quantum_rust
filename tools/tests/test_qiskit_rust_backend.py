@@ -150,6 +150,28 @@ class RustBackendTests(unittest.TestCase):
             self.assertEqual(result.get_counts(), {"1": 3})
             self.assertEqual(backend.options.backend_options["memory_limit_bytes"], 1)
 
+    def test_direct_executor_options_merge_with_legacy_backend_options(self):
+        from qiskit import QuantumCircuit
+        from qiskit_rust_backend import RustBackend
+
+        circuit = QuantumCircuit(1, 1)
+        circuit.x(0)
+        circuit.measure(0, 0)
+        nested = {"workspace_limit_bytes": 1024}
+        with RustBackend(method="statevector", memory_limit_bytes=1, backend_options=nested) as backend:
+            backend.set_options(fusion=False)
+            self.assertEqual(backend.options.backend_options, {
+                "workspace_limit_bytes": 1024, "memory_limit_bytes": 1, "fusion": False,
+            })
+            allowed = backend.run(circuit, shots=3, memory_limit_bytes=64).result()
+            self.assertEqual(allowed.get_counts(), {"1": 3})
+            self.assertFalse(backend.run(circuit, shots=3).result().success)
+            with self.assertRaisesRegex(ValueError, "conflicting values for fusion"):
+                backend.set_options(fusion=True, fusion_enable=False)
+            with self.assertRaisesRegex(ValueError, "conflicting values for memory_limit_bytes"):
+                backend.run(circuit, memory_limit_bytes=64, backend_options={"memory_limit_bytes": 1})
+        self.assertEqual(nested, {"workspace_limit_bytes": 1024})
+
     @unittest.skipUnless(HAS_AER, "requires Aer for the reference sampler")
     def test_measurement_reuse_and_nonconsecutive_classical_writes_match_aer(self):
         from qiskit import QuantumCircuit
