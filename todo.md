@@ -4,6 +4,42 @@ This roadmap prioritizes turning the Rust project into a robust Qiskit-compatibl
 backend and primitive provider. It intentionally does not treat recompiling the
 full Terra/Aer ecosystem as an initial target.
 
+## Aer compatibility audit
+
+Small correctness checks at `5fb9a1f` used Qiskit 2.2.3 and Aer 0.17.2.
+The archived Apple Silicon screen already shows competitive dense CPU
+execution on selected workloads. Prioritize correctness across transpilation,
+noise, execution, and results before extending performance coverage.
+[Archived CPU comparison](benchmark-results/general-cpu/latency-dense-cpu-2026-12-11/REPORT.md)
+
+1. **Preserve noise through transpilation.** With a deterministic X error on
+   `sx`, the circuit `sx(0)`, `rx(-pi/2, 0)`, then measurement returned
+   `{"1": 4}` before transpilation and `{"0": 4}` after Rust's target
+   translated `sx` into `rx`. Aer retained `{"1": 4}` with `sx` and `rx`
+   declared in the noise model's basis. Preserve the configured noisy basis,
+   reject unsupported joint readout placements explicitly, and lower direct
+   `kraus` instructions. Cover a calibrated `from_backend` workflow with the
+   same target, coupling map, and noise model.
+   [Rust target](tools/qiskit_rust_backend.py) · [Aer backend configuration](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html#from_backend)
+2. **Select methods using the full request and memory budget.** A 25-qubit
+   circuit with `ry(0.37, 0)`, `cx(0, 24)`, and terminal measurements failed
+   in `automatic` with a 1 MiB state limit and ran with explicit MPS under
+   the same limit. A Bell circuit requesting both a statevector and a reduced
+   density matrix ran on Aer and failed on Rust because automatic selected
+   density-matrix execution. Add pure-state density marginals, check every
+   requested output during dispatch, and report why a method was selected.
+   [Rust dispatch](src/program/dispatch.rs)
+3. **Finish repeated primitive workflows.** Reuse prepared execution for
+   SamplerV2 parameter batches. Expose the existing density and trajectory
+   expectation paths through EstimatorV2 for noisy circuits. Add classical
+   variables and `Store`, loop exits, and conditional or averaged saves for
+   dynamic workflows. [Rust primitives](tools/qiskit_rust_primitives.py)
+4. **Make jobs and installs dependable.** Isolate lowering failures per
+   experiment, add bounded asynchronous execution with cancellation and
+   timeouts, and test the minimum and current supported Qiskit and Aer
+   versions. Build release wheels for Linux and macOS and smoke-test them
+   outside the checkout. [CI workflow](.github/workflows/tests.yml)
+
 ## P0 - Supported circuit contract
 
 - [x] Define and document the explicitly supported circuit contract in the README.
