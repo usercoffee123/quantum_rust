@@ -57,13 +57,8 @@ class InitializeLoweringTests(unittest.TestCase):
         with self.assertRaisesRegex(adapter.UnsupportedInstruction, "conflicts with explicit initial_state"):
             adapter.to_program(leading, initial_state={"kind": "zero"})
 
-    def test_reject_unsupported_labels_and_basis_overflow(self):
+    def test_reject_basis_overflow(self):
         from qiskit import QuantumCircuit
-
-        circuit = QuantumCircuit(2)
-        circuit.initialize("r+")
-        with self.assertRaisesRegex(adapter.UnsupportedInstruction, "only binary initialize labels"):
-            adapter.to_program(circuit)
 
         circuit = QuantumCircuit(2)
         circuit.initialize(4)
@@ -73,6 +68,24 @@ class InitializeLoweringTests(unittest.TestCase):
 
 @unittest.skipUnless(HAS_QISKIT and HAVE_RUST, "requires Qiskit and a release statevector binary")
 class InitializeExecutionTests(unittest.TestCase):
+    def test_pauli_eigenstate_labels_on_permuted_wires(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.quantum_info import Statevector
+
+        for label, wires in (("r+-l", [3, 1, 0, 2]), ("-r", [2, 0])):
+            with self.subTest(label=label, wires=wires):
+                circuit = QuantumCircuit(4, global_phase=0.29)
+                circuit.initialize(label, wires)
+                answer = adapter.simulate(
+                    circuit, shots=1 if len(wires) < circuit.num_qubits else None,
+                    results=[{"label": "s", "query": {"kind": "statevector"}}],
+                )
+                pairs = np.asarray(answer["results"]["s"])
+                np.testing.assert_allclose(pairs[:, 0] + 1j * pairs[:, 1],
+                                           Statevector.from_instruction(circuit).data,
+                                           atol=1e-12, rtol=0)
+
     @unittest.skipUnless(HAS_AER, "requires Aer")
     def test_partial_initialize_resets_an_entangled_subsystem(self):
         from qiskit import QuantumCircuit

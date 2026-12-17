@@ -35,6 +35,9 @@ use std::{
 };
 use trajectory::{Runner, Schedule};
 
+/// The JSON schema version used by the typed program API.
+pub const PROGRAM_SCHEMA_VERSION: u64 = 1;
+
 fn one() -> usize {
     1
 }
@@ -554,6 +557,45 @@ fn physical(gate: &Gate) -> Result<(), SimError> {
 }
 
 impl Program {
+    /// Construct a program directly from typed instructions, using the same
+    /// defaults as a versioned JSON request.
+    ///
+    /// Set `shots` for measurement or trajectory execution. `run` validates
+    /// instructions, result requests, and resource limits for the selected method.
+    pub fn new(num_qubits: usize, num_clbits: usize, instructions: Vec<Instruction>) -> Self {
+        Self {
+            schema_version: PROGRAM_SCHEMA_VERSION,
+            method: SimulationMethod::default(),
+            num_qubits,
+            num_clbits,
+            instructions,
+            initial_state: InitialState::default(),
+            global_phase: 0.,
+            precision: Precision::default(),
+            threads: one(),
+            parallel_threshold: threshold(),
+            max_loop_iterations: loop_limit(),
+            memory_limit_bytes: state_budget(),
+            workspace_limit_bytes: workspace_budget(),
+            result_limit_bytes: result_budget(),
+            optimize: enabled(),
+            fusion: enabled(),
+            shots: None,
+            memory: false,
+            seed: 0,
+            readout_errors: Vec::new(),
+            correlated_readout: Vec::new(),
+            results: Vec::new(),
+            estimates: Vec::new(),
+            trajectory_checkpoint: enabled(),
+            trajectory_parallelism: TrajectoryParallelism::default(),
+            shot_branching: false,
+            matrix_product_state_max_bond_dimension: None,
+            matrix_product_state_truncation_threshold: 0.,
+            terminal_pauli_sampling: false,
+        }
+    }
+
     pub fn run(&self) -> Result<ProgramOutput, SimError> {
         self.run_with_pools(&mut CpuPools::default())
     }
@@ -650,7 +692,7 @@ impl Program {
     }
 
     fn plan(&self, method: SimulationMethod) -> Result<Plan<'_>, SimError> {
-        if self.schema_version != 1 {
+        if self.schema_version != PROGRAM_SCHEMA_VERSION {
             return Err(error("unsupported program schema_version"));
         }
         if matches!(
@@ -984,7 +1026,7 @@ impl Program {
         }
         let (counts, memory) = shot_results.finish();
         Ok(ProgramOutput {
-            schema_version: 1,
+            schema_version: PROGRAM_SCHEMA_VERSION,
             num_qubits: self.num_qubits,
             num_clbits: self.num_clbits,
             precision: self.precision,

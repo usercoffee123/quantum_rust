@@ -16,8 +16,185 @@ HAS_AER = importlib.util.find_spec("qiskit_aer") is not None
 HAVE_RUST = (adapter.ROOT / "target/release/statevector").exists()
 
 
+@unittest.skipUnless(HAS_QISKIT, "requires Qiskit")
+class UnitaryLoweringTests(unittest.TestCase):
+    def test_unchecked_unitary_validation_reports_instruction_position(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import UnitaryGate
+
+        malformed = (
+            (np.eye(3), 2, "finite and match its qubit operands"),
+            (np.diag([1, np.nan]), 1, "finite and match its qubit operands"),
+            (np.diag([1, 2]), 1, "matrix must be unitary"),
+            (np.diag([1, 1, 1, 2]), 2, "matrix must be unitary"),
+        )
+        for matrix, width, reason in malformed:
+            with self.subTest(matrix=matrix, width=width):
+                gate = UnitaryGate(matrix, check_input=False, num_qubits=width)
+                circuit = QuantumCircuit(width)
+                circuit.x(0)
+                circuit.append(gate, range(width))
+                with self.assertRaisesRegex(adapter.UnsupportedInstruction,
+                                            f"instruction 1 .*unitary.*{reason}"):
+                    adapter.to_program(circuit)
+
+    def test_reject_synthesis_that_changes_a_unitary(self):
+        from unittest.mock import patch
+
+        from qiskit import QuantumCircuit
+        from qiskit.quantum_info import random_unitary
+
+        circuit = QuantumCircuit(2)
+        circuit.h(0)
+        circuit.unitary(random_unitary(4, seed=21), [1, 0])
+        with patch("qiskit.transpile", return_value=QuantumCircuit(2)):
+            with self.assertRaisesRegex(adapter.UnsupportedInstruction,
+                                        "instruction 1 .*unitary.*transpilation did not preserve"):
+                adapter.to_program(circuit)
+
+
 @unittest.skipUnless(HAS_QISKIT and HAVE_RUST, "requires Qiskit and a release statevector binary")
 class QiskitRustAdapterTests(unittest.TestCase):
+    def test_each_standard_gate_matches_qiskit_on_permuted_operands(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.circuit import Gate
+        from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
+        from qiskit.quantum_info import Statevector
+
+        for name, gate in get_standard_gate_name_mapping().items():
+            if not isinstance(gate, Gate):
+                continue
+            with self.subTest(gate=name):
+                circuit = QuantumCircuit(gate.num_qubits + 1, global_phase=0.23)
+                for wire in range(circuit.num_qubits):
+                    circuit.ry(0.47 + 0.13 * wire, wire)
+                    circuit.rz(-0.21 - 0.06 * wire, wire)
+                if gate.num_qubits:
+                    circuit.cx(0, circuit.num_qubits - 1)
+                circuit.append(gate, range(gate.num_qubits, 0, -1))
+                if circuit.parameters:
+                    circuit.assign_parameters(
+                        {parameter: 0.17 + 0.11 * i for i, parameter in enumerate(circuit.parameters)},
+                        inplace=True,
+                    )
+                answer = adapter.simulate(
+                    circuit,
+                    results=[{"label": "s", "query": {"kind": "statevector"}}],
+                )
+                pairs = np.asarray(answer["results"]["s"])
+                np.testing.assert_allclose(pairs[:, 0] + 1j * pairs[:, 1],
+                                           Statevector.from_instruction(circuit).data,
+                                           atol=1e-11, rtol=0)
+
+    def test_arbitrary_unitaries_keep_phase_and_permuted_subsystem(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.quantum_info import Statevector, random_unitary
+
+        for wires in ([], [3], [3, 0], [3, 0, 2], [3, 0, 2, 1]):
+            with self.subTest(wires=wires):
+                circuit = QuantumCircuit(4, global_phase=-0.37)
+                circuit.h([0, 2])
+                circuit.cx(0, 1)
+                circuit.ry(-0.3, 3)
+                matrix = random_unitary(1 << len(wires), seed=51).data if wires else np.ones((1, 1))
+                matrix = np.exp(0.41j) * matrix
+                circuit.unitary(matrix, wires)
+                circuit.ry(0.23, 2)
+                answer = adapter.simulate(
+                    circuit,
+                    results=[{"label": "s", "query": {"kind": "statevector"}}],
+                )
+                pairs = np.asarray(answer["results"]["s"])
+                np.testing.assert_allclose(pairs[:, 0] + 1j * pairs[:, 1],
+                                           Statevector.from_instruction(circuit).data,
+                                           atol=1e-11, rtol=0)
+
+    def test_permuted_isometry_preserves_input_superposition(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import Isometry
+        from qiskit.quantum_info import Statevector, random_unitary
+
+        isometry = random_unitary(4, seed=52).data[:, :2]
+        circuit = QuantumCircuit(3, global_phase=0.19)
+        circuit.h(2)
+        circuit.append(Isometry(isometry, 0, 0), [2, 0])
+        answer = adapter.simulate(circuit,
+                                  results=[{"label": "s", "query": {"kind": "statevector"}}])
+        pairs = np.asarray(answer["results"]["s"])
+        expected = np.zeros(8, dtype=complex)
+        expected[[0, 4, 1, 5]] = np.exp(0.19j) * isometry.sum(axis=1) / np.sqrt(2)
+        np.testing.assert_allclose(pairs[:, 0] + 1j * pairs[:, 1], expected, atol=1e-11, rtol=0)
+        np.testing.assert_allclose(expected, Statevector.from_instruction(circuit).data, atol=1e-11, rtol=0)
+
+    def test_permuted_unitary_pauli_expectation_across_methods(self):
+        from qiskit import QuantumCircuit
+        from qiskit.quantum_info import Pauli, Statevector, random_unitary
+
+        circuit = QuantumCircuit(5, global_phase=0.23)
+        circuit.h(0)
+        circuit.cx(0, 1)
+        circuit.unitary(random_unitary(8, seed=17), [4, 0, 2])
+        pauli = "YIXIX"
+        expected = Statevector.from_instruction(circuit).expectation_value(Pauli(pauli))
+        estimates = [{"label": "observable", "terms": [{"pauli": pauli}]}]
+        for method in ("statevector", "matrix_product_state", "density_matrix", "automatic"):
+            with self.subTest(method=method):
+                answer = adapter.simulate(circuit, method=method, shots=4, estimates=estimates)
+                self.assertAlmostEqual(answer["estimates"]["observable"]["mean"], expected, places=11)
+
+    def test_sx_and_sxdg_lower_to_clifford_basis_when_requested(self):
+        from qiskit import QuantumCircuit
+
+        circuit = QuantumCircuit(2, 2)
+        circuit.sx(0)
+        circuit.sx(0)
+        circuit.sx(1)
+        circuit.sxdg(1)
+        circuit.measure([0, 1], [0, 1])
+        answer = adapter.simulate(circuit, method="stabilizer", shots=8)
+        self.assertEqual(answer["counts"], {"01": 8})
+
+    @unittest.skipUnless(HAS_AER, "requires Aer save instructions")
+    def test_mid_circuit_complex_saves_do_not_see_later_gate_phases(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import U2Gate
+        from qiskit.quantum_info import Statevector, random_unitary
+
+        prefix = QuantumCircuit(3, global_phase=0.57)
+        prefix.ry(0.34, 2)
+        prefix.h(0)
+        circuit = prefix.copy()
+        circuit.save_statevector("before")
+        circuit.sx(1)
+        circuit.p(0.46, 2)
+        circuit.append(U2Gate(0.21, -0.31), [0])
+        circuit.unitary(random_unitary(4, seed=31), [2, 0])
+        circuit.save_amplitudes([4, 1, 5], label="after")
+        circuit.u(0.31, 0.27, -0.41, 1)
+        answer = adapter.simulate(
+            circuit,
+            results=[{"label": "final", "query": {"kind": "statevector"}}],
+        )
+        reference = circuit.copy_empty_like()
+        for item in circuit.data:
+            if item.operation.name in ("save_statevector", "save_amplitudes"):
+                label = item.operation.label
+                expected = Statevector.from_instruction(reference).data
+                if label == "after":
+                    expected = expected[[4, 1, 5]]
+                pairs = np.asarray(answer["snapshots"][label])
+                np.testing.assert_allclose(pairs[:, 0] + 1j * pairs[:, 1], expected, atol=1e-11, rtol=0)
+            else:
+                reference.append(item.operation, item.qubits)
+        pairs = np.asarray(answer["results"]["final"])
+        np.testing.assert_allclose(pairs[:, 0] + 1j * pairs[:, 1], Statevector.from_instruction(reference).data,
+                                   atol=1e-11, rtol=0)
+
     def test_remaining_common_two_qubit_gates_match_qiskit_statevector(self):
         import numpy as np
         from qiskit import QuantumCircuit

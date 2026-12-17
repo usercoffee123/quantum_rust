@@ -1,5 +1,6 @@
 """BackendV2 transpilation, results, and backend primitive integration."""
 
+from collections import Counter
 import importlib.util
 from pathlib import Path
 import sys
@@ -54,6 +55,7 @@ class RustBackendTests(unittest.TestCase):
     def test_dynamic_transpilation_and_partial_batch_failure(self):
         from qiskit import QuantumCircuit, transpile
         from qiskit.exceptions import QiskitError
+        from qiskit.providers import JobStatus
         from qiskit_rust_backend import RustBackend
 
         feedback = QuantumCircuit(2, 2)
@@ -68,15 +70,138 @@ class RustBackendTests(unittest.TestCase):
         with RustBackend(2) as backend:
             feedback = transpile(feedback, backend, optimization_level=0)
             self.assertEqual(backend.run(feedback, shots=8).result().get_counts(), {"11": 8})
-            result = backend.run(
+            job = backend.run(
                 [small, feedback, small], shots=7, backend_options={"memory_limit_bytes": 32},
-            ).result()
+            )
+            self.assertEqual(job.status(), JobStatus.ERROR)
+            self.assertFalse(job.cancel())
+            result = job.result(timeout=0)
             self.assertFalse(result.success)
+            self.assertEqual(result.job_id, job.job_id())
             self.assertEqual(result.get_counts(0), {"1": 7})
             self.assertEqual(result.get_counts(2), {"1": 7})
             with self.assertRaisesRegex(QiskitError, "memory limit"):
                 result.get_counts(1)
-            self.assertEqual(backend.run(small, shots=8).result().get_counts(), {"1": 8})
+            rejected = result.results[1]
+            self.assertEqual(rejected.metadata["requested_method"], "automatic")
+            self.assertEqual(rejected.metadata["error"], {
+                "stage": "execution", "message": rejected.status,
+            })
+            following = backend.run(small, shots=8)
+            self.assertEqual(following.status(), JobStatus.DONE)
+            self.assertNotEqual(following.job_id(), job.job_id())
+            self.assertEqual(following.result().get_counts(), {"1": 8})
+
+    def test_experiment_seeds_and_method_metadata_for_batch_and_single_runs(self):
+        from qiskit import QuantumCircuit
+        from qiskit_rust_backend import RustBackend
+
+        circuit = QuantumCircuit(1, 1)
+        circuit.h(0)
+        circuit.measure(0, 0)
+        with RustBackend(method="automatic", precision="single") as backend:
+            automatic = backend.run(circuit, seed_simulator=5, shots=8).result()
+            batch = backend.run([circuit, circuit], method="statevector", seed_simulator=5,
+                                shots=8, memory=True).result()
+            replay = backend.run(circuit, method="statevector", seed_simulator=2118,
+                                 shots=8, memory=True).result()
+
+        self.assertEqual(automatic.results[0].metadata["requested_method"], "automatic")
+        self.assertEqual(automatic.results[0].metadata["selected_method"], "stabilizer")
+        self.assertEqual([experiment.seed_simulator for experiment in batch.results], [5, 2118])
+        self.assertEqual(batch.get_memory(1), replay.get_memory())
+        for experiment in batch.results:
+            self.assertEqual(experiment.shots, 8)
+            metadata = experiment.metadata
+            self.assertEqual(metadata["requested_method"], "statevector")
+            self.assertEqual(metadata["selected_method"], "statevector")
+            self.assertEqual(metadata["precision"], "f32")
+            self.assertGreater(metadata["state_bytes"], 0)
+            self.assertGreaterEqual(metadata["compilation_seconds"], 0)
+            self.assertGreaterEqual(metadata["execution_seconds"], 0)
+
+    def test_option_errors_name_the_fields_and_aliases_preserve_configured_budget(self):
+        from qiskit import QuantumCircuit
+        from qiskit_rust_backend import RustBackend
+
+        with self.assertRaisesRegex(AttributeError, "invalid_top_level"):
+            RustBackend(invalid_top_level=True)
+        with self.assertRaisesRegex(ValueError, "invalid_nested"):
+            RustBackend(backend_options={"invalid_nested": True})
+
+        circuit = QuantumCircuit(1, 1)
+        circuit.x(0)
+        circuit.measure(0, 0)
+        with RustBackend(method="statevector", backend_options={"memory_limit_bytes": 1}) as backend:
+            with self.assertRaisesRegex(ValueError, "invalid_nested"):
+                backend.set_options(backend_options={"invalid_nested": True})
+            with self.assertRaisesRegex(ValueError, "invalid_top_level"):
+                backend.run(circuit, invalid_top_level=True)
+            with self.assertRaisesRegex(ValueError, "invalid_nested"):
+                backend.run(circuit, backend_options={"invalid_nested": True})
+            with self.assertRaisesRegex(ValueError, "meas_level=2"):
+                backend.run(circuit, meas_level=1)
+            backend.set_options(fusion_enable=False)
+            self.assertEqual(backend.options.backend_options, {
+                "memory_limit_bytes": 1, "fusion": False,
+            })
+            self.assertFalse(backend.run(circuit, shots=3).result().success)
+            result = backend.run(circuit, shots=3, max_memory_mb=0, meas_level=2).result()
+            self.assertEqual(result.get_counts(), {"1": 3})
+            self.assertEqual(backend.options.backend_options["memory_limit_bytes"], 1)
+
+    @unittest.skipUnless(HAS_AER, "requires Aer for the reference sampler")
+    def test_measurement_reuse_and_nonconsecutive_classical_writes_match_aer(self):
+        from qiskit import QuantumCircuit
+        from qiskit_aer import AerSimulator
+        from qiskit_rust_backend import RustBackend
+
+        for mid_circuit in (False, True):
+            circuit = QuantumCircuit(3, 6)
+            circuit.x([0, 2])
+            circuit.measure(0, 5)
+            if mid_circuit:
+                circuit.x(0)
+            circuit.measure(0, 0)
+            circuit.measure(0, 3)
+            circuit.measure(1, 5)
+            circuit.measure(2, 4)
+            label = "010000" if mid_circuit else "011001"
+            shots = 7
+            methods = ["automatic", "statevector", "stabilizer", "matrix_product_state"]
+            if not mid_circuit:
+                methods.append("density_matrix")
+            for method in methods:
+                with self.subTest(method=method, mid_circuit=mid_circuit):
+                    aer = AerSimulator(method=method, max_parallel_threads=1)
+                    expected = aer.run(circuit, shots=shots, memory=True).result()
+                    actual = RustBackend(method=method).run(circuit, shots=shots, memory=True).result()
+                    self.assertEqual(actual.get_counts(), {label: shots})
+                    self.assertEqual(actual.get_memory(), [label] * shots)
+                    self.assertEqual(actual.data(0), expected.data(0))
+
+    def test_repeated_measurements_share_a_collapsed_value_per_shot(self):
+        from qiskit import QuantumCircuit
+        from qiskit_rust_backend import RustBackend
+
+        terminal = QuantumCircuit(1, 5)
+        terminal.h(0)
+        terminal.measure(0, 0)
+        mid = terminal.copy()
+        mid.x(0)
+        for circuit in (terminal, mid):
+            circuit.measure(0, 3)
+            circuit.measure(0, 4)
+
+        for method in ("statevector", "stabilizer", "matrix_product_state", "automatic"):
+            with self.subTest(method=method):
+                results = RustBackend(method=method).run(
+                    [terminal, mid], shots=32, memory=True, seed_simulator=42,
+                ).result()
+                for i, expected in enumerate(({"00000", "11001"}, {"00001", "11000"})):
+                    memory = results.get_memory(i)
+                    self.assertEqual(set(memory), expected)
+                    self.assertEqual(Counter(memory), results.get_counts(i))
 
     @unittest.skipUnless(HAS_AER, "requires Aer for the reference primitives")
     def test_backend_primitives_broadcast_with_bit_and_observable_layouts(self):

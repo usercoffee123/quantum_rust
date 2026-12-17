@@ -23,6 +23,9 @@ pub enum Query {
     Amplitudes {
         indices: Vec<usize>,
     },
+    AmplitudesSquared {
+        indices: Vec<usize>,
+    },
     Probabilities {
         qubits: Vec<usize>,
     },
@@ -142,7 +145,9 @@ impl Budget {
 impl Query {
     pub(super) fn validate(&self, n: usize) -> Result<(), SimError> {
         match self {
-            Self::Amplitudes { indices } if indices.iter().any(|&i| i >= 1 << n) => {
+            Self::Amplitudes { indices } | Self::AmplitudesSquared { indices }
+                if indices.iter().any(|&i| i >= 1 << n) =>
+            {
                 Err(error("amplitude index outside state"))
             }
             Self::Probabilities { qubits }
@@ -209,6 +214,15 @@ impl Query {
             Self::Amplitudes { indices } => {
                 budget.take(indices.len().saturating_mul(96))?;
                 ResultValue::Amplitudes(indices.iter().map(|&i| pair(state.data[i])).collect())
+            }
+            Self::AmplitudesSquared { indices } => {
+                budget.take(indices.len().saturating_mul(32))?;
+                ResultValue::Probabilities(
+                    indices
+                        .iter()
+                        .map(|&i| state.data[i].as_complex64().norm_sqr())
+                        .collect(),
+                )
             }
             Self::Probabilities { qubits } => {
                 let size = 1usize << qubits.len();

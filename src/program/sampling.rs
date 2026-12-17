@@ -2,8 +2,8 @@ use super::classical::ClassicalWord;
 use super::measurement::{Measurement, Rng, ShotResults, report_bit};
 use super::results::{Observable, weighted_expectation};
 use super::{
-    Budget, InitialState, Moments, Plan, Program, ProgramOutput, Query, ReadoutError, ReadoutGroup,
-    ResultValue, SimulationMethod, Step,
+    Budget, InitialState, Moments, PROGRAM_SCHEMA_VERSION, Plan, Program, ProgramOutput, Query,
+    ReadoutError, ReadoutGroup, ResultValue, SimulationMethod, Step,
 };
 use crate::{Gate, Precision, SimError, error, mps::MpsState, stabilizer::StabilizerState};
 use std::{collections::BTreeMap, time::Instant};
@@ -254,7 +254,7 @@ impl Program {
             SamplingState::Mps(tensor) => Some(tensor.max_bond_dimension()),
         };
         Ok(ProgramOutput {
-            schema_version: 1,
+            schema_version: PROGRAM_SCHEMA_VERSION,
             num_qubits: self.num_qubits,
             num_clbits: self.num_clbits,
             precision: self.precision,

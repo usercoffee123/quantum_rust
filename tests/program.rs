@@ -1,4 +1,7 @@
-use qiskit_rust::{Complex64, program::Program};
+use qiskit_rust::{
+    Complex64, Gate,
+    program::{Instruction, PROGRAM_SCHEMA_VERSION, Program, Query, ResultRequest, ResultValue},
+};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -38,6 +41,37 @@ fn close(a: f64, b: f64, tolerance: f64) {
         (a - b).abs() < tolerance,
         "got {a}, expected {b} within {tolerance}"
     );
+}
+
+#[test]
+fn constructs_and_executes_a_typed_program_without_json() {
+    let mut program = Program::new(
+        2,
+        3,
+        vec![
+            Instruction::Gate {
+                gate: Gate::X { target: 1 },
+            },
+            Instruction::Measure { qubit: 1, bit: 2 },
+        ],
+    );
+    program.shots = Some(4);
+    program.memory = true;
+    program.results.push(ResultRequest {
+        label: "probabilities".into(),
+        query: Query::Probabilities { qubits: vec![1] },
+    });
+    let output = program.run().unwrap();
+    assert_eq!(output.schema_version, PROGRAM_SCHEMA_VERSION);
+    assert_eq!(output.counts.unwrap()["100"], 4);
+    assert_eq!(output.memory.unwrap().words(), &[4; 4]);
+    let ResultValue::Probabilities(probabilities) = &output.results["probabilities"] else {
+        panic!("expected probabilities");
+    };
+    assert_eq!(probabilities, &[0., 1.]);
+
+    program.num_clbits = 2;
+    assert!(program.run().is_err());
 }
 
 #[test]

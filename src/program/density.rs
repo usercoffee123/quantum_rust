@@ -1,7 +1,9 @@
 use super::classical::ClassicalWord;
 use super::measurement::{ReadoutGroup, Rng, ShotResults, Sum, report_basis, valid_norm};
 use super::results::{Budget, Estimate, Observable, Query, ResultValue};
-use super::{Channel, InitialState, Program, ProgramOutput, SimulationMethod, Step};
+use super::{
+    Channel, InitialState, PROGRAM_SCHEMA_VERSION, Program, ProgramOutput, SimulationMethod, Step,
+};
 use crate::{Complex64 as C, CpuPools, Gate, Precision, SimError, error};
 use rayon::prelude::*;
 use std::{collections::BTreeMap, time::Instant};
@@ -98,7 +100,7 @@ impl Program {
         }
         let (counts, memory) = shot_results.finish();
         Ok(ProgramOutput {
-            schema_version: 1,
+            schema_version: PROGRAM_SCHEMA_VERSION,
             num_qubits: self.num_qubits,
             num_clbits: self.num_clbits,
             precision: self.precision,
@@ -338,6 +340,15 @@ impl Density {
     fn evaluate(&self, query: &Query, budget: &mut Budget) -> Result<ResultValue, SimError> {
         match query {
             Query::DensityMatrix { qubits } => self.density_result(qubits.as_deref(), budget),
+            Query::AmplitudesSquared { indices } => {
+                budget.take(indices.len().saturating_mul(32))?;
+                Ok(ResultValue::Probabilities(
+                    indices
+                        .iter()
+                        .map(|&i| self.data[i * (self.dimension + 1)].re)
+                        .collect(),
+                ))
+            }
             Query::Probabilities { qubits } => {
                 let size = 1usize << qubits.len();
                 budget.take(size.saturating_mul(32))?;

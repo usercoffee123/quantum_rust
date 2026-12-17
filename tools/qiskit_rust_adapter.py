@@ -11,10 +11,12 @@ import subprocess
 
 if __package__:
     from .qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
+    from .qiskit_rust_options import normalize_backend_options
     from .qiskit_rust_runner import DEFAULT_BINARY
     from .qiskit_rust_saves import SAVE_NAMES, save_query
 else:
     from qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
+    from qiskit_rust_options import normalize_backend_options
     from qiskit_rust_runner import DEFAULT_BINARY
     from qiskit_rust_saves import SAVE_NAMES, save_query
 
@@ -22,6 +24,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 BASIS = ["h", "x", "y", "z", "s", "t", "rx", "ry", "rz", "cx", "cz"]
 CLIFFORD_BASIS = ["h", "x", "y", "z", "s", "cx", "cz"]
+_COMPLEX_SAVES = frozenset(("save_statevector", "save_statevector_dict", "save_amplitudes"))
 
 
 class UnsupportedInstruction(ValueError):
@@ -56,6 +59,7 @@ class _Lower:
         self.clbit_type = Clbit
         self.creg_type = ClassicalRegister
         self.unitary_type = library.UnitaryGate
+        self.isometry_type = library.Isometry
         self.initialize_type = library.Initialize
         self.phase_gate_type = library.PhaseGate
         self.sx_gate_type = library.SXGate
@@ -84,10 +88,24 @@ class _Lower:
                     else float(angle)
                 )
             return result
-        if isinstance(op, self.unitary_type) and len(wires) == 1:
-            matrix = [[[float(z.real), float(z.imag)] for z in row] for row in op.to_matrix()]
-            return {"gate": "u", "target": wires[0], "matrix": matrix}
         return None
+
+    @staticmethod
+    def unitary_matrix(op, width):
+        import numpy as np
+        from qiskit.quantum_info.operators.predicates import is_unitary_matrix
+
+        matrix = np.asarray(op.to_matrix(), dtype=np.complex128)
+        if matrix.shape != (1 << width, 1 << width) or not np.isfinite(matrix).all():
+            raise UnsupportedInstruction("unitary matrix must be finite and match its qubit operands")
+        if not is_unitary_matrix(matrix, atol=1e-6, rtol=0):
+            raise UnsupportedInstruction("matrix must be unitary")
+        return matrix
+
+    @staticmethod
+    def matrix_gate(wire, matrix):
+        pairs = [[[float(z.real), float(z.imag)] for z in row] for row in matrix]
+        return {"gate": "u", "target": wire, "matrix": pairs}
 
     def condition(self, circuit, bits, condition):
         if not isinstance(condition, tuple):
@@ -138,11 +156,17 @@ class _Lower:
     @staticmethod
     def initialize_state(params, wires):
         width = len(wires)
+        basis = None
         if params and isinstance(params[0], str):
             label = "".join(params)
-            if len(label) != width or any(bit not in "01" for bit in label):
-                raise UnsupportedInstruction("only binary initialize labels are supported")
-            basis = int(label, 2)
+            if len(label) != width or any(bit not in "01+-rl" for bit in label):
+                raise UnsupportedInstruction("initialize label must match its operands and use 0, 1, +, -, r, or l")
+            if all(bit in "01" for bit in label):
+                basis = int(label, 2)
+            else:
+                from qiskit.quantum_info import Statevector
+
+                params = Statevector.from_label(label).data
         elif len(params) == 1:
             raw = params[0]
             if isinstance(raw, int):
@@ -153,7 +177,7 @@ class _Lower:
                 if value.imag or not value.real.is_integer():
                     raise UnsupportedInstruction("initialize needs an integer basis index")
                 basis = int(value.real)
-        else:
+        if basis is None:
             import numpy as np
 
             values = np.asarray(params, dtype=np.complex128)
@@ -182,27 +206,34 @@ class _Lower:
             0.0 if self.angle_expressions is not None and getattr(phase, "parameters", ())
             else float(phase)
         )
+        if not math.isfinite(phase):
+            raise UnsupportedInstruction("circuit global phase must be finite")
         result = []
+        complex_saved = False
         for index, item in enumerate(islice(circuit.data, start, None), start):
             op = item.operation
             qargs = [wires[circuit.find_bit(q).index] for q in item.qubits]
             cargs = [bits[circuit.find_bit(c).index] for c in item.clbits]
             try:
+                extra_phase = 0.0
                 noop = isinstance(op, self.noops)
+                matrix = self.unitary_matrix(op, len(qargs)) if isinstance(op, self.unitary_type) else None
                 gate = None if noop else self.gate(op, qargs)
-                if isinstance(op, self.phase_gate_type):
-                    if self.angle_expressions is not None and getattr(op.params[0], "parameters", ()) :
+                if matrix is not None and len(qargs) == 1 and self.basis != CLIFFORD_BASIS:
+                    gate = self.matrix_gate(qargs[0], matrix)
+                if self.basis != CLIFFORD_BASIS and isinstance(op, self.phase_gate_type):
+                    if self.angle_expressions is not None and getattr(op.params[0], "parameters", ()):
                         raise UnsupportedInstruction(
                             "prepared binding requires native rotation parameters"
                         )
                     theta = float(op.params[0])
                     gate = {"gate": "rz", "target": qargs[0], "theta": theta}
-                    phase += theta / 2
-                elif isinstance(op, (self.sx_gate_type, self.sxdg_gate_type)):
+                    extra_phase = theta / 2
+                elif self.basis != CLIFFORD_BASIS and isinstance(op, (self.sx_gate_type, self.sxdg_gate_type)):
                     sign = -1 if isinstance(op, self.sxdg_gate_type) else 1
                     gate = {"gate": "rx", "target": qargs[0],
                             "theta": sign * math.pi / 2}
-                    phase += sign * math.pi / 4
+                    extra_phase = sign * math.pi / 4
                 channel = None
                 if self.noise is not None and not basis_only:
                     native_name = None if gate is None else gate["gate"]
@@ -217,13 +248,19 @@ class _Lower:
                     if channel is not None:
                         result.append({"op": "channel", "channel": channel})
                     continue
-                if isinstance(op, self.initialize_type) and op.base_class is self.initialize_type:
+                if matrix is not None and not qargs:
+                    scalar = matrix[0, 0]
+                    extra_phase = math.atan2(scalar.imag, scalar.real)
+                elif isinstance(op, self.initialize_type) and op.base_class is self.initialize_type:
                     local = self.initialize_state(op.params, tuple(range(len(qargs))))
                     result.append({"op": "initialize", "targets": qargs, "state": local})
                 elif gate is not None:
-                    if "theta" in gate and gate["theta"] is None:
-                        self.angle_expressions[len(result)] = op.params[0]
-                        gate["theta"] = 0.0
+                    if "theta" in gate:
+                        if gate["theta"] is None:
+                            self.angle_expressions[len(result)] = op.params[0]
+                            gate["theta"] = 0.0
+                        elif not math.isfinite(gate["theta"]):
+                            raise UnsupportedInstruction("rotation angle must be finite")
                     result.append({"op": "gate", "gate": gate})
                 elif not gates_only and isinstance(op, self.measure_type):
                     if channel is not None:
@@ -242,6 +279,7 @@ class _Lower:
                 elif allow_saves and op.name in SAVE_NAMES:
                     query = save_query(op, qargs, len(wires))
                     result.append({"op": "save", "label": op.label, "query": query})
+                    complex_saved |= op.name in _COMPLEX_SAVES
                 elif allow_saves and op.name == "save_expval":
                     from qiskit_aer.library import SaveExpectationValue
 
@@ -276,7 +314,7 @@ class _Lower:
                         circuit, bits, op, lambda block: self.lower(block, qargs, cargs),
                     )
                     result.extend(instructions)
-                    phase += block_phase
+                    extra_phase = block_phase
                 elif not gates_only and isinstance(op, self.for_type):
                     values, parameter, block = op.params
                     for value in values:
@@ -285,29 +323,51 @@ class _Lower:
                             bound = block.assign_parameters({parameter: value})
                         instructions, block_phase = self.lower(bound, qargs, cargs)
                         result.extend(instructions)
-                        phase += block_phase
+                        extra_phase += block_phase
                 elif not gates_only and isinstance(op, self.while_type):
                     instructions, block_phase = self.lower(op.blocks[0], qargs, cargs)
                     result.append({
                         "op": "while", "condition": lower_expression(circuit, bits, op.condition),
                         "instructions": instructions, "phase": block_phase,
                     })
-                elif isinstance(op, self.gate_type) and not basis_only and not cargs:
+                elif (not basis_only and not cargs
+                      and (isinstance(op, self.gate_type) or op.base_class is self.isometry_type)):
                     # Lower this gate in isolation and retain the decomposition phase.
                     if self.angle_expressions is not None and op.is_parameterized():
                         raise UnsupportedInstruction("prepared binding requires native rotation parameters")
                     local = self.circuit_type(len(qargs))
                     local.append(op, range(len(qargs)))
-                    lowered = self.transpile(local, basis_gates=self.basis, optimization_level=0)
+                    try:
+                        lowered = self.transpile(
+                            local, basis_gates=self.basis, optimization_level=0,
+                            approximation_degree=1.0,
+                        )
+                    except QiskitError as exc:
+                        raise UnsupportedInstruction(f"transpilation to the Rust basis failed: {exc}") from exc
+                    if matrix is not None:
+                        import numpy as np
+                        from qiskit.quantum_info import Operator
+
+                        if not np.allclose(Operator(lowered).data, matrix, atol=1e-8, rtol=0):
+                            raise UnsupportedInstruction("transpilation did not preserve the unitary matrix")
                     gates, extra_phase = self.lower(
                         lowered, qargs, (), gates_only=True, basis_only=True
                     )
                     result.extend(gates)
-                    phase += extra_phase
                 else:
                     raise UnsupportedInstruction(f"unsupported operation {op.name!r}")
                 if channel is not None:
                     result.append({"op": "channel", "channel": channel})
+                if extra_phase and complex_saved:
+                    # A save observes the phase of the prefix that precedes it.
+                    if not wires:
+                        raise UnsupportedInstruction("cannot apply phase after a zero-qubit save")
+                    scalar = complex(math.cos(extra_phase), math.sin(extra_phase))
+                    result.append({"op": "gate", "gate": self.matrix_gate(
+                        wires[0], ((scalar, 0), (0, scalar)),
+                    )})
+                else:
+                    phase += extra_phase
             except (ValueError, TypeError, IndexError, QiskitError) as exc:
                 raise UnsupportedInstruction(f"instruction {index} ({op.name}): {exc}") from exc
         return result, phase
@@ -384,15 +444,7 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
         program["estimates"] = estimate_requests
     if initial_state is not None:
         program["initial_state"] = initial_state
-    if backend_options:
-        allowed = {"parallel_threshold", "max_loop_iterations", "memory_limit_bytes", "workspace_limit_bytes",
-                   "result_limit_bytes", "optimize", "fusion", "trajectory_checkpoint",
-                   "trajectory_parallelism", "terminal_pauli_sampling", "shot_branching",
-                   "matrix_product_state_max_bond_dimension",
-                   "matrix_product_state_truncation_threshold"}
-        if set(backend_options) - allowed:
-            raise ValueError("unknown Rust backend option")
-        program.update(backend_options)
+    program.update(normalize_backend_options(backend_options) or {})
     return program
 
 

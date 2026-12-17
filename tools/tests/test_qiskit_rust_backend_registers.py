@@ -12,28 +12,28 @@ from tools.qiskit_rust_runner import DEFAULT_BINARY
 @unittest.skipUnless(find_spec("qiskit") is not None, "requires Qiskit")
 class BackendRegisterTests(unittest.TestCase):
     @unittest.skipUnless(DEFAULT_BINARY.is_file(), "requires the release Rust worker")
-    def test_sampler_honors_reordered_overlapping_registers(self):
+    def test_result_preserves_canonical_bits_for_register_views_and_gaps(self):
         from qiskit import ClassicalRegister, QuantumCircuit
         from qiskit.circuit import Clbit
-        from qiskit.primitives import BackendSamplerV2
 
         from tools.qiskit_rust_backend import RustBackend
 
-        a, b, c = Clbit(), Clbit(), Clbit()
-        circuit = QuantumCircuit(3)
-        circuit.add_bits([a, b, c])
-        circuit.add_register(ClassicalRegister(name="reordered", bits=[c, a]))
-        circuit.add_register(ClassicalRegister(name="overlap", bits=[b, c]))
-        circuit.x(2)
-        circuit.measure(range(3), range(3))
+        a, b, c, d = Clbit(), Clbit(), Clbit(), Clbit()
+        circuit = QuantumCircuit(4)
+        circuit.add_bits([a, b, c, d])
+        circuit.add_register(ClassicalRegister(name="reordered", bits=[d, a]))
+        circuit.add_register(ClassicalRegister(name="overlap", bits=[b, d]))
+        circuit.x([0, 2])
+        circuit.measure(range(4), range(4))
 
-        backend = RustBackend(3)
-        with backend:
-            result = backend.run(circuit, shots=4, memory=True).result()
-            sampled = BackendSamplerV2(backend=backend).run([circuit], shots=4).result()[0]
-        self.assertEqual(result.get_memory(), ["100"] * 4)
-        self.assertEqual(sampled.data.reordered.get_counts(), {"01": 4})
-        self.assertEqual(sampled.data.overlap.get_counts(), {"10": 4})
+        result = RustBackend(4).run(circuit, shots=4, memory=True).result()
+        self.assertEqual(result.get_memory(), ["0101"] * 4)
+        self.assertEqual(result.get_counts(), {"0101": 4})
+        self.assertEqual(result.get_counts().hex_outcomes(), {"0x5": 4})
+        self.assertEqual(result.data()["memory"], ["0x5"] * 4)
+        self.assertEqual(result.results[0].header["creg_memory_slots"], {
+            "reordered": [3, 0], "overlap": [1, 3],
+        })
 
     def test_context_managed_worker_serializes_overlapping_batches(self):
         from qiskit import QuantumCircuit

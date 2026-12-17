@@ -4,8 +4,8 @@ from base64 import b64decode
 
 
 SAVE_NAMES = frozenset((
-    "save_statevector", "save_statevector_dict", "save_amplitudes", "save_probabilities",
-    "save_probabilities_dict", "save_density_matrix",
+    "save_statevector", "save_statevector_dict", "save_amplitudes", "save_amplitudes_sq",
+    "save_probabilities", "save_probabilities_dict", "save_density_matrix",
 ))
 
 
@@ -17,7 +17,8 @@ def add_save_instructions(target, method):
     names = {
         "automatic": SAVE_NAMES,
         "statevector": SAVE_NAMES - {"save_density_matrix"},
-        "density_matrix": {"save_density_matrix", "save_probabilities", "save_probabilities_dict"},
+        "density_matrix": {"save_density_matrix", "save_amplitudes_sq",
+                           "save_probabilities", "save_probabilities_dict"},
     }.get(method, set())
     for name in sorted(names | {"save_expval"}):
         target.add_instruction(Instruction, name=name)
@@ -25,7 +26,7 @@ def add_save_instructions(target, method):
 
 def save_query(operation, wires, width):
     from qiskit_aer.library import (
-        SaveAmplitudes, SaveDensityMatrix, SaveProbabilities, SaveProbabilitiesDict,
+        SaveAmplitudes, SaveAmplitudesSquared, SaveDensityMatrix, SaveProbabilities, SaveProbabilitiesDict,
         SaveStatevector, SaveStatevectorDict,
     )
 
@@ -33,10 +34,13 @@ def save_query(operation, wires, width):
         if tuple(wires) != tuple(range(width)):
             raise ValueError("save_statevector requires all qubits in circuit order")
         return {"kind": "statevector"}
-    if isinstance(operation, SaveAmplitudes) and operation._subtype == "single":
+    amplitudes = isinstance(operation, SaveAmplitudes) and operation._subtype == "single"
+    squared = isinstance(operation, SaveAmplitudesSquared) and operation._subtype == "average"
+    if amplitudes or squared:
         if tuple(wires) != tuple(range(width)):
-            raise ValueError("save_amplitudes requires all qubits in circuit order")
-        return {"kind": "amplitudes", "indices": list(operation.params)}
+            raise ValueError(f"{operation.name} requires all qubits in circuit order")
+        return {"kind": "amplitudes_squared" if squared else "amplitudes",
+                "indices": list(operation.params)}
     if isinstance(operation, (SaveProbabilities, SaveProbabilitiesDict)) and operation._subtype == "average":
         return {"kind": "probabilities", "qubits": list(wires)}
     if isinstance(operation, SaveDensityMatrix) and operation._subtype == "average":
@@ -74,7 +78,7 @@ def saved_data(circuit, output, zero_threshold=1e-10):
             continue
         label = operation.label
         value = values[label]
-        if operation.name == "save_probabilities":
+        if operation.name in ("save_probabilities", "save_amplitudes_sq"):
             data[label] = np.asarray(value, dtype=np.float64)
         elif operation.name == "save_probabilities_dict":
             data[label] = {i: float(p) for i, p in enumerate(value) if p > zero_threshold}

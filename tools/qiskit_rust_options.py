@@ -1,9 +1,32 @@
 """Translate common Aer option names to existing Rust executor options."""
 
+from collections.abc import Mapping
 from math import isqrt
 import os
 from operator import index
 import sys
+
+
+_BACKEND_OPTIONS = {
+    "parallel_threshold", "max_loop_iterations", "memory_limit_bytes", "workspace_limit_bytes",
+    "result_limit_bytes", "optimize", "fusion", "trajectory_checkpoint",
+    "trajectory_parallelism", "terminal_pauli_sampling", "shot_branching",
+    "matrix_product_state_max_bond_dimension", "matrix_product_state_truncation_threshold",
+}
+_DEFAULT_STATE_MEMORY = 256 << 20
+_AMPLITUDE_BYTES = {"f16": 4, "f32": 8, "f64": 16}
+
+
+def normalize_backend_options(options):
+    """Copy and validate the executor option names before they reach a worker."""
+    if options is None:
+        return None
+    if not isinstance(options, Mapping):
+        raise TypeError("backend_options must be a mapping or None")
+    unknown = options.keys() - _BACKEND_OPTIONS
+    if unknown:
+        raise ValueError(f"unknown Rust backend options: {', '.join(sorted(map(str, unknown)))}")
+    return dict(options)
 
 
 def normalize_options(source):
@@ -11,6 +34,8 @@ def normalize_options(source):
     device = options.pop("device", "CPU")
     if device != "CPU":
         raise ValueError("RustBackend supports device='CPU'")
+    if options.pop("meas_level", 2) != 2:
+        raise ValueError("RustBackend supports meas_level=2 for classified measurements")
     if "precision" in options:
         options["precision"] = {"single": "f32", "double": "f64"}.get(
             options["precision"], options["precision"]
@@ -29,6 +54,8 @@ def normalize_options(source):
         "matrix_product_state_max_bond_dimension": "matrix_product_state_max_bond_dimension",
         "matrix_product_state_truncation_threshold": "matrix_product_state_truncation_threshold",
     }
+    if "backend_options" in options:
+        options["backend_options"] = normalize_backend_options(options["backend_options"])
     if aliases.keys() & options.keys():
         nested = dict(options.get("backend_options") or {})
         for name in aliases.keys() & options.keys():
@@ -39,9 +66,7 @@ def normalize_options(source):
             elif name == "max_memory_mb":
                 if isinstance(value, bool) or index(value) < 0:
                     raise ValueError("max_memory_mb must be a nonnegative integer")
-                if value == 0:
-                    continue
-                value = index(value) << 20
+                value = (index(value) << 20) or _DEFAULT_STATE_MEMORY
             elif name == "statevector_parallel_threshold":
                 if isinstance(value, bool) or index(value) < 0:
                     raise ValueError("statevector_parallel_threshold must be a nonnegative integer")
@@ -49,10 +74,6 @@ def normalize_options(source):
             _option(nested, aliases[name], value)
         options["backend_options"] = nested
     return options
-
-
-_DEFAULT_STATE_MEMORY = 256 << 20
-_AMPLITUDE_BYTES = {"f16": 4, "f32": 8, "f64": 16}
 
 
 def _memory_budget(backend_options):

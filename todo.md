@@ -6,23 +6,25 @@ full Terra/Aer ecosystem as an initial target.
 
 ## P0 - Supported circuit contract
 
-- [ ] Define and document the explicitly supported:
-  - [ ] Quantum gates and instruction families.
-  - [ ] Classical instructions and expressions.
-  - [ ] Control-flow operations.
-  - [ ] Noise operations.
-  - [ ] Save/result operations.
-  - [ ] Layout, qubit ordering, and classical register conventions.
+- [x] Define and document the explicitly supported circuit contract in the README.
+  - [x] Quantum gates and instruction families.
+  - [x] Classical instructions and expressions.
+  - [x] Control-flow operations.
+  - [x] Noise operations.
+  - [x] Save/result operations.
+  - [x] Layout, qubit ordering, and classical register conventions.
 - [ ] Add a strict error policy for unsupported circuits:
   - [ ] Never silently change circuit meaning.
   - [ ] Report the unsupported operation and its source location.
   - [ ] Distinguish unsupported by lowering, transpilation, and execution.
-- [ ] Establish a cross-method parity matrix for supported circuits.
-- [ ] Document limitations and approximations in the public README and backend options.
+- [x] Establish a cross-method parity matrix for supported circuits. Counts and
+  memory fixtures exercise all methods with terminal measurements and all
+  applicable methods with feedback.
+- [x] Document limitations and approximations in the public README and backend options.
 
 ## P0 - Circuit lowering and gate coverage
 
-- [ ] Add native lowering tests for every supported Qiskit standard gate.
+- [x] Add native lowering tests for every supported Qiskit standard gate.
 - [ ] Complete common one-qubit gates:
   - [x] P/U1 (adapter lowering with Qiskit Statevector parity tests).
   - [x] U2/U3 (generic Qiskit decomposition; Statevector parity test).
@@ -30,14 +32,15 @@ full Terra/Aer ecosystem as an initial target.
 - [x] Complete the current controlled and two-qubit gate coverage:
   - [x] Controlled X/Y/Z/P/RX/RY/RZ/U and SWAP via generic Qiskit decomposition (Statevector parity test).
   - [x] iSWAP, DCX, ECR, RXX/RYY/RZZ, XXPlusYY, XXMinusYY via generic Qiskit decomposition (Statevector parity test).
-- [ ] Add reliable arbitrary n-qubit `UnitaryGate` handling.
-- [ ] Add native or validated decomposition for:
-  - [ ] Arbitrary two-qubit unitaries.
-  - [ ] Three-qubit+ unitaries.
-  - [ ] Isometry and initialize operations.
+- [x] Add reliable arbitrary n-qubit `UnitaryGate` handling through validated
+  Qiskit synthesis, subject to the selected method and available resources.
+- [x] Add native or validated decomposition for:
+  - [x] Arbitrary two-qubit unitaries.
+  - [x] Three-qubit+ unitaries.
+  - [x] Isometry and initialize operations.
 - [ ] Audit global-phase handling for every lowering/decomposition path.
 - [ ] Audit parameterized gate and parameter-expression handling.
-- [ ] Verify low/high bit ordering for gates with permuted `qargs`.
+- [x] Verify low/high bit ordering for gates with permuted `qargs`.
 - [ ] Verify layout/permutation behavior for full and subsystem state saves.
 - [ ] Treat idle wires explicitly:
   - [ ] Sampling/counts behavior.
@@ -46,7 +49,8 @@ full Terra/Aer ecosystem as an initial target.
 
 ## P0 - Rust circuit/program API
 
-- [ ] Replace or complement the JSON-only program boundary with a stable Rust circuit API.
+- [x] Complement the JSON program boundary with a typed `Program::new` API and
+  a direct Rust execution example in the README.
 - [ ] Add a typed Rust circuit representation for:
   - [ ] Gates and arbitrary operators.
   - [ ] Measurements and resets.
@@ -66,27 +70,28 @@ full Terra/Aer ecosystem as an initial target.
 ## P0 - Backend correctness and Qiskit/Aer parity
 
 - [ ] Audit [tools/qiskit_rust_backend.py](/Users/computer/Documents/qiskit_rust/tools/qiskit_rust_backend.py) against BackendV2 and Aer semantics.
-- [ ] Complete count and memory behavior:
-  - [ ] Repeated and nonconsecutive measurements.
-  - [ ] Multiple classical registers and aliases.
-  - [ ] Gaps and register views.
-  - [ ] Hex and register-formatted count labels.
-  - [ ] Mid-circuit versus terminal measurement.
+- [x] Complete count and memory behavior:
+  - [x] Repeated and nonconsecutive measurements.
+  - [x] Multiple classical registers and aliases.
+  - [x] Gaps and register views.
+  - [x] Hex and register-formatted count labels.
+  - [x] Mid-circuit versus terminal measurement.
 - [ ] Add robust job/result behavior:
-  - [ ] Stable job IDs and status.
-  - [ ] Structured per-experiment errors.
+  - [x] Stable job IDs and status for synchronous jobs.
+  - [x] Structured per-experiment execution errors.
   - [ ] Cancellation and async execution contracts.
   - [ ] Timeout/resource failure behavior.
 - [ ] Audit `Target` gate entries and transpilation behavior.
-- [ ] Complete Aer-compatible option aliases and reject unknown options clearly.
+- [x] Document and validate the supported Aer option aliases and reject unknown options clearly.
 - [ ] Standardize result metadata:
-  - [ ] Selected and requested method.
+  - [x] Selected and requested method.
   - [ ] Execution mode and trajectory policy.
   - [ ] State/method memory estimates.
-  - [ ] Seed and shot data.
-  - [ ] Compilation/execution timing.
+  - [x] Seed and shot data.
+  - [x] Compilation/execution timing.
 - [ ] Add clean-wheel tests on macOS and Linux.
-- [ ] Verify binary discovery and installed-wheel behavior outside the source checkout.
+- [x] Verify binary discovery and installed-wheel behavior outside the source
+  checkout on macOS ARM64.
 
 ## P0 - Dynamic circuits and classical control
 
@@ -96,18 +101,20 @@ full Terra/Aer ecosystem as an initial target.
   - [ ] Comparisons and bit operations.
   - [ ] Register and clbit expressions.
 - [ ] Complete control flow:
-  - [ ] Nested if/switch/for/while.
-  - [ ] Static loop parameters.
+  - [x] Nested if/switch/for/while.
+  - [x] Static loop parameters.
   - [ ] Standalone classical variables.
-  - [ ] Break/continue or documented unsupported semantics.
-- [ ] Validate repeated measurements/reset/feedback ordering.
-- [ ] Add wide-classical and register-alias tests.
-- [ ] Add bounded-loop and resource-exhaustion tests.
-- [ ] Test dynamic circuits under all applicable simulation methods.
+  - [x] Document unsupported break/continue semantics.
+- [x] Validate repeated measurements/reset/feedback ordering.
+- [x] Add wide-classical and register-alias tests, including register equality,
+  inequality, indexing, and Boolean casts beyond 64 bits.
+- [x] Add bounded-loop and resource-exhaustion tests.
+- [x] Test dynamic circuits under all applicable simulation methods.
 
 ## P1 - Primitive parity
 
-- [ ] Provide a complete, documented `BackendSamplerV2`/Aer-compatible sampling path.
+- [x] Provide a documented V2 sampler with named `BitArray` data, parameter
+  broadcasting, and backend-supported noisy and dynamic circuits.
 - [ ] Extend [tools/qiskit_rust_primitives.py](/Users/computer/Documents/qiskit_rust/tools/qiskit_rust_primitives.py):
   - [ ] Parameter broadcasting.
   - [ ] Multiple observables per circuit.
@@ -119,8 +126,8 @@ full Terra/Aer ecosystem as an initial target.
   - [ ] Mixed Pauli terms and phase conventions.
   - [ ] Parameter-shape broadcasting.
 - [ ] Separate deterministic unitary caching from stochastic reset/trajectory RNG.
-- [ ] Document precision (estimate noise) versus amplitude storage precision.
-- [ ] Export Sampler/Estimator entry points consistently through [tools/__init__.py](/Users/computer/Documents/qiskit_rust/tools/__init__.py).
+- [x] Document precision (estimate noise) versus amplitude storage precision.
+- [x] Export Sampler/Estimator entry points consistently through [tools/__init__.py](/Users/computer/Documents/qiskit_rust/tools/__init__.py).
 - [ ] Compare primitive outputs against Aer for ideal, noisy, and dynamic workloads.
 
 ## P1 - Noise and channels
@@ -168,14 +175,14 @@ full Terra/Aer ecosystem as an initial target.
 - [ ] Audit [tools/qiskit_rust_saves.py](/Users/computer/Documents/qiskit_rust/tools/qiskit_rust_saves.py).
 - [ ] Complete state/density/probability/amplitude save parity.
 - [ ] Add and test:
-  - [ ] Save statevector dict and statevector/probability thresholds.
-  - [ ] Save amplitudes by arbitrary index list.
+  - [x] Save statevector dict and statevector/probability thresholds.
+  - [x] Save amplitudes and squared amplitudes by arbitrary index list.
   - [ ] Subsystem probabilities/density matrices.
-  - [ ] Mid-circuit snapshots.
+  - [x] Mid-circuit snapshots for ideal circuits and single trajectories.
   - [ ] Pauli expectation saves.
 - [ ] Preserve Aer/Python result types and subtypes.
 - [ ] Verify binary statevector transport and result limits.
-- [ ] Test snapshot labels and duplicate-label behavior.
+- [x] Test snapshot labels and duplicate-label behavior.
 
 ## P1 - Interchange and compiler integration
 
@@ -209,7 +216,8 @@ full Terra/Aer ecosystem as an initial target.
 ## P2 - Ecosystem and packaging
 
 - [ ] Complete Linux clean-wheel build/install verification.
-- [ ] Test macOS ARM64 and x86-64 packaging.
+- [x] Test macOS ARM64 packaging with a clean wheel install.
+- [ ] Test macOS x86-64 packaging.
 - [ ] Harden binary discovery and subprocess worker startup.
 - [ ] Add a supported Rust library example and stable public API.
 - [ ] Decide on supported Python/Qiskit version matrix.

@@ -84,7 +84,8 @@ impl Condition<'_> {
     }
 }
 
-/// Classical expressions over measured bits, booleans, and up-to-64-bit unsigned integers.
+/// Classical expressions over measured bits, booleans, and unsigned integers.
+/// Arithmetic is limited to 64 bits. Register comparisons and indexing can use wider operands.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ClassicalExpr {
@@ -97,6 +98,10 @@ pub enum ClassicalExpr {
     Matches {
         bits: Vec<usize>,
         values: Vec<bool>,
+    },
+    EqualBits {
+        left: Vec<usize>,
+        right: Vec<usize>,
     },
     Cast {
         operand: Box<Self>,
@@ -118,6 +123,10 @@ pub enum ClassicalExpr {
         target: Box<Self>,
         index: Box<Self>,
         width: usize,
+    },
+    IndexBits {
+        bits: Vec<usize>,
+        index: Box<Self>,
     },
 }
 
@@ -180,6 +189,10 @@ impl ClassicalExpr {
                     return Err(error("classical match requires one value per bit"));
                 }
             }
+            Self::EqualBits { left, right } => {
+                valid_bits(left)?;
+                valid_bits(right)?;
+            }
             Self::Cast { operand, width, .. } | Self::Unary { operand, width, .. } => {
                 valid_width(*width)?;
                 operand.validate(num_bits)?;
@@ -196,6 +209,10 @@ impl ClassicalExpr {
                 left.validate(num_bits)?;
                 right.validate(num_bits)?;
             }
+            Self::IndexBits { bits, index } => {
+                valid_bits(bits)?;
+                index.validate(num_bits)?;
+            }
         }
         Ok(())
     }
@@ -211,6 +228,11 @@ impl ClassicalExpr {
                     .zip(values)
                     .all(|(&bit, &value)| word.get(bit) == value),
             ),
+            Self::EqualBits { left, right } => {
+                // A narrower register is implicitly extended with zeroes.
+                let get = |bits: &[usize], index| bits.get(index).is_some_and(|&bit| word.get(bit));
+                u64::from((0..left.len().max(right.len())).all(|i| get(left, i) == get(right, i)))
+            }
             Self::Cast {
                 operand,
                 width,
@@ -284,6 +306,13 @@ impl ClassicalExpr {
                     return Err(error("classical bit index outside value"));
                 }
                 (target.evaluate(word)? >> index) & 1
+            }
+            Self::IndexBits { bits, index } => {
+                let bit = usize::try_from(index.evaluate(word)?)
+                    .ok()
+                    .and_then(|i| bits.get(i))
+                    .ok_or_else(|| error("classical bit index outside value"))?;
+                u64::from(word.get(*bit))
             }
         })
     }

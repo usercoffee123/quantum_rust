@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from qiskit import QuantumCircuit
 from qiskit.circuit import ForLoopOp, IfElseOp, Measure, Parameter, Reset, SwitchCaseOp, WhileLoopOp, library
-from qiskit.providers import BackendV2, Options
+from qiskit.providers import BackendV2, JobStatus, Options
 from qiskit.providers.basic_provider import BasicProviderJob
 from qiskit.result import Result
 from qiskit.transpiler import Target
@@ -29,6 +29,21 @@ else:
     from qiskit_rust_parameters import binding_rows, omit_unused_shots, prepared_request
 
 __all__ = ["RustBackend"]
+
+
+class _RustJob(BasicProviderJob):
+    """The completed outcome of one synchronous backend submission."""
+
+    def result(self, timeout=None):
+        """Return the completed result immediately, regardless of timeout."""
+        return self._result
+
+    def status(self):
+        return JobStatus.DONE if self._result.success else JobStatus.ERROR
+
+    def cancel(self):
+        """Return False because execution already finished in run()."""
+        return False
 
 
 class RustBackend(BackendV2):
@@ -65,7 +80,12 @@ class RustBackend(BackendV2):
         )
 
     def set_options(self, **fields):
-        return super().set_options(**normalize_options(fields))
+        options = normalize_options(fields)
+        if "backend_options" in options and "backend_options" not in fields:
+            options["backend_options"] = {
+                **(self.options.backend_options or {}), **options["backend_options"],
+            }
+        return super().set_options(**options)
 
     @property
     def max_circuits(self):
@@ -166,16 +186,19 @@ class RustBackend(BackendV2):
         if not isinstance(options["memory"], bool):
             raise ValueError("memory must be a Boolean")
         configured_seed = options.pop("seed_simulator")
-        seed = randbits(64) if configured_seed is None else index(configured_seed)
+        try:
+            seed = randbits(64) if configured_seed is None else index(configured_seed)
+        except TypeError as exc:
+            raise ValueError("seed_simulator must be an unsigned 64-bit integer") from exc
         if not 0 <= seed < 1 << 64:
             raise ValueError("seed_simulator must be an unsigned 64-bit integer")
 
         programs, experiments = [], []
         for circuit, rows in zip(circuits, binding_rows(circuits, parameter_binds)):
             num_rows = len(rows) if rows is not None else 1
+            # Aer advances the seed for each experiment, including ordinary circuit batches.
             seeds = [
                 (seed + 2113 * (len(experiments) + i)) % (1 << 64)
-                if parameter_binds is not None else seed
                 for i in range(num_rows)
             ]
             if rows is not None and runtime_parameter_bind and (
@@ -194,7 +217,7 @@ class RustBackend(BackendV2):
         outputs = self._execute(programs, len(experiments) - len(programs), packed_saves)
 
         results = [
-            _experiment(circuit, output, options["shots"], job_seed, zero_threshold)
+            _experiment(circuit, output, options, job_seed, zero_threshold)
             for (circuit, job_seed), output in zip(experiments, outputs)
         ]
         success = all(result["success"] for result in results)
@@ -204,22 +227,32 @@ class RustBackend(BackendV2):
             "job_id": job_id, "success": success, "results": results,
             "status": "COMPLETED" if success else "ERROR", "time_taken": perf_counter() - started,
         })
-        return BasicProviderJob(self, job_id, result)
+        return _RustJob(self, job_id, result)
 
 
-def _experiment(circuit, output, shots, seed, zero_threshold):
+def _experiment(circuit, output, options, seed, zero_threshold):
+    registers = {
+        register.name: [circuit.find_bit(bit).index for bit in register]
+        for register in circuit.cregs
+    }
     header = {
         "name": circuit.name, "n_qubits": circuit.num_qubits,
         "memory_slots": circuit.num_clbits, "metadata": circuit.metadata,
+        "qreg_sizes": [[register.name, register.size] for register in circuit.qregs],
+        "creg_memory_slots": registers,
     }
     # Qiskit's result formatter splits the classical word into contiguous
     # register slices. Keep the word in canonical bit order for aliases or gaps.
-    bits = [circuit.find_bit(bit).index for register in circuit.cregs for bit in register]
+    bits = [slot for slots in registers.values() for slot in slots]
     if bits == list(range(circuit.num_clbits)):
         header["creg_sizes"] = [[register.name, register.size] for register in circuit.cregs]
-    experiment = {"shots": shots, "seed_simulator": seed, "header": header}
+    experiment = {"shots": options["shots"], "seed_simulator": seed, "header": header}
+    requested_method = options["method"]
+    metadata = {"requested_method": requested_method}
     if isinstance(output, RustRequestError):
-        return dict(experiment, success=False, status=str(output), data={})
+        message = str(output)
+        metadata["error"] = {"stage": "execution", "message": message}
+        return dict(experiment, success=False, status=message, data={}, metadata=metadata)
 
     estimates = output.get("estimates", {})
     data, save_types, save_subtypes = saved_data(circuit, output, zero_threshold)
@@ -228,13 +261,15 @@ def _experiment(circuit, output, shots, seed, zero_threshold):
         data["counts"] = {hex(int(word, 2)): count for word, count in output["counts"].items()}
     if "memory" in output:
         data["memory"] = [hex(int(word, 2)) for word in output["memory"]]
-    metadata = {
+    metadata.update({
         key: output[key] for key in (
             "execution_mode", "selected_method", "state_bytes", "compilation_seconds",
-            "execution_seconds", "trajectory", "max_bond_dimension", "mps_discarded_weight",
-            "prepared_parameter_bind",
+            "execution_seconds", "precision", "threads", "trajectory", "max_bond_dimension",
+            "mps_discarded_weight", "prepared_parameter_bind",
         ) if key in output
-    }
+    })
+    if requested_method != "automatic":
+        metadata.setdefault("selected_method", requested_method)
     if save_types:
         metadata["result_types"] = save_types
         metadata["result_subtypes"] = save_subtypes

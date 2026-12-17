@@ -56,6 +56,73 @@ class DynamicCircuitTests(unittest.TestCase):
         self.assertEqual(result.get_counts(), {"11" + "0" * 69: 7})
         self.assertEqual(result.get_memory(), ["11" + "0" * 69] * 7)
 
+    def test_wide_alias_comparison_index_and_boolean_cast(self):
+        from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
+        from qiskit.circuit.classical import expr, types
+        from qiskit_rust_backend import RustBackend
+
+        circuits, expected_counts = [], []
+        for high_bit in (False, True):
+            wide = ClassicalRegister(70, "wide")
+            alias = ClassicalRegister(bits=list(wide)[:69], name="alias")
+            flags = ClassicalRegister(3, "flags")
+            circuit = QuantumCircuit(QuantumRegister(4, "q"), wide, alias, flags)
+            circuit.x(0)
+            circuit.measure(0, wide[68])
+            if high_bit:
+                circuit.measure(0, wide[69])
+            circuit.reset(0)
+            with circuit.if_test(expr.logic_and(expr.equal(wide, alias), expr.index(wide, 68))):
+                circuit.x(1)
+            with circuit.if_test(expr.logic_and(expr.not_equal(0, wide), expr.cast(wide, types.Bool()))):
+                circuit.x(2)
+            with circuit.if_test(expr.index(wide, 69)):
+                circuit.x(3)
+            circuit.measure([1, 2, 3], flags)
+            circuits.append(circuit)
+            word = ((1 << 68) | (1 << 71)
+                    | ((1 << 69) | (1 << 72) if high_bit else 1 << 70))
+            expected_counts.append({hex(word): 5})
+
+        with RustBackend() as backend:
+            for method, options in (
+                ("statevector", {}), ("statevector", {"shot_branching": True}),
+                ("stabilizer", {}), ("matrix_product_state", {}), ("automatic", {}),
+            ):
+                with self.subTest(method=method, options=options):
+                    result = backend.run(circuits, method=method,
+                                         shots=5, backend_options=options).result()
+                    self.assertTrue(result.success, result.to_dict())
+                    self.assertEqual([result.data(i)["counts"] for i in range(2)], expected_counts)
+
+    def test_wide_literal_requires_an_exact_integer(self):
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.classical import expr
+        from qiskit_rust_adapter import UnsupportedInstruction, to_program
+
+        circuit = QuantumCircuit(1, 71)
+        test = expr.equal(circuit.cregs[0], (1 << 69) + 3)
+        if isinstance(test.right.value, int):
+            self.skipTest("this Qiskit version retains exact large integer literals")
+        with circuit.if_test(test):
+            circuit.x(0)
+        with self.assertRaisesRegex(UnsupportedInstruction, r"instruction 0.*exact integer"):
+            to_program(circuit)
+
+    def test_wide_index_reports_out_of_range(self):
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.classical import expr
+        from qiskit_rust_backend import RustBackend
+
+        circuit = QuantumCircuit(1, 70)
+        with circuit.if_test(expr.index(circuit.cregs[0], 70)):
+            circuit.x(0)
+        circuit.measure(0, 0)
+        with RustBackend() as backend:
+            result = backend.run(circuit, shots=1).result()
+        self.assertFalse(result.success)
+        self.assertIn("classical bit index outside value", result.results[0].status)
+
     def test_switch_groups_default_and_expressions_match_aer(self):
         from qiskit import QuantumCircuit, transpile
         from qiskit.circuit.classical import expr
@@ -136,3 +203,32 @@ class DynamicCircuitTests(unittest.TestCase):
             result = backend.run(circuit, shots=1, backend_options={"max_loop_iterations": 3}).result()
         self.assertFalse(result.success)
         self.assertIn("max_loop_iterations", result.results[0].status)
+
+    def test_nested_loop_switch_and_reset_feedback_match_aer(self):
+        from qiskit import QuantumCircuit, transpile
+        from qiskit.circuit.classical import expr
+        from qiskit_aer import AerSimulator
+        from qiskit_rust_backend import RustBackend
+
+        circuit = QuantumCircuit(2, 2)
+        with circuit.for_loop(range(2)):
+            with circuit.switch(circuit.clbits[0]) as case:
+                with case(0):
+                    circuit.x(0)
+                    circuit.measure(0, 0)
+                with case(1):
+                    with circuit.while_loop(expr.equal(circuit.clbits[0], True)):
+                        circuit.reset(0)
+                        circuit.measure(0, 0)
+                        circuit.x(1)
+        circuit.measure(1, 1)
+
+        expected = AerSimulator(max_parallel_threads=1).run(circuit, shots=6, memory=True).result()
+        self.assertEqual(expected.get_counts(), {"10": 6})
+        for method in ("statevector", "stabilizer", "matrix_product_state", "automatic"):
+            with self.subTest(method=method), RustBackend(method=method) as backend:
+                compiled = transpile(circuit, backend, optimization_level=0)
+                result = backend.run(compiled, shots=6, memory=True,
+                                     backend_options={"max_loop_iterations": 1}).result()
+                self.assertTrue(result.success, result.to_dict())
+                self.assertEqual(result.get_memory(), expected.get_memory())

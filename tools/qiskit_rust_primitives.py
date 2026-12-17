@@ -1,12 +1,16 @@
-"""Qiskit V2 expectation-value primitive backed by native Pauli queries."""
+"""Qiskit V2 sampling and expectation-value primitives for the Rust backend."""
 
 from math import isfinite
-from numbers import Real
+from numbers import Integral, Real
 
 import numpy as np
 from qiskit.circuit import Barrier, Delay, Gate
-from qiskit.primitives import BaseEstimatorV2, DataBin, PrimitiveJob, PrimitiveResult, PubResult
+from qiskit.primitives import (
+    BaseEstimatorV2, BaseSamplerV2, BitArray, DataBin, PrimitiveJob, PrimitiveResult,
+    PubResult, SamplerPubResult,
+)
 from qiskit.primitives.containers.estimator_pub import EstimatorPub
+from qiskit.primitives.containers.sampler_pub import SamplerPub
 
 if __package__:
     from .qiskit_rust_adapter import to_program
@@ -18,6 +22,72 @@ else:
     from qiskit_rust_backend import RustBackend
     from qiskit_rust_parameters import prepared_request
     from qiskit_rust_runner import RustRequestError
+
+
+class RustSamplerV2(BaseSamplerV2):
+    """Sample circuits through RustBackend with one BitArray per named register."""
+
+    def __init__(self, *, backend=None, default_shots=1024, seed=None):
+        if not isinstance(default_shots, Integral) or isinstance(default_shots, bool):
+            raise TypeError("default_shots must be an integer")
+        if default_shots <= 0:
+            raise ValueError("default_shots must be positive")
+        self._backend = RustBackend() if backend is None else backend
+        self._default_shots = default_shots
+        self._seed = seed
+
+    @property
+    def backend(self):
+        return self._backend
+
+    def run(self, pubs, *, shots=None):
+        shots = self._default_shots if shots is None else shots
+        pubs = [SamplerPub.coerce(pub, shots) for pub in pubs]
+        job = PrimitiveJob(self._run, pubs)
+        job._submit()
+        return job
+
+    def _run(self, pubs):
+        by_shots = {}
+        for index, pub in enumerate(pubs):
+            by_shots.setdefault(pub.shots, []).append((index, pub))
+
+        results = [None] * len(pubs)
+        seed_options = {} if self._seed is None else {"seed_simulator": self._seed}
+        for shots, group in by_shots.items():
+            circuits = [
+                circuit for _, pub in group
+                for circuit in pub.parameter_values.bind_all(pub.circuit).flat
+            ]
+            result = (
+                self._backend.run(circuits, shots=shots, memory=True, **seed_options).result()
+                if circuits else None
+            )
+            offset = 0
+            for index, pub in group:
+                size = pub.parameter_values.size
+                memories = (result.data(i).get("memory") for i in range(offset, offset + size))
+                results[index] = _sampler_result(pub, memories)
+                offset += size
+
+        return PrimitiveResult(results, metadata={"version": 2})
+
+
+def _sampler_result(pub, memories):
+    width = pub.circuit.num_clbits
+    num_bytes = (width + 7) // 8
+    raw = np.zeros((pub.parameter_values.size, pub.shots, num_bytes), dtype=np.uint8)
+    for row, memory in enumerate(memories):
+        if memory is not None:
+            raw[row] = BitArray.from_samples(memory, num_bits=width).array
+    shots = BitArray(raw.reshape((*pub.shape, pub.shots, num_bytes)), width)
+    data = {
+        reg.name: shots.slice_bits([pub.circuit.find_bit(bit).index for bit in reg])
+        for reg in pub.circuit.cregs
+    }
+    return SamplerPubResult(DataBin(**data, shape=pub.shape), metadata={
+        "shots": pub.shots, "circuit_metadata": pub.circuit.metadata,
+    })
 
 
 class RustEstimatorV2(BaseEstimatorV2):

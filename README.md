@@ -30,8 +30,32 @@ expectations from compatible methods. The dictionary forms of statevector
 and probability saves honor `zero_threshold`. Compatible workers transfer full
 statevector saves as binary complex doubles, counted against `result_limit_bytes`.
 
+`RustSamplerV2` accepts Qiskit V2 sampler PUBs with parameter arrays and optional
+per-PUB shot counts. It uses the supplied `RustBackend` for method selection,
+noise, and dynamic circuits. Each named classical register gets a `BitArray`
+in register bit order, including reordered and overlapping views.
+
+```python
+from qiskit import QuantumCircuit
+from qiskit_rust import RustBackend, RustSamplerV2
+
+circuit = QuantumCircuit(2, 2)
+circuit.x(0)
+circuit.measure([0, 1], [0, 1])
+with RustBackend() as backend:
+    sampled = RustSamplerV2(backend=backend, seed=42).run([circuit], shots=32).result()
+    print(sampled[0].data.c.get_counts())
+```
+
+Qiskit's `BackendSamplerV2(backend=backend)` also works for ordinary contiguous
+classical registers. Use `RustSamplerV2` for arbitrary register views.
+
 `RustEstimatorV2` accepts Qiskit V2 estimator PUBs for ideal circuits and
-evaluates weighted Pauli expectations directly in Rust.
+evaluates weighted Pauli expectations directly in Rust. Observable arrays and
+parameter arrays broadcast according to the PUB shape. Apply a transpiled
+circuit's layout to observables with `SparsePauliOp.apply_layout` before
+submission. Estimator `precision` is the standard deviation of seeded Gaussian
+noise added to the estimate. Backend `precision` selects amplitude storage.
 
 ```python
 from qiskit import QuantumCircuit
@@ -52,13 +76,77 @@ a run with the same simulator and seed. `backend.max_statevector_qubits`
 reports the fully active dense capacity at the configured precision and
 memory budget. Pass `num_qubits` to describe a particular register layout.
 
-The noise adapter imports one- and two-qubit Aer gate errors, calibrated delay
-relaxation, and supported readout assignments. Trajectories handle mid-circuit
-measurement, feedback, classical expressions over measured bits and registers,
-`switch_case`, static `for_loop`, and bounded `while_loop`. Set
-`backend_options={"max_loop_iterations": n}` to change the per-loop execution
-limit. The FP64 density-matrix method evaluates exact noisy states and
-observables for circuits with terminal measurements.
+### Supported circuit contract
+
+The native gate basis is H, X, Y, Z, S, T, RX, RY, RZ, CX, CZ, and unitary
+2×2 matrices. Identity and barriers have no state effect. Delays affect state
+when a supported noise model supplies delay errors. The adapter uses Qiskit to
+decompose other gates and isometries into the selected basis. For an arbitrary
+unitary, the first operand is its least-significant matrix-index bit. The
+adapter validates the matrix and checks multi-qubit synthesis against it.
+Synthesis cost grows with the width of the operator. Bind circuit parameters
+before direct adapter calls or pass `parameter_binds` to `RustBackend.run`.
+
+| Capability | Statevector | Density matrix | Stabilizer | Matrix product state |
+| --- | --- | --- | --- | --- |
+| Native gates | Full basis | Full basis | H, X, Y, Z, S, CX, CZ | Full basis |
+| State preparation | Basis or amplitudes | Basis or amplitudes | Zero or basis | Zero or basis |
+| Measurement, counts and memory | Terminal and mid-circuit | Terminal | Terminal and mid-circuit | Terminal and mid-circuit |
+| Reset and classical feedback | Both | Reset | Both | Both |
+| Quantum noise | Pauli and one- or two-qubit Kraus trajectories, FP32 or FP64 | Exact Pauli and one- or two-qubit Kraus channels | Pauli trajectories | Pauli trajectories |
+| Saves | Statevector, amplitudes, squared amplitudes, probabilities, Pauli expectations | Density matrix, squared amplitudes, probabilities, Pauli expectations | Pauli expectations | Pauli expectations |
+
+Density matrix and MPS use FP64. MPS discards singular values near FP64
+roundoff and accepts `matrix_product_state_max_bond_dimension` and
+`matrix_product_state_truncation_threshold` for additional truncation. The
+result reports `max_bond_dimension` and `mps_discarded_weight` for MPS.
+
+The dynamic methods accept nested `if_else`, `switch_case`, static `for_loop`,
+and bounded `while_loop`. Conditions can use measured bits and register views.
+Expressions support Boolean operations, unsigned arithmetic, comparisons, bit
+operations, shifts, and casts through 64 bits. Wider registers support equality,
+inequality, direct indexing, and Boolean conversion. Standalone variables, stores, and
+loop `break` and `continue` are unsupported. Set
+`backend_options={"max_loop_iterations": n}` to change the loop limit.
+
+The noise adapter applies one- and two-qubit Aer gate rules to the original
+operation and ordered operands, with local rules taking precedence. It supports
+calibrated delay relaxation, independent readout assignments, and eligible
+joint two-qubit terminal readout. Readout errors modify the classical value.
+The quantum state collapses according to the actual measurement outcome.
+
+The first qubit of a subsystem save is the low bit in its output. Full
+statevector and amplitude saves use the circuit's full qubit order and include
+idle wires. Count-only and memory-only execution can omit untouched quantum
+wires from allocation. Each classical write overwrites the previous value in
+its destination slot. Unwritten slots remain zero. Raw Qiskit result counts
+and memory use hex with classical slot zero as the low bit. Qiskit formats them
+by register when the registers cover contiguous slots in circuit order. For
+gaps or aliases, the bitstring retains all slots and `creg_memory_slots`
+in the experiment header records each register's view.
+
+Use unique save labels per circuit. Saves inside control-flow blocks and
+conditional or per-shot Aer save subtypes are unsupported. Dynamic multi-shot
+trajectories can return classical results and ensemble Pauli estimates. Exact
+state snapshots after stochastic operations require a single trajectory.
+
+### Backend errors and options
+
+Invalid input and lowering failures raise from `run`. Unsupported circuit
+instructions identify their position and name where available. Decomposition
+failures identify transpilation as the failing step. A native execution error
+marks its experiment unsuccessful and records `metadata["error"]` with the
+stage and message. The synchronous job reports `DONE` or `ERROR`, has a stable
+job ID, and returns its completed result immediately. Its `cancel()` returns
+`False`. Successful experiment metadata includes the requested and selected
+method, execution mode, state bytes, precision, worker count, and timings.
+
+Supported Aer aliases include `device="CPU"`, `meas_level=2`,
+`precision="double"` or `"single"`, `max_parallel_threads`, `max_memory_mb`,
+`statevector_parallel_threshold`, `fusion_enable`, and `shot_branching_enable`.
+Unknown options raise with their names. Set `memory_limit_bytes`,
+`workspace_limit_bytes`, and `result_limit_bytes` in `backend_options` to
+control resource use.
 
 ## Build and benchmark from the checkout
 
@@ -545,6 +633,27 @@ noise, or labeled results, send `schema_version: 1` with ordered
 }
 ```
 
+Rust callers can build the same program with typed instructions, queries, and
+results. `Program::new` supplies the version-1 defaults. `Program::run`
+validates the program through the same execution path as the CLI. Use
+`run_with_pools` to reuse worker pools or `run_parameter_sweep` with typed
+`ParameterBinding` rows for numeric rotation sweeps.
+
+```rust
+use qiskit_rust::{Gate, program::{Instruction, Program}};
+
+fn main() -> Result<(), qiskit_rust::SimError> {
+    let mut program = Program::new(1, 1, vec![
+        Instruction::Gate { gate: Gate::X { target: 0 } },
+        Instruction::Measure { qubit: 0, bit: 0 },
+    ]);
+    program.shots = Some(4);
+    let output = program.run()?;
+    assert_eq!(output.counts.unwrap()["1"], 4);
+    Ok(())
+}
+```
+
 The result has seeded `counts`, using fixed-width bitstrings with classical
 bit zero on the right. The default seed is zero. If the measurements are all
 at the end and there is no state-changing noise or classical control, Rust
@@ -608,7 +717,8 @@ declared width as `num_qubits` and the actual allocation as `state_bytes`.
 - A final `results` entry has a `label` and a `query`. A `save` instruction
   uses the same fields to take an intermediate snapshot. Queries include
   `statevector`, `amplitudes` with `indices`, `norm_squared`,
-  `probabilities` with ordered `qubits`, and `expectation` with Pauli
+  `amplitudes_squared` with `indices`, `probabilities` with ordered `qubits`,
+  and `expectation` with Pauli
   `terms`. For example, `{"kind":"expectation","terms":[{"pauli":"ZI","weight":2}]}`
   asks for twice the Z expectation on qubit one of a two-qubit register.
   The first requested qubit is the low output bit for subset probabilities.
@@ -702,7 +812,8 @@ cargo build --release --locked --offline
 
 The adapter delegates gate decomposition and OpenQASM parsing to Qiskit.
 It supports classical-bit and register equality in Qiskit's `if_test` and
-OpenQASM 2 `if(c==value)`. Classical expressions and loops are not supported.
+OpenQASM 2 `if(c==value)`. The [circuit contract](#supported-circuit-contract)
+lists the supported classical expressions and control-flow instructions.
 For QASM 3, pass `--qasm-version 3` with Qiskit's QASM 3 importer installed.
 Python callers can use `simulate(circuit, shots=1024, seed=42)`, or use
 `to_program(circuit)` to edit the native instructions before running them.
@@ -710,7 +821,7 @@ The first nontrivial circuit operation can be a full-register Qiskit
 `initialize` with an integer, binary label, or amplitude vector. The adapter
 maps operand order to the native initial state without decomposing it into
 gates. Partial and later initialization lower to a reset-and-prepare
-instruction. Text labels use binary digits.
+instruction. Text labels use `0`, `1`, `+`, `-`, `r`, and `l`.
 Pass `memory=True` (or `--memory` on the adapter CLI) for shot memory. When
 classical registers unambiguously cover the bits, the adapter groups memory
 strings the same way it groups counts.
@@ -723,13 +834,9 @@ work with the adapter CLI’s `--method` option. Pass explicit joint readout tab
 `correlated_readout`.
 Pass trajectory options through `backend_options`.
 Adapter gate-noise rules name the lowered gates and insert channels before
-Rust optimization, including in conditional branches. Alternatively, pass
-`noise_model=...` to import an Aer model with one- or two-qubit Pauli rules
-on native gates and independent single-qubit readout errors. Local quantum
-rules match the original ordered operands and override defaults. Unsupported
-gates, channels, custom noise passes, and correlated tables in an Aer
-noise model are rejected rather than dropped. Do not combine
-`noise_model` with `gate_errors`.
+Rust optimization, including in conditional branches. Use `noise_model=...`
+for the Aer noise subset described in the [circuit contract](#supported-circuit-contract).
+Use one noise interface per circuit.
 For sweeps, reuse one
 worker across bound circuits instead of launching a process for each call.
 
@@ -747,8 +854,8 @@ to continue after a rejected request. For pre-lowered native requests,
 `runner.run_programs(programs)` sends one batch and returns an ordered list
 containing either a result or a `RustRequestError` for each item. The JSONL
 worker accepts an array and emits one response line per item. The one-shot `simulate` function is
-still available. Rust callers can deserialize
-`qiskit_rust::program::Program` and call `run()` directly.
+still available. Rust callers can also deserialize `qiskit_rust::program::Program`
+and call `run()` directly.
 The adapter uses Qiskit’s QASM parser and exposes the simulation methods as
 an explicit method option. Exact density-matrix evolution remains separate
 from the statevector trajectory API.
