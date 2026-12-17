@@ -2,8 +2,13 @@
 
 ## Use as a Qiskit backend
 
-With Rust and Cargo installed, build and install the Python package from
-this checkout with `python -m pip install .`.
+With Rust and Cargo installed, initialize the Rust BLAS submodule before
+building from a Git checkout. The same checkout step applies to Cargo builds.
+
+```sh
+git submodule update --init vendor/rust_blas
+python -m pip install .
+```
 
 ```python
 from qiskit import QuantumCircuit
@@ -169,6 +174,7 @@ Set up the wheel-based environment and run the comparison from the repository
 root. The pinned dependencies were tested with Python 3.9.6 on ARM64 macOS.
 
 ```sh
+git submodule update --init vendor/rust_blas
 python3 -m venv .venv-rebuild
 .venv-rebuild/bin/python -m pip install -r tools/requirements-retry-aer.txt
 ./compare
@@ -598,6 +604,51 @@ Qiskit's Python `Statevector`, not Qiskit Aer.** These numbers do not establish
 performance against Aer. The harness intentionally has no fragile timing threshold
 or pass/fail speed requirement. Hardware and memory effects can change results.
 
+## 28-qubit dense-gate threading sweep
+
+This CPU benchmark used a 2 GiB FP32 statevector on an Apple M4. Each path
+prepared the same state with 28 rotations and applied the same eleven dense
+four-qubit gates. Each dense gate is a 16×16 complex matrix.
+
+| CPU workers | Production Rust | Direct Rust | Qiskit Aer | Accelerate BLAS | Rust BLAS |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 52.298 | 28.348 | 65.554 | 3.828 | 3.985 |
+| 2 | 27.858 | 14.991 | 33.856 | 2.974 | 2.988 |
+| 4 | 17.903 | 9.959 | 21.135 | 2.163 | 2.111 |
+| 8 | 13.642 | 7.722 | 16.084 | 1.946 | 1.898 |
+| 1-to-8 speedup | 3.83× | 3.67× | 4.08× | 1.97× | 2.10× |
+
+- **CPU workers** is the number of threads assigned to state updates for one
+  simulation. Each timing cell is one run in elapsed seconds. The last row
+  divides the one-worker time by the eight-worker time within each column.
+- **Production Rust** is the regular simulator before automatic BLAS dispatch
+  was added. It starts from 556 elementary gates, including state preparation,
+  and uses its own compiler to fuse and schedule them. Rayon distributes
+  amplitude updates across workers. [Production compiler](src/fusion.rs)
+- **Direct Rust** is the standalone benchmark's dense kernel. It applies the
+  eleven prebuilt matrices with Rust complex arithmetic and uses Rayon to
+  distribute independent amplitude groups. [Dense kernel](examples/accelerate_dense.rs)
+- **Qiskit Aer** is the CPU statevector simulator in Aer 0.17.2. It applies
+  the same prebuilt matrices with OpenMP state-update workers. Aer fusion
+  was disabled to preserve the supplied gate boundaries.
+- **Accelerate BLAS** applies the prebuilt matrices using Apple's Accelerate
+  single-precision matrix multiplication (`cblas_sgemm`).
+  [Accelerate benchmark code](examples/accelerate_dense.rs)
+- **Rust BLAS** uses the same matrix and tile layout with the `blas_rust`
+  library, which selected its Arm SME kernel. In both BLAS columns, Rayon
+  distributes tiles and each matrix multiply runs on one worker.
+  [BLAS dependency](Cargo.toml)
+
+Times include state allocation, preparation, gate execution, and reading
+99 amplitude probes. The Aer times also include job dispatch. Matrix
+construction and Rust circuit compilation are outside the timer. All paths
+passed the probe checks against an FP64 reference.
+
+The [optional production BLAS dispatcher](#fp32-dense-fusion-with-rust-blas)
+starts from elementary gates and selects eligible blocks automatically. Its
+end-to-end comparison against the previous production path is recorded
+separately. [Production dispatch results](RUST_BLAS_PLAN.md#validation-so-far)
+
 ## JSON command-line interface
 
 The `statevector` binary accepts one JSON request per line on stdin and emits one
@@ -627,6 +678,10 @@ the specified file, outside internal benchmark timers. This exports the full
 state without JSON expansion; the response records the format and byte count.
 
 ### FP32 dense fusion with Rust BLAS
+
+Cargo uses the pinned `vendor/rust_blas` submodule as a local dependency.
+Python source distributions include the Rust sources needed to build from
+that dependency. [Rust BLAS upstream](https://github.com/usercoffee123/rust_blas)
 
 On Apple silicon, build the regular statevector binary with
 `cargo build --release --locked --features rust-blas --bin statevector`.

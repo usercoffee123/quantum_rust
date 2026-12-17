@@ -23,6 +23,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check out Rust BLAS
+        run: git submodule update --init vendor/rust_blas
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'

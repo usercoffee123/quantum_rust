@@ -1,3 +1,6 @@
 [submodule "qiskit"]
 	path = vendor/qiskit
 	url = git@github.com:Qiskit/qiskit.git
+[submodule "rust-blas"]
+	path = vendor/rust_blas
+	url = https://github.com/usercoffee123/rust_blas.git

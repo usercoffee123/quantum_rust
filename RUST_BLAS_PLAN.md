@@ -9,7 +9,8 @@ permutations, and other circuits outside the BLAS selector.
 
 ## Current implementation
 
-- The opt-in `rust-blas` Cargo feature enables the path on Apple silicon.
+- The opt-in `rust-blas` Cargo feature enables the path on Apple silicon
+  using the pinned `vendor/rust_blas` submodule.
   Dispatch is automatic for eligible FP32 statevector requests with fusion
   enabled. The planner checks that the library selects its Arm SME kernel for
   the matrix shape it will use. [Build and usage](README.md#fp32-dense-fusion-with-rust-blas)
