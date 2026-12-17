@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import math
 from itertools import islice
 from operator import index as integer_index
 from pathlib import Path
@@ -56,6 +57,9 @@ class _Lower:
         self.creg_type = ClassicalRegister
         self.unitary_type = library.UnitaryGate
         self.initialize_type = library.Initialize
+        self.phase_gate_type = library.PhaseGate
+        self.sx_gate_type = library.SXGate
+        self.sxdg_gate_type = library.SXdgGate
         self.noops = (Barrier, library.IGate)
         self.basis = basis
         self.native = {getattr(library, name.upper() + "Gate"): name for name in basis}
@@ -186,6 +190,19 @@ class _Lower:
             try:
                 noop = isinstance(op, self.noops)
                 gate = None if noop else self.gate(op, qargs)
+                if isinstance(op, self.phase_gate_type):
+                    if self.angle_expressions is not None and getattr(op.params[0], "parameters", ()) :
+                        raise UnsupportedInstruction(
+                            "prepared binding requires native rotation parameters"
+                        )
+                    theta = float(op.params[0])
+                    gate = {"gate": "rz", "target": qargs[0], "theta": theta}
+                    phase += theta / 2
+                elif isinstance(op, (self.sx_gate_type, self.sxdg_gate_type)):
+                    sign = -1 if isinstance(op, self.sxdg_gate_type) else 1
+                    gate = {"gate": "rx", "target": qargs[0],
+                            "theta": sign * math.pi / 2}
+                    phase += sign * math.pi / 4
                 channel = None
                 if self.noise is not None and not basis_only:
                     native_name = None if gate is None else gate["gate"]

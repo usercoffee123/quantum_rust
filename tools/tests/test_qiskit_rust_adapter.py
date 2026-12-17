@@ -18,6 +18,27 @@ HAVE_RUST = (adapter.ROOT / "target/release/statevector").exists()
 
 @unittest.skipUnless(HAS_QISKIT and HAVE_RUST, "requires Qiskit and a release statevector binary")
 class QiskitRustAdapterTests(unittest.TestCase):
+    def test_phase_sx_and_sxdg_match_qiskit_statevector(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.quantum_info import Statevector
+
+        circuit = QuantumCircuit(2)
+        circuit.h(0)
+        circuit.p(0.37, 0)
+        circuit.sx(0)
+        circuit.sxdg(1)
+        circuit.cx(0, 1)
+
+        answer = adapter.simulate(
+            circuit,
+            results=[{"label": "final", "query": {"kind": "statevector"}}],
+        )
+        actual = np.array(answer["results"]["final"])
+        actual = actual[:, 0] + 1j * actual[:, 1]
+        expected = Statevector.from_instruction(circuit).data
+        np.testing.assert_allclose(actual, expected, atol=1e-11, rtol=0)
+
     def test_bound_circuit_raw_state_reversed_wires_and_global_phase(self):
         import numpy as np
         from qiskit import QuantumCircuit
