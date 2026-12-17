@@ -25,11 +25,11 @@ full Terra/Aer ecosystem as an initial target.
 - [ ] Add native lowering tests for every supported Qiskit standard gate.
 - [ ] Complete common one-qubit gates:
   - [x] P/U1 (adapter lowering with Qiskit Statevector parity tests).
-  - [ ] U2, U3.
+  - [x] U2/U3 (generic Qiskit decomposition; Statevector parity test).
   - [x] SX/SXdg (native adapter lowering with Qiskit Statevector parity tests).
-- [ ] Complete controlled and two-qubit gates:
-  - [ ] Controlled X/Y/Z/P/RX/RY/RZ/U gates.
-  - [ ] SWAP, iSWAP, DCX, ECR, XXPlusYY, XXMinusYY, where in scope.
+- [x] Complete the current controlled and two-qubit gate coverage:
+  - [x] Controlled X/Y/Z/P/RX/RY/RZ/U and SWAP via generic Qiskit decomposition (Statevector parity test).
+  - [x] iSWAP, DCX, ECR, RXX/RYY/RZZ, XXPlusYY, XXMinusYY via generic Qiskit decomposition (Statevector parity test).
 - [ ] Add reliable arbitrary n-qubit `UnitaryGate` handling.
 - [ ] Add native or validated decomposition for:
   - [ ] Arbitrary two-qubit unitaries.

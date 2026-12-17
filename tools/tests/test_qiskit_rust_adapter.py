@@ -18,6 +18,60 @@ HAVE_RUST = (adapter.ROOT / "target/release/statevector").exists()
 
 @unittest.skipUnless(HAS_QISKIT and HAVE_RUST, "requires Qiskit and a release statevector binary")
 class QiskitRustAdapterTests(unittest.TestCase):
+    def test_remaining_common_two_qubit_gates_match_qiskit_statevector(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import XXMinusYYGate, XXPlusYYGate
+        from qiskit.quantum_info import Statevector
+
+        circuit = QuantumCircuit(2)
+        circuit.h([0, 1])
+        circuit.iswap(0, 1)
+        circuit.dcx(0, 1)
+        circuit.ecr(1, 0)
+        circuit.rxx(0.31, 0, 1)
+        circuit.ryy(0.27, 0, 1)
+        circuit.rzz(0.23, 0, 1)
+        circuit.append(XXPlusYYGate(0.19, 0.11), [0, 1])
+        circuit.append(XXMinusYYGate(0.17, 0.13), [0, 1])
+
+        answer = adapter.simulate(
+            circuit,
+            results=[{"label": "final", "query": {"kind": "statevector"}}],
+        )
+        actual = np.array(answer["results"]["final"])
+        actual = actual[:, 0] + 1j * actual[:, 1]
+        expected = Statevector.from_instruction(circuit).data
+        np.testing.assert_allclose(actual, expected, atol=1e-11, rtol=0)
+
+    def test_u_family_and_common_controlled_gates_match_qiskit_statevector(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import U2Gate, U3Gate
+        from qiskit.quantum_info import Statevector
+
+        circuit = QuantumCircuit(3)
+        circuit.append(U2Gate(0.21, -0.37), [0])
+        circuit.append(U3Gate(0.29, 0.41, -0.53), [1])
+        circuit.cu(0.31, -0.27, 0.43, 0.19, 0, 2)
+        circuit.cy(0, 1)
+        circuit.cz(1, 2)
+        circuit.ch(2, 0)
+        circuit.cp(0.33, 0, 1)
+        circuit.crx(0.37, 1, 2)
+        circuit.cry(-0.41, 2, 0)
+        circuit.crz(0.47, 0, 1)
+        circuit.swap(1, 2)
+
+        answer = adapter.simulate(
+            circuit,
+            results=[{"label": "final", "query": {"kind": "statevector"}}],
+        )
+        actual = np.array(answer["results"]["final"])
+        actual = actual[:, 0] + 1j * actual[:, 1]
+        expected = Statevector.from_instruction(circuit).data
+        np.testing.assert_allclose(actual, expected, atol=1e-11, rtol=0)
+
     def test_phase_sx_and_sxdg_match_qiskit_statevector(self):
         import numpy as np
         from qiskit import QuantumCircuit
