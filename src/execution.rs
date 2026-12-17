@@ -90,6 +90,14 @@ impl CpuExecutor {
         }
         validate::<A>(state.n, &circuit.source)?;
         self.execute(state, |state, parallel| {
+            #[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
+            if let Some(data) =
+                (&mut state.data as &mut dyn std::any::Any).downcast_mut::<Vec<crate::Complex32>>()
+                && let Some(plan) = circuit.blas_plan()
+            {
+                plan.apply(data, parallel);
+                return;
+            }
             for op in &circuit.operations {
                 op.apply(&mut state.data, parallel);
             }

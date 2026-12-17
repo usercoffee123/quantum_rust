@@ -1,5 +1,7 @@
 //! CPU statevector simulation with bounded storage and optional circuit compilation.
 #![forbid(unsafe_code)]
+#[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
+mod blas;
 mod circuit;
 mod diagonal;
 mod execution;

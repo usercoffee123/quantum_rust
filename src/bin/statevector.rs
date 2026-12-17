@@ -144,7 +144,9 @@ fn run<A: Amplitude>(
         result["probabilities"] = json!(state.probabilities());
     }
     if let Some(c) = compiled {
-        result["compilation"] = json!({"seconds":compilation_seconds,"stats":c.stats()});
+        result["compilation"] = json!({
+            "seconds":compilation_seconds,"stats":c.stats(),"blas_blocks":c.blas_blocks()
+        });
     }
     if let Some(path) = r.amplitudes_output {
         let mut file = BufWriter::new(std::fs::File::create(&path)?);

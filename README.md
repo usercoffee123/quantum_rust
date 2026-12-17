@@ -626,6 +626,24 @@ small-output request benchmarks. The default remains true. Optional
 the specified file, outside internal benchmark timers. This exports the full
 state without JSON expansion; the response records the format and byte count.
 
+### FP32 dense fusion with Rust BLAS
+
+On Apple silicon, build the regular statevector binary with
+`cargo build --release --locked --features rust-blas --bin statevector`.
+Building the feature requires Clang with Arm SME support. With FP32 and fusion
+enabled on a statevector of 20 or more qubits, the simulator can send dense
+blocks on four consecutive wires among the lowest eight to `blas_rust`.
+The selector checks matrix density and the amount of work in the existing fused
+plan. It uses the BLAS plan when the library selects its SME kernel for the tile
+shape. Sparse and diagonal runs use the native kernels. The first eligible
+execution prepares the BLAS plan, and later executions of that compiled circuit
+reuse it.
+
+The same dispatch applies to versioned statevector programs and
+`RustBackend` when pointed at this binary. Legacy JSON responses report the
+number of selected blocks in `compilation.blas_blocks` when a compiled
+circuit is used.
+
 ## Versioned program API
 
 The original `gates` requests still work. To use classical bits, shots,

@@ -7,6 +7,7 @@ license = "Apache-2.0"
 
 [features]
 layout-experiment = []
+rust-blas = ["dep:blas-rust", "dep:bytemuck", "num-complex/bytemuck"]
 
 [dependencies]
 base64 = "0.22.1"
@@ -17,6 +18,10 @@ num-traits = "0.2"
 rayon = "1.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+blas-rust = { git = "https://github.com/usercoffee123/rust_blas.git", rev = "bdd76c4e44e5c273b30875d5a08f0847d6121b5e", features = ["sme"], optional = true }
+bytemuck = { version = "1", optional = true }
 
 [[bin]]
 name = "statevector"

@@ -37,6 +37,24 @@ pub(crate) struct Structured {
     exchange: usize,
 }
 impl Operation {
+    #[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
+    pub(crate) fn mixing_work(&self) -> usize {
+        match self {
+            Self::Gate(gate) => usize::from(is_mixing(gate)),
+            Self::Fused {
+                wires, structured, ..
+            } => {
+                if structured.is_some() {
+                    1
+                } else {
+                    wires.len()
+                }
+            }
+            Self::Tiled(ops) => ops.iter().map(Self::mixing_work).sum(),
+            _ => 0,
+        }
+    }
+
     #[cfg(feature = "layout-experiment")]
     pub(crate) fn layout_plan(&self) -> serde_json::Value {
         use serde_json::json;
@@ -352,7 +370,7 @@ fn collect_across_controls(
     flush_rotations(pending, ops, stats);
 }
 
-fn is_mixing(gate: &Gate) -> bool {
+pub(crate) fn is_mixing(gate: &Gate) -> bool {
     matches!(
         gate,
         Gate::H { .. } | Gate::Rx { .. } | Gate::Ry { .. } | Gate::U { .. }
@@ -685,9 +703,9 @@ pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) ->
     }
     planned
 }
-fn compose(gates: &[Gate], wires: &[usize]) -> Matrix {
+pub(crate) fn compose<const D: usize>(gates: &[Gate], wires: &[usize]) -> [[C; D]; D] {
     let z = C::new(0., 0.);
-    let mut m = [[z; 4]; 4];
+    let mut m = [[z; D]; D];
     let dim = 1 << wires.len();
     for (i, row) in m.iter_mut().enumerate().take(dim) {
         row[i] = C::new(1., 0.);
