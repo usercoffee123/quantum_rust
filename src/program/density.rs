@@ -1,6 +1,6 @@
 use super::classical::ClassicalWord;
 use super::measurement::{ReadoutGroup, Rng, ShotResults, Sum, report_basis, valid_norm};
-use super::results::{Budget, Estimate, Observable, Query, ResultValue};
+use super::results::{Budget, Estimate, Observable, Query, ResultValue, density_budget, scatter};
 use super::{
     Channel, InitialState, PROGRAM_SCHEMA_VERSION, Program, ProgramOutput, SimulationMethod, Step,
 };
@@ -383,11 +383,7 @@ impl Density {
         budget: &mut Budget,
     ) -> Result<ResultValue, SimError> {
         let size = qubits.map_or(self.dimension, |qubits| 1 << qubits.len());
-        budget.take(
-            size.saturating_mul(size)
-                .saturating_mul(96)
-                .saturating_add(size * 24),
-        )?;
+        density_budget(size, budget)?;
         let mut result = Vec::with_capacity(size);
         if let Some(qubits) = qubits {
             let mask = scatter(size - 1, qubits);
@@ -423,13 +419,6 @@ fn require_workspace<T>(entries: usize, limit: usize) -> Result<(), SimError> {
     } else {
         Err(error("density matrix operation exceeds workspace limit"))
     }
-}
-
-fn scatter(index: usize, targets: &[usize]) -> usize {
-    targets
-        .iter()
-        .enumerate()
-        .fold(0, |bits, (i, &q)| bits | (index >> i & 1) << q)
 }
 
 fn gather(index: usize, targets: &[usize]) -> usize {

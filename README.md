@@ -63,13 +63,16 @@ with RustBackend() as backend:
 ```
 
 The default `method="automatic"` selects stabilizer for eligible Clifford
-sampling, MPS for suitable low-bond terminal circuits, and density matrix
-for density outputs. It selects statevector for other supported programs and can reuse
-states across shots in suitable dynamic circuits. The result metadata reports
-the selected method and execution mode. Use an explicit method to reproduce
-a run with the same simulator and seed. `backend.max_statevector_qubits`
-reports the fully active dense capacity at the configured precision and
-memory budget. Pass `num_qubits` to describe a particular register layout.
+sampling and can select MPS for low-bond terminal circuits, including routed
+circuits whose dense state exceeds the memory budget. Statevector execution
+can return both amplitudes and reduced density matrices from a pure state.
+Automatic selection uses density-matrix execution for ensemble density saves
+from supported noisy or reset circuits and can reuse states across shots in
+suitable dynamic circuits. The result metadata reports the selected method and
+execution mode. Use an explicit method to reproduce a run with the same
+simulator and seed. `backend.max_statevector_qubits` reports the fully active
+dense capacity at the configured precision and memory budget. Pass `num_qubits`
+to describe a particular register layout.
 
 ### Supported circuit contract
 
@@ -89,7 +92,7 @@ before direct adapter calls or pass `parameter_binds` to `RustBackend.run`.
 | Measurement, counts and memory | Terminal and mid-circuit | Terminal | Terminal and mid-circuit | Terminal and mid-circuit |
 | Reset and classical feedback | Both | Reset | Both | Both |
 | Quantum noise | Pauli and one- or two-qubit Kraus trajectories, FP32 or FP64 | Exact Pauli and one- or two-qubit Kraus channels | Pauli trajectories | Pauli trajectories |
-| Saves | Statevector, amplitudes, squared amplitudes, probabilities, Pauli expectations | Density matrix, squared amplitudes, probabilities, Pauli expectations | Pauli expectations | Pauli expectations |
+| Saves | Statevector, amplitudes, squared amplitudes, probabilities, pure-state density matrices, Pauli expectations | Density matrix, squared amplitudes, probabilities, Pauli expectations | Pauli expectations | Pauli expectations |
 
 Density matrix and MPS use FP64. MPS discards singular values near FP64
 roundoff and accepts `matrix_product_state_max_bond_dimension` and
@@ -105,10 +108,14 @@ loop `break` and `continue` are unsupported. Set `max_loop_iterations=n` to
 change the loop limit.
 
 The noise adapter applies one- and two-qubit Aer gate rules to the original
-operation and ordered operands, with local rules taking precedence. It supports
-calibrated delay relaxation, independent readout assignments, and eligible
-joint two-qubit terminal readout. Readout errors modify the classical value.
-The quantum state collapses according to the actual measurement outcome.
+operation and ordered operands, with local rules taking precedence. Set
+`noise_model` on the backend before calling `transpile` so its target can use
+the model's supported basis gates. Use `optimization_level=0` when simulating
+the gate sequence of a circuit already in that basis. The target accepts
+`delay` with or without a noise model. The adapter supports calibrated delay
+relaxation, independent readout assignments, and eligible joint two-qubit
+terminal readout. Readout errors modify the classical value. The quantum state
+collapses according to the actual measurement outcome.
 
 The first qubit of a subsystem save is the low bit in its output. Full
 statevector and amplitude saves use the circuit's full qubit order and include

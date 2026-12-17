@@ -600,6 +600,18 @@ impl Program {
         self.run_with_pools(&mut CpuPools::default())
     }
 
+    fn outcome_queries(&self) -> impl Iterator<Item = &Query> {
+        self.results.iter().map(|request| &request.query).chain(
+            self.instructions.iter().filter_map(|instruction| {
+                if let Instruction::Save { query, .. } = instruction {
+                    Some(query)
+                } else {
+                    None
+                }
+            }),
+        )
+    }
+
     pub fn run_with_pools(&self, pools: &mut CpuPools) -> Result<ProgramOutput, SimError> {
         let start = Instant::now();
         let method = dispatch::select(self);
@@ -748,11 +760,14 @@ impl Program {
         }
         let estimates_requested =
             !self.estimates.is_empty() || !compiler.positioned_estimates.is_empty();
+        let shots_required = dynamic || counts || estimates_requested;
         if method == SimulationMethod::DensityMatrix {
             if counts && self.shots.is_none() {
                 return Err(error("shots are required for density matrix measurements"));
             }
-        } else if (dynamic || counts || estimates_requested) != self.shots.is_some() {
+        } else if shots_required != self.shots.is_some()
+            && (shots_required || !self.outcome_queries().any(Query::is_density_matrix))
+        {
             return Err(error(
                 "shots are required for measurement, dynamic instructions or estimates, and omitted otherwise",
             ));
@@ -797,22 +812,8 @@ impl Program {
     }
 
     fn validate_query(&self, method: SimulationMethod, query: &Query) -> Result<(), SimError> {
-        match (method, query) {
-            (
-                SimulationMethod::DensityMatrix,
-                Query::Statevector
-                | Query::PackedStatevector
-                | Query::BinaryStatevector
-                | Query::Amplitudes { .. },
-            ) => {
-                return Err(error("density matrix cannot return pure-state amplitudes"));
-            }
-            (method, Query::DensityMatrix { .. }) if method != SimulationMethod::DensityMatrix => {
-                return Err(error(
-                    "density matrix results require the density_matrix method",
-                ));
-            }
-            _ => {}
+        if method == SimulationMethod::DensityMatrix && query.requires_pure_state() {
+            return Err(error("density matrix cannot return pure-state amplitudes"));
         }
         query.validate(self.num_qubits)
     }

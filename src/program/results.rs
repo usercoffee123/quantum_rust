@@ -143,6 +143,20 @@ impl Budget {
 }
 
 impl Query {
+    pub(super) fn is_density_matrix(&self) -> bool {
+        matches!(self, Self::DensityMatrix { .. })
+    }
+
+    pub(super) fn requires_pure_state(&self) -> bool {
+        matches!(
+            self,
+            Self::Statevector
+                | Self::PackedStatevector
+                | Self::BinaryStatevector
+                | Self::Amplitudes { .. }
+        )
+    }
+
     pub(super) fn validate(&self, n: usize) -> Result<(), SimError> {
         match self {
             Self::Amplitudes { indices } | Self::AmplitudesSquared { indices }
@@ -181,9 +195,7 @@ impl Query {
         };
         // Charge conservative per-element estimates before allocating output.
         let value = match self {
-            Self::DensityMatrix { .. } => {
-                return Err(error("density matrix requires the density_matrix method"));
-            }
+            Self::DensityMatrix { qubits } => pure_density(state, qubits.as_deref(), budget)?,
             Self::Statevector => {
                 budget.take(state.data.len().saturating_mul(96))?;
                 ResultValue::Amplitudes(state.data.iter().copied().map(pair).collect())
@@ -248,6 +260,54 @@ impl Query {
         };
         Ok(value)
     }
+}
+
+pub(super) fn scatter(index: usize, targets: &[usize]) -> usize {
+    targets
+        .iter()
+        .enumerate()
+        .fold(0, |bits, (i, &q)| bits | (index >> i & 1) << q)
+}
+
+pub(super) fn density_budget(size: usize, budget: &mut Budget) -> Result<(), SimError> {
+    budget.take(
+        size.saturating_mul(size)
+            .saturating_mul(96)
+            .saturating_add(size.saturating_mul(24)),
+    )
+}
+
+fn pure_density<A: Amplitude>(
+    state: &TypedStateVector<A>,
+    qubits: Option<&[usize]>,
+    budget: &mut Budget,
+) -> Result<ResultValue, SimError> {
+    let size = qubits.map_or(state.data.len(), |qubits| 1 << qubits.len());
+    density_budget(size, budget)?;
+    let index = |position| qubits.map_or(position, |qubits| scatter(position, qubits));
+    let trace_mask = (state.data.len() - 1) ^ index(size - 1);
+    let mut result = Vec::with_capacity(size);
+    for row in 0..size {
+        let row = index(row);
+        let mut output = Vec::with_capacity(size);
+        for column in 0..size {
+            let column = index(column);
+            let mut value = Complex64::ZERO;
+            let mut outside = trace_mask;
+            loop {
+                value += state.data[row | outside].as_complex64()
+                    * state.data[column | outside].as_complex64().conj();
+                if outside == 0 {
+                    break;
+                }
+                // Trace over all assignments of the omitted physical qubits.
+                outside = (outside - 1) & trace_mask;
+            }
+            output.push([value.re, value.im]);
+        }
+        result.push(output);
+    }
+    Ok(ResultValue::DensityMatrix(result))
 }
 
 fn packed_statevector<A: Amplitude>(

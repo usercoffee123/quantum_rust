@@ -9,7 +9,9 @@ from time import perf_counter
 from uuid import uuid4
 
 from qiskit import QuantumCircuit
-from qiskit.circuit import ForLoopOp, IfElseOp, Measure, Parameter, Reset, SwitchCaseOp, WhileLoopOp, library
+from qiskit.circuit import Delay, ForLoopOp, Gate, IfElseOp, Measure, Parameter, Reset, SwitchCaseOp, WhileLoopOp
+from qiskit.circuit.library import UnitaryGate
+from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 from qiskit.providers import BackendV2, JobStatus, Options
 from qiskit.providers.basic_provider import BasicProviderJob
 from qiskit.result import Result
@@ -29,6 +31,8 @@ else:
     from qiskit_rust_parameters import binding_rows, omit_unused_shots, prepared_request
 
 __all__ = ["RustBackend"]
+
+_CLIFFORD_DECOMPOSITIONS = {"cy", "dcx", "ecr", "iswap", "sdg", "swap", "sx", "sxdg"}
 
 
 class _RustJob(BasicProviderJob):
@@ -121,17 +125,35 @@ class RustBackend(BackendV2):
         width = self._width
         if width is None:
             width = target_width(method, self.options.precision, self.options.backend_options)
-        key = method, width
         clifford = method == "stabilizer"
+        names = {*CLIFFORD_BASIS, "id"} if clifford else {*BASIS, "id"}
+        noise_model = self.options.noise_model
+        if noise_model is not None:
+            from qiskit_aer.noise import NoiseModel
+
+            if not isinstance(noise_model, NoiseModel):
+                raise TypeError("noise_model must be a Qiskit Aer NoiseModel")
+            configured = set(noise_model.basis_gates)
+            if clifford:
+                names.update(configured & _CLIFFORD_DECOMPOSITIONS)
+            else:
+                # Extra native gates can give Qiskit's optimizers ways to
+                # replace operations whose names carry noise rules.
+                names = configured
+        basis = tuple(sorted(names))
+        key = method, width, basis
         if key not in self._targets:
             target = Target(num_qubits=width)
-            theta = Parameter("theta")
-            for name in CLIFFORD_BASIS if clifford else BASIS:
-                gate = getattr(library, name.upper() + "Gate")
-                target.add_instruction(gate(theta) if name in ("rx", "ry", "rz") else gate())
-            target.add_instruction(library.IGate())
+            standard = get_standard_gate_name_mapping()
+            for name in basis:
+                gate = standard.get(name)
+                if isinstance(gate, Gate) and 1 <= gate.num_qubits <= 2:
+                    target.add_instruction(gate)
+                elif name == "unitary" and not clifford:
+                    target.add_instruction(UnitaryGate, name=name)
             target.add_instruction(Measure())
             target.add_instruction(Reset())
+            target.add_instruction(Delay(Parameter("duration")))
             target.add_instruction(ForLoopOp, name="for_loop")
             if method != "density_matrix":
                 target.add_instruction(IfElseOp, name="if_else")

@@ -99,7 +99,7 @@ fn preserves_dense_results_features_and_compaction() {
 }
 
 #[test]
-fn chooses_mps_for_a_wide_line_and_dense_for_nonlocal_or_tightly_budgeted_work() {
+fn chooses_mps_for_a_wide_line_with_sufficient_workspace() {
     let mut instructions = vec![json!({"op":"gate","gate":{"gate":"ry","target":0,"theta":0.5}})];
     for target in 1..28 {
         instructions
@@ -121,7 +121,7 @@ fn chooses_mps_for_a_wide_line_and_dense_for_nonlocal_or_tightly_budgeted_work()
     assert_eq!(execute(request.clone())["memory"], automatic["memory"]);
 
     request["method"] = json!("automatic");
-    request["instructions"][2]["gate"]["control"] = 0.into();
+    request["workspace_limit_bytes"] = 128.into();
     let invalid_dense: Program = serde_json::from_value(request).unwrap();
     assert!(
         invalid_dense
@@ -130,6 +130,31 @@ fn chooses_mps_for_a_wide_line_and_dense_for_nonlocal_or_tightly_budgeted_work()
             .to_string()
             .contains("state exceeds memory limit")
     );
+}
+
+#[test]
+fn chooses_routed_mps_when_a_terminal_circuit_cannot_fit_dense() {
+    for (width, budget) in [(25, 1 << 20), (12, 4 << 10)] {
+        let mut instructions = vec![
+            json!({"op":"gate","gate":{"gate":"ry","target":0,"theta":0.37}}),
+            json!({"op":"gate","gate":{"gate":"cx","control":0,"target":width - 1}}),
+        ];
+        for qubit in 0..width {
+            instructions.push(json!({"op":"measure","qubit":qubit,"bit":qubit}));
+        }
+        let mut request = json!({
+            "schema_version": 1, "method": "automatic", "num_qubits": width,
+            "num_clbits": width, "shots": 64, "memory": true, "seed": 42,
+            "memory_limit_bytes": budget, "instructions": instructions
+        });
+        let automatic = execute(request.clone());
+        assert_eq!(automatic["selected_method"], "matrix_product_state");
+        assert_eq!(automatic["max_bond_dimension"], 2);
+        assert!(automatic["state_bytes"].as_u64().unwrap() < budget);
+
+        request["method"] = json!("matrix_product_state");
+        assert_eq!(execute(request)["memory"], automatic["memory"]);
+    }
 }
 
 #[test]

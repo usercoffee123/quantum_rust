@@ -8,21 +8,25 @@ pub(super) fn select(program: &Program) -> SimulationMethod {
         return program.method;
     }
 
-    let density_requested = program
-        .results
-        .iter()
-        .any(|result| matches!(result.query, Query::DensityMatrix { .. }))
-        || program.instructions.iter().any(|instruction| {
-            matches!(
-                instruction,
-                Instruction::Save {
-                    query: Query::DensityMatrix { .. },
-                    ..
-                }
-            )
-        });
-    if density_requested {
-        return SimulationMethod::DensityMatrix;
+    if program.outcome_queries().any(Query::is_density_matrix) {
+        let needs_ensemble = program
+            .instructions
+            .iter()
+            .rev()
+            .skip_while(|instruction| matches!(instruction, Instruction::Measure { .. }))
+            .any(|instruction| {
+                !matches!(
+                    instruction,
+                    Instruction::Gate { .. }
+                        | Instruction::Save { .. }
+                        | Instruction::SaveEstimate { .. }
+                )
+            });
+        return if needs_ensemble && !program.outcome_queries().any(Query::requires_pure_state) {
+            SimulationMethod::DensityMatrix
+        } else {
+            SimulationMethod::Statevector
+        };
     }
 
     let mut measured = false;
@@ -90,14 +94,19 @@ fn supports_stabilizer(body: &[Instruction], depth: usize, measured: &mut bool) 
     })
 }
 
-// Only terminal circuits with nearest-neighbor gates have a tractable static
-// bond bound. A CNOT or CZ can at most double the Schmidt rank on its cut.
+// Estimate the tensor ranks for ideal terminal circuits along the same route the
+// MPS engine uses. A controlled gate can double a bond rank and a SWAP can
+// quadruple it, bounded in each case by the adjacent tensor dimensions.
 fn mps_is_cheaper(program: &Program) -> Option<bool> {
     let shots = program.shots.filter(|&shots| shots != 0)?;
     let n = program.num_qubits;
+    let route_workspace = n
+        .checked_mul(3 * size_of::<usize>() + size_of::<bool>())?
+        .checked_add(size_of::<usize>())?;
     if program.precision != Precision::F64
-        || n < 20
-        || n.checked_mul(size_of::<usize>())? > program.workspace_limit_bytes
+        || n == 0
+        || (n < 20 && 16usize << n <= program.memory_limit_bytes)
+        || route_workspace > program.workspace_limit_bytes
         || !program.results.is_empty()
         || !program.estimates.is_empty()
         || matches!(program.initial_state, InitialState::Amplitudes { .. })
@@ -109,35 +118,37 @@ fn mps_is_cheaper(program: &Program) -> Option<bool> {
     }
 
     let mut measured = false;
-    let mut touched = 0usize;
-    let mark = |mask: &mut usize, wire: usize| -> Option<()> {
-        if wire >= n {
-            return None;
-        }
-        if n < usize::BITS as usize {
-            *mask |= 1 << wire;
-        }
+    let mut touched = vec![false; n];
+    let mut mark = |wire: usize| -> Option<()> {
+        *touched.get_mut(wire)? = true;
         Some(())
     };
     let mut gates = 0usize;
-    let mut pair_gates = 0usize;
-    let mut crossings = vec![0usize; n - 1];
+    let cap = program
+        .matrix_product_state_max_bond_dimension
+        .unwrap_or(usize::MAX);
+    let mut route = MpsRoute {
+        order: (0..n).collect(),
+        positions: (0..n).collect(),
+        ranks: vec![1; n + 1],
+        peak: 1,
+        pair_operations: 0,
+    };
     for instruction in &program.instructions {
         match instruction {
             Instruction::Gate { gate } if !measured => {
                 gates += 1;
-                mark(&mut touched, gate.target())?;
+                mark(gate.target())?;
                 if let Gate::Cx { control, target } | Gate::Cz { control, target } = *gate {
-                    mark(&mut touched, control)?;
-                    if control.abs_diff(target) != 1 {
+                    mark(control)?;
+                    if control == target {
                         return None;
                     }
-                    crossings[control.min(target)] += 1;
-                    pair_gates += 1;
+                    route.apply(control, target, cap)?;
                 }
             }
             Instruction::Measure { qubit, .. } => {
-                mark(&mut touched, *qubit)?;
+                mark(*qubit)?;
                 measured = true;
             }
             _ => return None,
@@ -147,40 +158,21 @@ fn mps_is_cheaper(program: &Program) -> Option<bool> {
         return None;
     }
     for readout in &program.readout_errors {
-        mark(&mut touched, readout.qubit)?;
+        mark(readout.qubit)?;
     }
     for group in &program.correlated_readout {
         for &qubit in &group.qubits {
-            mark(&mut touched, qubit)?;
+            mark(qubit)?;
         }
     }
-    let dense_width = if n < usize::BITS as usize {
-        touched.count_ones() as usize
-    } else {
-        n
-    };
+    let dense_width = touched.into_iter().filter(|&wire| wire).count();
     let dense_amplitudes = 1usize
         .checked_shl(dense_width.try_into().ok()?)
         .unwrap_or(usize::MAX);
-    let mut peak = 1;
-    let mut incoming = 1;
-    let mut entries = 0usize;
-    let cap = program
-        .matrix_product_state_max_bond_dimension
-        .unwrap_or(usize::MAX);
-    for (cut, count) in crossings.into_iter().chain([0]).enumerate() {
-        let bits = count.min(cut + 1).min(n - 1 - cut);
-        let rank = 1usize
-            .checked_shl(bits.try_into().ok()?)
-            .unwrap_or(usize::MAX)
-            .min(cap);
-        if rank == 0 || rank > 16 {
-            return None;
-        }
-        peak = peak.max(rank);
-        entries = entries.checked_add(2 * incoming * rank)?;
-        incoming = rank;
-    }
+    let entries = route.ranks.windows(2).try_fold(0usize, |entries, ranks| {
+        entries.checked_add(2 * ranks[0] * ranks[1])
+    })?;
+    let peak = route.peak;
     if !MpsState::fits_estimated_limits(
         n,
         entries,
@@ -196,9 +188,47 @@ fn mps_is_cheaper(program: &Program) -> Option<bool> {
 
     // Estimate two-site SVD and per-shot tensor contractions versus a dense
     // circuit sweep. Discount the dense estimate for fusion and worker use.
-    let mps_work = (pair_gates as f64) * (2 * peak).pow(3) as f64 * 16.
+    let mps_work = (route.pair_operations as f64) * (2 * peak).pow(3) as f64 * 16.
         + (n as f64) * (peak * peak) as f64 * (shots as f64) * 8.;
     let dense_work = (dense_amplitudes as f64) * (gates.div_ceil(4).max(1) as f64)
         / (program.threads.max(1) as f64);
     Some(dense_width >= 20 && mps_work < dense_work)
+}
+
+struct MpsRoute {
+    order: Vec<usize>,
+    positions: Vec<usize>,
+    ranks: Vec<usize>,
+    peak: usize,
+    pair_operations: usize,
+}
+
+impl MpsRoute {
+    fn apply(&mut self, control: usize, target: usize, cap: usize) -> Option<()> {
+        let control = self.positions[control];
+        let target = self.positions[target];
+        let low = control.min(target);
+        let high = control.max(target);
+        for left in (low + 1..high).rev() {
+            self.update_rank(left, 4, cap)?;
+            self.order.swap(left, left + 1);
+            self.positions[self.order[left]] = left;
+            self.positions[self.order[left + 1]] = left + 1;
+        }
+        self.update_rank(low, 2, cap)
+    }
+
+    fn update_rank(&mut self, left: usize, factor: usize, cap: usize) -> Option<()> {
+        let rank = (self.ranks[left + 1] * factor)
+            .min(2 * self.ranks[left])
+            .min(2 * self.ranks[left + 2])
+            .min(cap);
+        if rank == 0 || rank > 16 {
+            return None;
+        }
+        self.ranks[left + 1] = rank;
+        self.peak = self.peak.max(rank);
+        self.pair_operations = self.pair_operations.checked_add(1)?;
+        Some(())
+    }
 }

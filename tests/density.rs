@@ -3,6 +3,72 @@ use qiskit_rust::program::{Program, ResultValue};
 use serde_json::json;
 
 #[test]
+fn pure_density_saves_trace_out_idle_and_entangled_qubits() {
+    let value = json!({
+        "schema_version": 1, "num_qubits": 12, "method": "automatic",
+        "memory_limit_bytes": 1 << 20,
+        "instructions": [
+            {"op": "gate", "gate": {"gate":"h","target":0}},
+            {"op": "gate", "gate": {"gate":"cx","control":0,"target":1}},
+            {"op": "save", "label":"reduced", "query":{"kind":"density_matrix","qubits":[0]}}
+        ],
+        "results": [
+            {"label":"amplitudes","query":{"kind":"amplitudes","indices":[0,1,2,3]}}
+        ]
+    });
+    let program: Program = serde_json::from_value(value).unwrap();
+    let output = serde_json::to_value(program.run().unwrap()).unwrap();
+    assert_eq!(output["selected_method"], "statevector");
+    assert_eq!(output["state_bytes"], 16 << 12);
+    let half = 2_f64.sqrt().recip();
+    assert!((output["results"]["amplitudes"][3][0].as_f64().unwrap() - half).abs() < 1e-14);
+    let rho = &output["snapshots"]["reduced"];
+    for i in 0..2 {
+        for j in 0..2 {
+            assert!((rho[i][j][0].as_f64().unwrap() - if i == j { 0.5 } else { 0. }).abs() < 1e-14);
+            assert_eq!(rho[i][j][1], 0.);
+        }
+    }
+}
+
+#[test]
+fn automatic_keeps_reset_density_exact_and_rejects_mixed_multishot_saves() {
+    let mut value = json!({
+        "schema_version": 1, "num_qubits": 2, "num_clbits": 1, "method": "automatic", "shots": 4,
+        "instructions": [
+            {"op": "gate", "gate": {"gate":"h","target":0}},
+            {"op": "gate", "gate": {"gate":"cx","control":0,"target":1}},
+            {"op": "reset", "qubit":0},
+            {"op": "measure", "qubit":1, "bit":0}
+        ],
+        "results": [
+            {"label":"density","query":{"kind":"density_matrix"}}
+        ]
+    });
+    let program: Program = serde_json::from_value(value.clone()).unwrap();
+    let output = serde_json::to_value(program.run().unwrap()).unwrap();
+    assert_eq!(output["selected_method"], "density_matrix");
+    let rho = &output["results"]["density"];
+    let probabilities: Vec<_> = (0..4).map(|i| rho[i][i][0].as_f64().unwrap()).collect();
+    for (actual, expected) in probabilities.into_iter().zip([0.5, 0., 0.5, 0.]) {
+        assert!((actual - expected).abs() < 1e-14);
+    }
+
+    value["results"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"label":"amplitudes","query":{"kind":"statevector"}}));
+    let program: Program = serde_json::from_value(value).unwrap();
+    assert!(
+        program
+            .run()
+            .unwrap_err()
+            .to_string()
+            .contains("dynamic multi-shot programs return counts or estimates")
+    );
+}
+
+#[test]
 fn exact_noisy_bell_and_permuted_reductions() {
     let request = json!({
         "schema_version": 1, "method": "density_matrix", "num_qubits": 3,

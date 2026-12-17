@@ -52,6 +52,22 @@ class RustBackendTests(unittest.TestCase):
             self.assertEqual(backend.run(first, shots=5).result().get_counts(), {"0 0": 5})
         self.assertEqual(backend.options.shots, 1024)
 
+    def test_transpiles_ideal_delays(self):
+        from qiskit import QuantumCircuit, transpile
+        from qiskit_rust_backend import RustBackend
+
+        with RustBackend(num_qubits=1) as backend:
+            for duration, unit in ((1, "dt"), (1e-6, "s")):
+                with self.subTest(unit=unit):
+                    circuit = QuantumCircuit(1, 1)
+                    circuit.x(0)
+                    circuit.delay(duration, 0, unit=unit)
+                    circuit.measure(0, 0)
+                    compiled = transpile(circuit, backend, optimization_level=0)
+                    delay = next(item.operation for item in compiled.data if item.operation.name == "delay")
+                    self.assertEqual((delay.duration, delay.unit), (duration, unit))
+                    self.assertEqual(backend.run(compiled, shots=8).result().get_counts(), {"1": 8})
+
     def test_dynamic_transpilation_and_partial_batch_failure(self):
         from qiskit import QuantumCircuit, transpile
         from qiskit.exceptions import QiskitError
@@ -171,6 +187,25 @@ class RustBackendTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "conflicting values for memory_limit_bytes"):
                 backend.run(circuit, memory_limit_bytes=64, backend_options={"memory_limit_bytes": 1})
         self.assertEqual(nested, {"workspace_limit_bytes": 1024})
+
+    def test_memory_limited_parameter_sweep_can_select_mps(self):
+        from math import pi
+
+        from qiskit import QuantumCircuit
+        from qiskit.circuit import Parameter
+        from qiskit_rust_backend import RustBackend
+
+        angle = Parameter("angle")
+        circuit = QuantumCircuit(12)
+        circuit.ry(angle, 0)
+        circuit.cx(0, 11)
+        circuit.measure_all()
+        with RustBackend(shots=16, seed_simulator=42, memory_limit_bytes=4096) as backend:
+            result = backend.run(circuit, parameter_binds=[{angle: [0.0, pi]}]).result()
+        self.assertTrue(result.success, result.status)
+        self.assertEqual(result.get_counts(), [{"000000000000": 16}, {"100000000001": 16}])
+        self.assertEqual([row.metadata["selected_method"] for row in result.results],
+                         ["matrix_product_state", "matrix_product_state"])
 
     @unittest.skipUnless(HAS_AER, "requires Aer for the reference sampler")
     def test_measurement_reuse_and_nonconsecutive_classical_writes_match_aer(self):

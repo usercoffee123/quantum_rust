@@ -200,9 +200,10 @@ class AerIntegrationTests(unittest.TestCase):
         self.assertEqual(adapter.simulate(circuit, shots=8, noise_model=model)["counts"], {"10": 8})
 
     def test_calibrated_delay_and_feedback(self):
-        from qiskit import QuantumCircuit
+        from qiskit import QuantumCircuit, transpile
         from qiskit.providers.fake_provider import GenericBackendV2
         from qiskit_aer.noise import NoiseModel
+        from qiskit_rust_backend import RustBackend
 
         backend = GenericBackendV2(3, basis_gates=["x", "cx", "rz"], seed=8)
         model = NoiseModel.from_backend(backend)
@@ -216,6 +217,10 @@ class AerIntegrationTests(unittest.TestCase):
         shots = 6000
         expected = self.expected(circuit, model, shots)
         actual = adapter.simulate(circuit, shots=shots, seed=117, noise_model=model)
+        with RustBackend(num_qubits=3, noise_model=model, seed_simulator=117) as backend:
+            compiled = transpile(circuit, backend, optimization_level=0)
+            self.assertEqual(compiled.count_ops()["delay"], 1)
+            self.assertEqual(backend.run(compiled, shots=shots).result().get_counts(), actual["counts"])
         self.assertGreater(expected["00"], shots * 0.04)
         self.assertGreater(expected["11"], shots * 0.5)
         for key in set(expected) | set(actual["counts"]):
@@ -246,3 +251,63 @@ class AerIntegrationTests(unittest.TestCase):
         model.add_all_qubit_quantum_error(amplitude_damping_error(1.0), "sx")
         self.assertEqual(self.expected(circuit, model, 32), {"0": 32})
         self.assertEqual(adapter.simulate(circuit, shots=32, noise_model=model)["counts"], {"0": 32})
+
+    def test_transpilation_uses_the_configured_noisy_basis(self):
+        from math import pi
+
+        from qiskit import QuantumCircuit, transpile
+        from qiskit_aer import AerSimulator
+        from qiskit_aer.noise import NoiseModel, pauli_error
+        from qiskit_rust_backend import RustBackend
+
+        circuit = QuantumCircuit(1, 1)
+        circuit.sx(0)
+        circuit.rx(-pi / 2, 0)
+        circuit.measure(0, 0)
+        model = NoiseModel(basis_gates=["sx", "rx"])
+        error = pauli_error([("X", 1.)])
+        model.add_all_qubit_quantum_error(error, "sx")
+        aer = AerSimulator(noise_model=model, max_parallel_threads=1)
+
+        with RustBackend(num_qubits=1) as backend:
+            ideal_target = backend.target
+            self.assertNotIn("sx", ideal_target.operation_names)
+            backend.set_options(noise_model=model)
+            noisy_target = backend.target
+            self.assertIn("sx", noisy_target.operation_names)
+            self.assertNotIn("h", noisy_target.operation_names)
+            expected = backend.run(circuit, shots=8).result().get_counts()
+            self.assertEqual(expected, {"1": 8})
+            for level in (None, 0, 1, 2, 3):
+                with self.subTest(optimization_level=level):
+                    compiled = transpile(circuit, backend, optimization_level=level)
+                    aer_compiled = transpile(circuit, aer, optimization_level=level)
+                    self.assertEqual(compiled.count_ops(), {"sx": 1, "rx": 1, "measure": 1})
+                    self.assertEqual(backend.run(compiled, shots=8).result().get_counts(), expected)
+                    self.assertEqual(aer.run(aer_compiled, shots=8).result().get_counts(), expected)
+
+            # The target follows basis changes even when the same model is retained.
+            model.add_all_qubit_quantum_error(error, "sxdg")
+            model.add_basis_gates(["ccx"])
+            self.assertIn("sxdg", backend.target.operation_names)
+            self.assertNotIn("ccx", backend.target.operation_names)
+            backend.set_options(noise_model=None)
+            self.assertIs(backend.target, ideal_target)
+
+    def test_noisy_stabilizer_target_preserves_clifford_gates(self):
+        from qiskit import QuantumCircuit, transpile
+        from qiskit_aer.noise import NoiseModel, pauli_error
+        from qiskit_rust_backend import RustBackend
+
+        model = NoiseModel(basis_gates=["sx", "sxdg", "rx", "t", "ccx"])
+        model.add_all_qubit_quantum_error(pauli_error([("X", 1.)]), "sx")
+        circuit = QuantumCircuit(1, 1)
+        circuit.sx(0)
+        circuit.sxdg(0)
+        circuit.measure(0, 0)
+
+        with RustBackend(num_qubits=1, method="stabilizer", noise_model=model) as backend:
+            self.assertFalse({"rx", "t", "ccx"} & backend.target.operation_names)
+            compiled = transpile(circuit, backend, optimization_level=0)
+            self.assertEqual(compiled.count_ops(), {"sx": 1, "sxdg": 1, "measure": 1})
+            self.assertEqual(backend.run(compiled, shots=8).result().get_counts(), {"1": 8})

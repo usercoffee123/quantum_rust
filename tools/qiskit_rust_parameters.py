@@ -10,8 +10,10 @@ from qiskit.transpiler.passes import BasisTranslator, UnrollCustomDefinitions
 
 if __package__:
     from .qiskit_rust_adapter import BASIS, UnsupportedInstruction, to_program
+    from .qiskit_rust_options import statevector_capacity
 else:
     from qiskit_rust_adapter import BASIS, UnsupportedInstruction, to_program
+    from qiskit_rust_options import statevector_capacity
 
 
 def binding_rows(circuits, parameter_binds):
@@ -88,13 +90,13 @@ def prepared_request(circuit, rows, seeds, options):
             return None
 
     instructions = program["instructions"]
-    if options["method"] == "automatic" and (
-        any(item.get("query", {}).get("kind") == "density_matrix" for item in instructions)
-        or (program["num_qubits"] >= 20 and any(item["op"] == "measure" for item in instructions))
-    ):
-        # The native dispatcher can select a tensor or density method for these
+    if (options["method"] == "automatic" and program["precision"] == "f64"
+            and any(item["op"] == "measure" for item in instructions)):
+        width = program["num_qubits"]
+        # The dispatcher can select MPS for wide or memory-limited terminal
         # circuits. Bind conventionally so each experiment keeps that option.
-        return None
+        if width >= 20 or width > statevector_capacity("f64", options["backend_options"]):
+            return None
     first_measurement = next(
         (i for i, item in enumerate(instructions) if item["op"] == "measure"), len(instructions)
     )

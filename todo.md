@@ -12,22 +12,19 @@ execution on selected workloads. Prioritize correctness across transpilation,
 noise, execution, and results before extending performance coverage.
 [Archived CPU comparison](benchmark-results/general-cpu/latency-dense-cpu-2026-12-11/REPORT.md)
 
-1. **Preserve noise through transpilation.** With a deterministic X error on
-   `sx`, the circuit `sx(0)`, `rx(-pi/2, 0)`, then measurement returned
-   `{"1": 4}` before transpilation and `{"0": 4}` after Rust's target
-   translated `sx` into `rx`. Aer retained `{"1": 4}` with `sx` and `rx`
-   declared in the noise model's basis. Preserve the configured noisy basis,
-   reject unsupported joint readout placements explicitly, and lower direct
-   `kraus` instructions. Cover a calibrated `from_backend` workflow with the
-   same target, coupling map, and noise model.
+1. **Preserve noise through transpilation.** The backend target now uses the
+   supported noisy basis and includes `delay`. The deterministic `sx` error
+   check agrees with Aer before and after transpilation. Reject unsupported
+   joint readout placements explicitly, lower direct `kraus` instructions, and
+   cover a calibrated `from_backend` workflow with the same target, coupling
+   map, and noise model.
    [Rust target](tools/qiskit_rust_backend.py) · [Aer backend configuration](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html#from_backend)
-2. **Select methods using the full request and memory budget.** A 25-qubit
-   circuit with `ry(0.37, 0)`, `cx(0, 24)`, and terminal measurements failed
-   in `automatic` with a 1 MiB state limit and ran with explicit MPS under
-   the same limit. A Bell circuit requesting both a statevector and a reduced
-   density matrix ran on Aer and failed on Rust because automatic selected
-   density-matrix execution. Add pure-state density marginals, check every
-   requested output during dispatch, and report why a method was selected.
+2. **Select methods using the full request and memory budget.** Automatic
+   selection can now use MPS for the 25-qubit nonlocal circuit under a 1 MiB
+   state limit. An ideal Bell circuit can save both the statevector and a
+   reduced density matrix from the same statevector execution. Extend method
+   selection checks across noisy and dynamic saves and report why a method
+   was selected.
    [Rust dispatch](src/program/dispatch.rs)
 3. **Finish repeated primitive workflows.** Reuse prepared execution for
    SamplerV2 parameter batches. Expose the existing density and trajectory

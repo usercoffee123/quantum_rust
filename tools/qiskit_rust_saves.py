@@ -16,7 +16,7 @@ def add_save_instructions(target, method):
     # Variable-width target entries keep their operands through transpilation.
     names = {
         "automatic": SAVE_NAMES,
-        "statevector": SAVE_NAMES - {"save_density_matrix"},
+        "statevector": SAVE_NAMES,
         "density_matrix": {"save_density_matrix", "save_amplitudes_sq",
                            "save_probabilities", "save_probabilities_dict"},
     }.get(method, set())
