@@ -1,13 +1,12 @@
 //! Four-qubit fusion through batched, single-threaded GEMM calls.
 use crate::fusion::{Operation, collect, compose, is_mixing};
 use crate::{Amplitude, BlasBackend, CompilationStats, Gate, Precision};
-#[cfg(feature = "rust-blas")]
-use blas_rust::{GemmBackend, GemmWorkspace, MatrixRef};
+use blas_rust::{GemmBackend, GemmWorkspace, MatrixRef, MatrixScalar};
 use num_complex::Complex;
 use rayon::prelude::*;
 use std::any::Any;
 use std::cell::RefCell;
-#[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use std::sync::OnceLock;
 use std::thread::LocalKey;
 
@@ -23,28 +22,12 @@ const TILE_GROUPS: usize = 1024;
 const TILE_AMPLITUDES: usize = TILE_GROUPS * DIM;
 const CHUNK_AMPLITUDES: usize = 4 * TILE_AMPLITUDES;
 
-#[derive(Clone, Copy)]
-pub(crate) enum Kernel {
-    #[cfg(feature = "rust-blas")]
-    RustBlas,
-    #[cfg(feature = "openblas")]
-    OpenBlas(&'static qiskit_openblas::OpenBlas),
-}
-
-impl Kernel {
-    pub(crate) fn select(backend: BlasBackend, precision: Precision) -> Option<Self> {
-        if precision == Precision::F16 {
-            return None;
-        }
-        match backend {
-            #[cfg(feature = "rust-blas")]
-            BlasBackend::RustBlas => Some(Self::RustBlas),
-            #[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
-            BlasBackend::Auto if sme_available(precision) => Some(Self::RustBlas),
-            #[cfg(feature = "openblas")]
-            BlasBackend::OpenBlas => qiskit_openblas::OpenBlas::shared().ok().map(Self::OpenBlas),
-            _ => None,
-        }
+pub(crate) fn should_use(backend: BlasBackend, precision: Precision) -> bool {
+    match backend {
+        BlasBackend::RustBlas => precision != Precision::F16,
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        BlasBackend::Auto => sme_available(precision),
+        _ => false,
     }
 }
 
@@ -94,24 +77,19 @@ impl Plan {
         self.blocks
     }
 
-    pub(crate) fn apply<A: Amplitude>(
-        &self,
-        data: &mut Vec<A>,
-        kernel: Kernel,
-        parallel: bool,
-    ) -> bool {
+    pub(crate) fn apply<A: Amplitude>(&self, data: &mut Vec<A>, parallel: bool) -> bool {
         let data = data as &mut dyn Any;
         if let Some(data) = data.downcast_mut::<Vec<Complex<f32>>>() {
-            self.apply_typed(data, kernel, parallel);
+            self.apply_typed(data, parallel);
         } else if let Some(data) = data.downcast_mut::<Vec<Complex<f64>>>() {
-            self.apply_typed(data, kernel, parallel);
+            self.apply_typed(data, parallel);
         } else {
             return false;
         }
         true
     }
 
-    fn apply_typed<T: BlasReal>(&self, data: &mut [Complex<T>], kernel: Kernel, parallel: bool)
+    fn apply_typed<T: BlasReal>(&self, data: &mut [Complex<T>], parallel: bool)
     where
         Complex<T>: Amplitude,
     {
@@ -123,7 +101,7 @@ impl Plan {
                     }
                 }
                 Step::Dense(gate) => {
-                    let apply = |chunk: &mut [Complex<T>]| gate.apply_chunk(chunk, kernel);
+                    let apply = |chunk: &mut [Complex<T>]| gate.apply_chunk(chunk);
                     if parallel {
                         data.par_chunks_mut(CHUNK_AMPLITUDES).for_each(apply);
                     } else {
@@ -248,7 +226,7 @@ impl DenseGate {
         (group / self.stride) * (DIM * self.stride) + group % self.stride
     }
 
-    fn apply_chunk<T: BlasReal>(&self, data: &mut [Complex<T>], kernel: Kernel) {
+    fn apply_chunk<T: BlasReal>(&self, data: &mut [Complex<T>]) {
         T::scratch().with_borrow_mut(|scratch| {
             let Scratch {
                 input,
@@ -256,19 +234,17 @@ impl DenseGate {
                 gemm,
             } = scratch;
             let matrix = T::matrix(self);
-            let multiply =
-                |gemm: &mut Workspace, input: &[Complex<T>], output: &mut [Complex<T>]| {
-                    T::multiply(
-                        kernel,
-                        gemm,
-                        bytemuck::cast_slice(input),
-                        matrix,
-                        bytemuck::cast_slice_mut(output),
-                    );
-                };
+            let mut multiply = |input: &[Complex<T>], output: &mut [Complex<T>]| {
+                rust_multiply(
+                    gemm,
+                    bytemuck::cast_slice(input),
+                    matrix,
+                    bytemuck::cast_slice_mut(output),
+                );
+            };
             if self.stride == 1 {
                 for tile in data.chunks_exact_mut(TILE_AMPLITUDES) {
-                    multiply(gemm, tile, output);
+                    multiply(tile, output);
                     tile.copy_from_slice(output);
                 }
                 return;
@@ -280,7 +256,7 @@ impl DenseGate {
                         *value = data[base + lane * self.stride];
                     }
                 }
-                multiply(gemm, input, output);
+                multiply(input, output);
                 for (group, row) in output.as_chunks::<DIM>().0.iter().enumerate() {
                     let base = self.group_base(start + group);
                     for (lane, &value) in row.iter().enumerate() {
@@ -292,8 +268,7 @@ impl DenseGate {
     }
 }
 
-#[cfg(feature = "rust-blas")]
-fn rust_multiply<T: blas_rust::MatrixScalar>(
+fn rust_multiply<T: MatrixScalar>(
     gemm: &mut GemmWorkspace,
     input: &[T],
     matrix: &[T],
@@ -304,12 +279,12 @@ fn rust_multiply<T: blas_rust::MatrixScalar>(
     gemm.mul_mat_into(input, matrix, output).unwrap()
 }
 
-#[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn sme_available(precision: Precision) -> bool {
     static FP32: OnceLock<bool> = OnceLock::new();
     static FP64: OnceLock<bool> = OnceLock::new();
     // Ask which kernel the library uses for the exact tile shape and precision.
-    fn probe<T: blas_rust::MatrixScalar + Default>() -> bool {
+    fn probe<T: MatrixScalar + Default>() -> bool {
         rust_multiply(
             &mut GemmWorkspace::new(),
             &vec![T::default(); TILE_GROUPS * REAL_DIM],
@@ -324,32 +299,19 @@ fn sme_available(precision: Precision) -> bool {
     }
 }
 
-#[derive(Default)]
-struct Workspace {
-    #[cfg(feature = "rust-blas")]
-    rust: Option<GemmWorkspace>,
-}
-
 struct Scratch<T> {
     input: Vec<Complex<T>>,
     output: Vec<Complex<T>>,
-    gemm: Workspace,
+    gemm: GemmWorkspace,
 }
 
-trait BlasReal: bytemuck::Pod + Send + Sync {
+trait BlasReal: MatrixScalar + bytemuck::Pod + Send + Sync {
     fn matrix(gate: &DenseGate) -> &[Self];
     fn scratch() -> &'static LocalKey<RefCell<Scratch<Self>>>;
-    fn multiply(
-        kernel: Kernel,
-        gemm: &mut Workspace,
-        input: &[Self],
-        matrix: &[Self],
-        output: &mut [Self],
-    );
 }
 
-macro_rules! real_gemm {
-    ($real:ty, $matrix:ident, $openblas:ident) => {
+macro_rules! impl_blas_real {
+    ($real:ty, $matrix:ident) => {
         impl BlasReal for $real {
             fn matrix(gate: &DenseGate) -> &[Self] {
                 gate.$matrix.as_slice()
@@ -359,38 +321,17 @@ macro_rules! real_gemm {
                     static SCRATCH: RefCell<Scratch<$real>> = RefCell::new(Scratch {
                         input: vec![Complex::default(); TILE_AMPLITUDES],
                         output: vec![Complex::default(); TILE_AMPLITUDES],
-                        gemm: Workspace::default(),
+                        gemm: GemmWorkspace::new(),
                     });
                 }
                 &SCRATCH
-            }
-            fn multiply(
-                kernel: Kernel,
-                _gemm: &mut Workspace,
-                input: &[Self],
-                matrix: &[Self],
-                output: &mut [Self],
-            ) {
-                match kernel {
-                    #[cfg(feature = "rust-blas")]
-                    Kernel::RustBlas => {
-                        rust_multiply(
-                            _gemm.rust.get_or_insert_with(GemmWorkspace::new),
-                            input,
-                            matrix,
-                            output,
-                        );
-                    }
-                    #[cfg(feature = "openblas")]
-                    Kernel::OpenBlas(blas) => blas.$openblas(input, matrix, output, REAL_DIM),
-                }
             }
         }
     };
 }
 
-real_gemm!(f32, matrix_f32, sgemm);
-real_gemm!(f64, matrix_f64, dgemm);
+impl_blas_real!(f32, matrix_f32);
+impl_blas_real!(f64, matrix_f64);
 
 #[cfg(test)]
 mod tests {
@@ -447,9 +388,11 @@ mod tests {
 
     #[test]
     fn executor_dispatches_dense_blocks_with_a_native_gate_between_them() {
-        let auto = Kernel::select(BlasBackend::Auto, Precision::F32).is_some();
+        let auto = should_use(BlasBackend::Auto, Precision::F32);
         check_dense_blocks::<Complex32>(BlasBackend::Auto, if auto { 2 } else { 0 }, 2e-6);
-        #[cfg(feature = "rust-blas")]
+        if !auto {
+            check_dense_blocks::<Complex32>(BlasBackend::RustBlas, 2, 2e-6);
+        }
         check_dense_blocks::<Complex64>(BlasBackend::RustBlas, 2, 2e-13);
     }
 
@@ -488,6 +431,12 @@ mod tests {
         executor.run_compiled(&mut state, &circuit).unwrap();
         assert_eq!(circuit.blas_blocks(), blocks);
         assert_eq!(executor.blas_blocks(), blocks);
+        let used_backend = if blocks == 0 {
+            BlasBackend::Native
+        } else {
+            BlasBackend::RustBlas
+        };
+        assert_eq!(executor.blas_backend(), used_backend);
 
         let independent_high_wires = (1 << 12) | (1 << 17);
         let required_high_wire = 1 << (n - 1);

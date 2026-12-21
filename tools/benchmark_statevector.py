@@ -16,6 +16,7 @@ import sys
 from time import perf_counter
 
 from compare_runtimes import accuracy, atomic_json, engine_order, run_worker, summary
+from qiskit_rust_options import BLAS_BACKENDS
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -258,7 +259,7 @@ def main(argv=None):
     parser.add_argument("--qubits", type=int, choices=WIDTHS, nargs="+", default=WIDTHS)
     parser.add_argument("--precisions", choices=("f32", "f64"), nargs="+")
     parser.add_argument("--families", choices=FAMILIES, nargs="+", default=FAMILIES)
-    parser.add_argument("--rust-backend", choices=("auto", "native", "rust_blas", "openblas"), default="auto")
+    parser.add_argument("--rust-backend", choices=BLAS_BACKENDS, default="auto")
     parser.add_argument("--quick", action="store_true", help="Use one seed, depth four, and three timed pairs")
     parser.add_argument("--dry-run", action="store_true", help="Show the matrix and live memory admission")
     parser.add_argument("--binary", type=Path, help="Use an existing release statevector binary")

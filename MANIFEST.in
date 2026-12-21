@@ -1,6 +1,5 @@
 include Cargo.toml Cargo.lock
 recursive-include src *.rs
-recursive-include backends/openblas Cargo.toml *.rs
 include vendor/rust_blas/Cargo.toml vendor/rust_blas/README.md vendor/rust_blas/build.rs
 include vendor/rust_blas/tests/support/reference_lapack_sources.txt
 recursive-include vendor/rust_blas/src *.rs

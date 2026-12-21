@@ -37,7 +37,7 @@ pub(crate) struct Structured {
     exchange: usize,
 }
 impl Operation {
-    #[cfg(any(feature = "rust-blas", feature = "openblas"))]
+    #[cfg(feature = "rust-blas")]
     pub(crate) fn mixing_work(&self) -> usize {
         match self {
             Self::Gate(gate) => usize::from(is_mixing(gate)),

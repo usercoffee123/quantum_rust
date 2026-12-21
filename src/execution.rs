@@ -16,8 +16,6 @@ pub enum BlasBackend {
     Auto,
     Native,
     RustBlas,
-    #[serde(rename = "openblas")]
-    OpenBlas,
 }
 
 pub struct CpuExecutor {
@@ -87,18 +85,8 @@ impl CpuExecutor {
         self
     }
     pub fn with_blas_backend(mut self, backend: BlasBackend) -> Result<Self, SimError> {
-        match backend {
-            BlasBackend::RustBlas if !cfg!(feature = "rust-blas") => {
-                return Err(error("rust_blas requires the rust-blas Cargo feature"));
-            }
-            BlasBackend::OpenBlas => {
-                #[cfg(feature = "openblas")]
-                qiskit_openblas::OpenBlas::shared()
-                    .map_err(|message| error(format!("OpenBLAS: {message}")))?;
-                #[cfg(not(feature = "openblas"))]
-                return Err(error("openblas requires the openblas Cargo feature"));
-            }
-            _ => {}
+        if backend == BlasBackend::RustBlas && !cfg!(feature = "rust-blas") {
+            return Err(error("rust_blas requires the rust-blas Cargo feature"));
         }
         self.blas_backend = backend;
         self.blas_blocks = AtomicUsize::new(0);
@@ -110,10 +98,10 @@ impl CpuExecutor {
     }
     /// Provider used for block applications, or native when no block ran.
     pub fn blas_backend(&self) -> BlasBackend {
-        match (self.blas_blocks(), self.blas_backend) {
-            (0, _) => BlasBackend::Native,
-            (_, BlasBackend::Auto) => BlasBackend::RustBlas,
-            (_, backend) => backend,
+        if self.blas_blocks() == 0 {
+            BlasBackend::Native
+        } else {
+            BlasBackend::RustBlas
         }
     }
     pub(crate) fn pool(&self) -> Option<&rayon::ThreadPool> {
@@ -142,10 +130,10 @@ impl CpuExecutor {
         }
         validate::<A>(state.n, &circuit.source)?;
         self.execute(state, |state, parallel| {
-            #[cfg(any(feature = "rust-blas", feature = "openblas"))]
-            if let Some(kernel) = crate::blas::Kernel::select(self.blas_backend, A::PRECISION)
+            #[cfg(feature = "rust-blas")]
+            if crate::blas::should_use(self.blas_backend, A::PRECISION)
                 && let Some(plan) = circuit.blas_plan()
-                && plan.apply(&mut state.data, kernel, parallel)
+                && plan.apply(&mut state.data, parallel)
             {
                 self.blas_blocks.fetch_add(plan.blocks(), Ordering::Relaxed);
                 return;

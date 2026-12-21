@@ -678,25 +678,19 @@ state without JSON expansion; the response records the format and byte count.
 
 ### Choose a BLAS backend
 
-Standard Cargo builds and Python installs include both provider options. Use
-Clang with Arm SME2 support to build Rust BLAS on Apple silicon. The `rust-blas`
-feature uses the pinned `vendor/rust_blas` submodule. The `openblas` feature loads
-an installed LP64 OpenBLAS shared library when requested. Set `OPENBLAS_LIBRARY`
-to the full path to a custom build before starting the simulator or Python worker.
-Choose individual build features with `--no-default-features --features rust-blas`
-or `--no-default-features --features openblas`.
+Standard Cargo builds and Python installs use the pinned `vendor/rust_blas`
+submodule for BLAS. Use Clang with Arm SME2 support to build on Apple silicon.
+Build with `--no-default-features` for the simulator's native kernels only.
 
 | `blas_backend` | Selection for eligible dense blocks |
 | --- | --- |
 | `auto` (default) | Use Rust BLAS when it selects an Arm SME kernel for the tile and precision. Otherwise use native kernels. |
 | `rust_blas` | Use the pinned Rust BLAS library, including its portable implementation. |
-| `openblas` | Use the OpenBLAS shared library. An unavailable library produces an error. |
 | `native` | Use the simulator's fused kernels. |
 
 ```python
 with RustBackend(method="statevector", threads=4, blas_backend="rust_blas") as backend:
     rust_result = backend.run(circuit).result()
-    openblas_result = backend.run(circuit, blas_backend="openblas").result()
 ```
 
 Keep the default `auto` for ordinary use. Dense FP32 and FP64 statevector
@@ -708,11 +702,11 @@ matrix multiply one BLAS thread.
 
 Use `blas_backend` in either JSON request format or `--blas-backend` in the
 OpenQASM command. In legacy `gates` requests, `"fusion": true` or an explicit
-`"blas_backend": "auto"` activates auto dispatch. Selecting either library also
-enables fusion when omitted. View the provider and count in `compilation.blas_backend` and
-`compilation.blas_blocks` for legacy requests. Versioned requests and
-`RustBackend` result metadata expose `blas_backend` and `blas_blocks`, with
-the latter counting block applications across the request.
+`"blas_backend": "auto"` activates auto dispatch. Explicitly selecting
+`"rust_blas"` also enables fusion when omitted. Legacy requests report the
+provider and count in `compilation.blas_backend` and `compilation.blas_blocks`.
+Versioned requests and `RustBackend` result metadata expose `blas_backend` and
+`blas_blocks`, with the latter counting block applications across the request.
 
 ## Versioned program API
 

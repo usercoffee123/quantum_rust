@@ -6,10 +6,9 @@ description = "A small state-vector simulator with configurable CPU threads and 
 license = "Apache-2.0"
 
 [features]
-default = ["rust-blas", "openblas"]
+default = ["rust-blas"]
 layout-experiment = []
 rust-blas = ["dep:blas-rust", "dep:bytemuck", "num-complex/bytemuck"]
-openblas = ["dep:qiskit-openblas", "dep:bytemuck", "num-complex/bytemuck"]
 
 [dependencies]
 base64 = "0.22.1"
@@ -19,7 +18,6 @@ faer = { version = "0.24", default-features = false, features = ["std", "linalg"
 half = "2.7"
 num-complex = { version = "0.4", features = ["serde"] }
 num-traits = "0.2"
-qiskit-openblas = { path = "backends/openblas", optional = true }
 rayon = "1.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }

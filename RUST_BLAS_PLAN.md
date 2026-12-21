@@ -9,10 +9,9 @@ permutations, and other circuits outside the BLAS selector.
 
 ## Current implementation
 
-- Standard builds support the pinned `rust_blas` library and runtime selection
-  of an installed OpenBLAS library. Automatic dispatch for FP32 and FP64 uses
-  Rust BLAS when it selects an Arm SME kernel for the tile shape. Both
-  providers share the same eligibility checks. [Build and usage](README.md#choose-a-blas-backend)
+- Standard builds use the pinned `rust_blas` library. Automatic dispatch for
+  FP32 and FP64 uses Rust BLAS when it selects an Arm SME kernel for the tile
+  shape. [Build and usage](README.md#choose-a-blas-backend)
 - The selector looks for connected four-qubit blocks on consecutive wires
   among the lowest eight in registers of at least 20 qubits. It checks the
   resulting matrix density and estimates the work already handled by the
@@ -45,7 +44,7 @@ under the Git-ignored benchmark directory.
 The Rust test suites passed with and without the feature. A Linux cross-target
 `cargo check` passed with the feature flag enabled.
 
-## Rust BLAS, OpenBLAS, and Aer on the same gates
+## Historical comparison with OpenBLAS and Aer
 
 The Apple M4 replay used the saved dense circuit on 24 qubits, four CPU
 workers, 99 amplitude probes, and Qiskit Aer 0.17.2 with fusion enabled. Each

@@ -10,7 +10,7 @@ import sys
 DEFAULT_SHOTS = 1024
 METHODS = ("statevector", "stabilizer", "matrix_product_state", "density_matrix", "automatic")
 PRECISIONS = ("f64", "f32", "f16")
-BLAS_BACKENDS = ("auto", "native", "rust_blas", "openblas")
+BLAS_BACKENDS = ("auto", "native", "rust_blas")
 
 _EXECUTOR_OPTIONS = {
     "parallel_threshold", "max_loop_iterations", "memory_limit_bytes", "workspace_limit_bytes",

@@ -1,6 +1,6 @@
 //! CPU statevector simulation with bounded storage and optional circuit compilation.
 #![forbid(unsafe_code)]
-#[cfg(any(feature = "rust-blas", feature = "openblas"))]
+#[cfg(feature = "rust-blas")]
 mod blas;
 mod circuit;
 mod diagonal;

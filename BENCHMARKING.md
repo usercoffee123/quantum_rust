@@ -12,8 +12,8 @@ This suite times the public `RustBackend` and Qiskit `AerSimulator` APIs on the
 same elementary circuits and saves the exact gates, per-trial samples,
 validation results, and a Markdown table. The table uses the median of the
 paired Aer/Rust ratios. A ratio above one favors Rust. By default Rust uses
-`blas_backend="auto"`. Pass `--rust-backend native`, `--rust-backend rust_blas`,
-or `--rust-backend openblas` for a provider comparison.
+`blas_backend="auto"`. Use `--rust-backend native` or `--rust-backend rust_blas`
+to compare the simulator's fused kernels with Rust BLAS.
 
 The full suite uses brickwork, random matching, and QAOA-style ring circuits
 at depths 4 and 12 with seeds 101, 202, and 303. The quick suite uses depth 4,

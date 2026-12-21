@@ -34,7 +34,7 @@ pub struct CompiledCircuit {
     gates: Vec<Gate>,
     pub(crate) operations: Vec<Operation>,
     stats: CompilationStats,
-    #[cfg(any(feature = "rust-blas", feature = "openblas"))]
+    #[cfg(feature = "rust-blas")]
     blas_plan: Option<std::sync::OnceLock<Option<crate::blas::Plan>>>,
 }
 impl CompiledCircuit {
@@ -77,7 +77,7 @@ impl CompiledCircuit {
             gates: output,
             operations,
             stats,
-            #[cfg(any(feature = "rust-blas", feature = "openblas"))]
+            #[cfg(feature = "rust-blas")]
             blas_plan: options.fusion.then(std::sync::OnceLock::new),
         })
     }
@@ -96,18 +96,18 @@ impl CompiledCircuit {
 
     /// Number of dense blocks in the cached BLAS plan, if execution has prepared it.
     pub fn blas_blocks(&self) -> usize {
-        #[cfg(any(feature = "rust-blas", feature = "openblas"))]
+        #[cfg(feature = "rust-blas")]
         return self
             .blas_plan
             .as_ref()
             .and_then(std::sync::OnceLock::get)
             .and_then(Option::as_ref)
             .map_or(0, crate::blas::Plan::blocks);
-        #[cfg(not(any(feature = "rust-blas", feature = "openblas")))]
+        #[cfg(not(feature = "rust-blas"))]
         0
     }
 
-    #[cfg(any(feature = "rust-blas", feature = "openblas"))]
+    #[cfg(feature = "rust-blas")]
     pub(crate) fn blas_plan(&self) -> Option<&crate::blas::Plan> {
         self.blas_plan
             .as_ref()?
