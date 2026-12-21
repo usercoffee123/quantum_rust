@@ -4,6 +4,7 @@ use rayon::prelude::*;
 // Bound the precomputed table regardless of register width. Physical low wires
 // make each application chunk contiguous, with no gather or state-sized scratch.
 const TABLE_BITS: usize = 12;
+const MAX_CROSS_WIRES: u32 = 4;
 
 pub(crate) struct PhaseBatch {
     program: Program,
@@ -200,7 +201,7 @@ pub(crate) struct ParityPhaseBatch {
     high: Vec<PhaseTerm>,
 }
 
-pub(crate) fn parity_rotation(gates: &[Gate]) -> Option<(usize, &Gate)> {
+fn parity_rotation(gates: &[Gate]) -> Option<(usize, &Gate)> {
     let [
         Gate::Cx { control, target },
         rotation @ Gate::Rz { target: wire, .. },
@@ -220,6 +221,35 @@ pub(crate) fn parity_rotation(gates: &[Gate]) -> Option<(usize, &Gate)> {
 }
 
 impl ParityPhaseBatch {
+    /// Find the longest diagonal prefix that fits one parity lookup table.
+    pub(crate) fn bounded_prefix(gates: &[Gate]) -> (usize, bool) {
+        let low_mask = (1 << TABLE_BITS) - 1;
+        let mut cross_wires = 0;
+        let mut len = 0;
+        let mut has_parity = false;
+        while let Some(gate) = gates.get(len) {
+            let (mask, span) = if let Some((mask, _)) = parity_rotation(&gates[len..]) {
+                (mask, 3)
+            } else if let Gate::Cz { control, target } = *gate {
+                ((1 << control) | (1 << target), 1)
+            } else if is_diagonal(gate) {
+                (0, 1)
+            } else {
+                break;
+            };
+            if mask & low_mask != 0 {
+                cross_wires |= mask & !low_mask;
+                if cross_wires.count_ones() > MAX_CROSS_WIRES {
+                    break;
+                }
+            }
+            // Split between complete terms to keep CX–Rz–CX rotations intact.
+            len += span;
+            has_parity |= span == 3;
+        }
+        (len, has_parity)
+    }
+
     pub(crate) fn new(source: &[Gate], n: usize) -> Option<Self> {
         let mut terms = Vec::new();
         let mut remaining = source;
@@ -260,9 +290,7 @@ impl ParityPhaseBatch {
         let cross_mask = local
             .iter()
             .fold(0, |mask, term| mask | (term.mask & !low_mask));
-        // Bound this lookup even for dense all-to-all patterns. The ordinary planner
-        // remains available when the number of cross-tile patterns is too large.
-        if cross_mask.count_ones() > 4 {
+        if cross_mask.count_ones() > MAX_CROSS_WIRES {
             return None;
         }
         let cross_wires: Vec<_> = (TABLE_BITS..n)

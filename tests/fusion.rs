@@ -830,16 +830,16 @@ fn independent_cx_pairs_execute_exact_permutations_without_crossing_barriers() {
 
 #[test]
 fn parity_phase_batches_match_unfused_across_tiles_and_preserve_fp16() {
-    fn check<A: Amplitude>(gates: &[Gate], tolerance: f64) {
-        let plan = compile(15, gates);
+    fn check<A: Amplitude>(n: usize, gates: &[Gate], operations: usize, tolerance: f64) {
+        let plan = compile(n, gates);
         assert_eq!(plan.stats().phase_batches, 2);
-        assert_eq!(plan.stats().execution_operations, 3);
-        let prep: Vec<_> = (0..15).map(|target| Gate::H { target }).collect();
-        let mut reference = TypedStateVector::<A>::new(15).unwrap();
+        assert_eq!(plan.stats().execution_operations, operations);
+        let prep: Vec<_> = (0..n).map(|target| Gate::H { target }).collect();
+        let mut reference = TypedStateVector::<A>::new(n).unwrap();
         reference.apply_all(&prep).unwrap();
         reference.apply_all(gates).unwrap();
         for threads in [1, 4] {
-            let mut state = TypedStateVector::<A>::new(15).unwrap();
+            let mut state = TypedStateVector::<A>::new(n).unwrap();
             state.apply_all(&prep).unwrap();
             CpuExecutor::new(threads)
                 .unwrap()
@@ -877,7 +877,27 @@ fn parity_phase_batches_match_unfused_across_tiles_and_preserve_fp16() {
             ]);
         }
     }
-    check::<Complex64>(&gates, 1e-14);
-    check::<Complex32>(&gates, 1e-7);
-    check::<Complex16>(&gates, 0.);
+    check::<Complex64>(15, &gates, 3, 1e-14);
+    check::<Complex32>(15, &gates, 3, 1e-7);
+    check::<Complex16>(15, &gates, 3, 0.);
+
+    // The CZ introduces a fifth high wire before the final parity rotation.
+    let mut wide = Vec::new();
+    for target in 12..17 {
+        if target == 16 {
+            wide.push(Gate::Cz { control: 1, target });
+        }
+        let cx = Gate::Cx { control: 2, target };
+        wide.extend([
+            cx.clone(),
+            Gate::Rz {
+                target,
+                theta: -0.08 * target as f64,
+            },
+            cx,
+        ]);
+    }
+    check::<Complex64>(17, &wide, 2, 1e-14);
+    check::<Complex32>(17, &wide, 2, 1e-7);
+    check::<Complex16>(17, &wide, 2, 0.);
 }

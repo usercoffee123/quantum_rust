@@ -1,4 +1,4 @@
-use crate::diagonal::{ParityPhaseBatch, PhaseBatch, is_diagonal, parity_rotation};
+use crate::diagonal::{ParityPhaseBatch, PhaseBatch, is_diagonal};
 use crate::{Amplitude, CompilationStats, Complex64 as C, Gate, Precision, execution};
 use rayon::prelude::*;
 
@@ -581,22 +581,9 @@ pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) ->
     let mut start = 0;
     let mut end = 0;
     while end < gates.len() {
-        if !is_diagonal(&gates[end]) && parity_rotation(&gates[end..]).is_none() {
-            end += 1;
-            continue;
-        }
         let first = end;
-        let mut has_parity = false;
-        while end < gates.len() {
-            if is_diagonal(&gates[end]) {
-                end += 1;
-            } else if parity_rotation(&gates[end..]).is_some() {
-                has_parity = true;
-                end += 3;
-            } else {
-                break;
-            }
-        }
+        let (len, has_parity) = ParityPhaseBatch::bounded_prefix(&gates[first..]);
+        end += len.max(1);
         if has_parity && let Some(batch) = ParityPhaseBatch::new(&gates[first..end], n) {
             raw.extend(wide_dependency_plan(&gates[start..first], n, stats));
             raw.push(Operation::ParityPhaseBatch(batch));
