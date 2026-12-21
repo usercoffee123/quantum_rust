@@ -5,7 +5,9 @@ use super::{
     Budget, InitialState, Moments, PROGRAM_SCHEMA_VERSION, Plan, Program, ProgramOutput, Query,
     ReadoutError, ReadoutGroup, ResultValue, SimulationMethod, Step,
 };
-use crate::{Gate, Precision, SimError, error, mps::MpsState, stabilizer::StabilizerState};
+use crate::{
+    BlasBackend, Gate, Precision, SimError, error, mps::MpsState, stabilizer::StabilizerState,
+};
 use std::{collections::BTreeMap, time::Instant};
 
 enum SamplingState {
@@ -261,6 +263,8 @@ impl Program {
             state_bytes: state.state_bytes(),
             threads: self.threads,
             execution_mode,
+            blas_backend: BlasBackend::Native,
+            blas_blocks: 0,
             selected_method: None,
             compilation_seconds,
             execution_seconds: started.elapsed().as_secs_f64(),

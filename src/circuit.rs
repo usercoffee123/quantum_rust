@@ -34,7 +34,7 @@ pub struct CompiledCircuit {
     gates: Vec<Gate>,
     pub(crate) operations: Vec<Operation>,
     stats: CompilationStats,
-    #[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(any(feature = "rust-blas", feature = "openblas"))]
     blas_plan: Option<std::sync::OnceLock<Option<crate::blas::Plan>>>,
 }
 impl CompiledCircuit {
@@ -77,7 +77,7 @@ impl CompiledCircuit {
             gates: output,
             operations,
             stats,
-            #[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
+            #[cfg(any(feature = "rust-blas", feature = "openblas"))]
             blas_plan: options.fusion.then(std::sync::OnceLock::new),
         })
     }
@@ -94,20 +94,20 @@ impl CompiledCircuit {
         &self.stats
     }
 
-    /// Number of dense BLAS blocks in the accelerated plan, if FP32 execution has selected it.
+    /// Number of dense blocks in the cached BLAS plan, if execution has prepared it.
     pub fn blas_blocks(&self) -> usize {
-        #[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
+        #[cfg(any(feature = "rust-blas", feature = "openblas"))]
         return self
             .blas_plan
             .as_ref()
             .and_then(std::sync::OnceLock::get)
             .and_then(Option::as_ref)
             .map_or(0, crate::blas::Plan::blocks);
-        #[cfg(not(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64")))]
+        #[cfg(not(any(feature = "rust-blas", feature = "openblas")))]
         0
     }
 
-    #[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(any(feature = "rust-blas", feature = "openblas"))]
     pub(crate) fn blas_plan(&self) -> Option<&crate::blas::Plan> {
         self.blas_plan
             .as_ref()?

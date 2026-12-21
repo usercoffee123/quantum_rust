@@ -4,7 +4,7 @@ use super::results::{Budget, Estimate, Observable, Query, ResultValue, density_b
 use super::{
     Channel, InitialState, PROGRAM_SCHEMA_VERSION, Program, ProgramOutput, SimulationMethod, Step,
 };
-use crate::{Complex64 as C, CpuPools, Gate, Precision, SimError, error};
+use crate::{BlasBackend, Complex64 as C, CpuPools, Gate, Precision, SimError, error};
 use rayon::prelude::*;
 use std::{collections::BTreeMap, time::Instant};
 
@@ -107,6 +107,8 @@ impl Program {
             state_bytes,
             threads: self.threads,
             execution_mode: "density_matrix",
+            blas_backend: BlasBackend::Native,
+            blas_blocks: 0,
             selected_method: None,
             compilation_seconds,
             execution_seconds: started.elapsed().as_secs_f64(),

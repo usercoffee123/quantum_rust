@@ -306,7 +306,7 @@ cargo run --example bell
 cargo build --release --locked
 ```
 
-The library has no Python or system BLAS dependency. State buffers default to a
+The Rust library can run independently of Python and any external BLAS library. State buffers default to a
 256 MiB limit (up to 24 qubits at FP64, 25 at FP32, 26 at FP16); `StateVector::with_memory_limit` allows an
 explicit override. Checked dimensions and fallible allocation reject oversized
 requests. The budget covers the state buffer, not JSON, probabilities, Qiskit's
@@ -329,7 +329,6 @@ state as a parity mask. The compiler uses this signed rewrite only if it is
 shorter than compressing the CX runs alone. Any gate other than CX or Z ends
 the block. Optional dense fusion runs afterward. The gate-count comparison
 does not guarantee faster execution on every circuit.
-No Python, BLAS, or Qiskit dependency is required for compilation or execution.
 
 Library callers can compile once and reuse the immutable circuit:
 
@@ -644,10 +643,10 @@ Times include state allocation, preparation, gate execution, and reading
 construction and Rust circuit compilation are outside the timer. All paths
 passed the probe checks against an FP64 reference.
 
-The [optional production BLAS dispatcher](#fp32-dense-fusion-with-rust-blas)
+The [production BLAS dispatcher](#choose-a-blas-backend)
 starts from elementary gates and selects eligible blocks automatically. Its
 end-to-end comparison against the previous production path is recorded
-separately. [Production dispatch results](RUST_BLAS_PLAN.md#validation-so-far)
+separately. [Production dispatch results](RUST_BLAS_PLAN.md#original-fp32-dispatch-validation)
 
 ## JSON command-line interface
 
@@ -677,27 +676,43 @@ small-output request benchmarks. The default remains true. Optional
 the specified file, outside internal benchmark timers. This exports the full
 state without JSON expansion; the response records the format and byte count.
 
-### FP32 dense fusion with Rust BLAS
+### Choose a BLAS backend
 
-Cargo uses the pinned `vendor/rust_blas` submodule as a local dependency.
-Python source distributions include the Rust sources needed to build from
-that dependency. [Rust BLAS upstream](https://github.com/usercoffee123/rust_blas)
+Standard Cargo builds and Python installs include both provider options. Use
+Clang with Arm SME2 support to build Rust BLAS on Apple silicon. The `rust-blas`
+feature uses the pinned `vendor/rust_blas` submodule. The `openblas` feature loads
+an installed LP64 OpenBLAS shared library when requested. Set `OPENBLAS_LIBRARY`
+to the full path to a custom build before starting the simulator or Python worker.
+Choose individual build features with `--no-default-features --features rust-blas`
+or `--no-default-features --features openblas`.
 
-On Apple silicon, build the regular statevector binary with
-`cargo build --release --locked --features rust-blas --bin statevector`.
-Building the feature requires Clang with Arm SME support. With FP32 and fusion
-enabled on a statevector of 20 or more qubits, the simulator can send dense
-blocks on four consecutive wires among the lowest eight to `blas_rust`.
-The selector checks matrix density and the amount of work in the existing fused
-plan. It uses the BLAS plan when the library selects its SME kernel for the tile
-shape. Sparse and diagonal runs use the native kernels. The first eligible
-execution prepares the BLAS plan, and later executions of that compiled circuit
-reuse it.
+| `blas_backend` | Selection for eligible dense blocks |
+| --- | --- |
+| `auto` (default) | Use Rust BLAS when it selects an Arm SME kernel for the tile and precision. Otherwise use native kernels. |
+| `rust_blas` | Use the pinned Rust BLAS library, including its portable implementation. |
+| `openblas` | Use the OpenBLAS shared library. An unavailable library produces an error. |
+| `native` | Use the simulator's fused kernels. |
 
-The same dispatch applies to versioned statevector programs and
-`RustBackend` when pointed at this binary. Legacy JSON responses report the
-number of selected blocks in `compilation.blas_blocks` when a compiled
-circuit is used.
+```python
+with RustBackend(method="statevector", threads=4, blas_backend="rust_blas") as backend:
+    rust_result = backend.run(circuit).result()
+    openblas_result = backend.run(circuit, blas_backend="openblas").result()
+```
+
+Keep the default `auto` for ordinary use. Dense FP32 and FP64 statevector
+blocks can use BLAS with fusion enabled. The selector looks for connected
+blocks on four consecutive wires among the lowest eight in a statevector of
+at least 20 qubits. Sparse and diagonal gates, FP16, and other simulation
+methods use their specialized kernels. Rayon schedules tiles and gives each
+matrix multiply one BLAS thread.
+
+Use `blas_backend` in either JSON request format or `--blas-backend` in the
+OpenQASM command. In legacy `gates` requests, `"fusion": true` or an explicit
+`"blas_backend": "auto"` activates auto dispatch. Selecting either library also
+enables fusion when omitted. View the provider and count in `compilation.blas_backend` and
+`compilation.blas_blocks` for legacy requests. Versioned requests and
+`RustBackend` result metadata expose `blas_backend` and `blas_blocks`, with
+the latter counting block applications across the request.
 
 ## Versioned program API
 

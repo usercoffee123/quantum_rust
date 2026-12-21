@@ -1,6 +1,6 @@
 //! CPU statevector simulation with bounded storage and optional circuit compilation.
 #![forbid(unsafe_code)]
-#[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
+#[cfg(any(feature = "rust-blas", feature = "openblas"))]
 mod blas;
 mod circuit;
 mod diagonal;
@@ -11,7 +11,7 @@ pub mod precision;
 pub mod program;
 pub mod stabilizer;
 pub use circuit::{CompilationStats, CompileOptions, CompiledCircuit};
-pub use execution::{CpuExecutor, CpuPools};
+pub use execution::{BlasBackend, CpuExecutor, CpuPools};
 pub use precision::{Amplitude, Complex16, Complex32, Complex64, Precision};
 use serde::{Deserialize, Serialize};
 

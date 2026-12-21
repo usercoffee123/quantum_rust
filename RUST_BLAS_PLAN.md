@@ -2,28 +2,27 @@
 
 ## Goal
 
-Use `blas_rust` for dense sections of an ordinary statevector circuit where a
+Use BLAS for dense sections of an ordinary statevector circuit where a
 batched matrix multiply saves work. The production compiler identifies those
 sections from elementary gates. Native kernels handle sparse gates, phases,
 permutations, and other circuits outside the BLAS selector.
 
 ## Current implementation
 
-- The opt-in `rust-blas` Cargo feature enables the path on Apple silicon
-  using the pinned `vendor/rust_blas` submodule.
-  Dispatch is automatic for eligible FP32 statevector requests with fusion
-  enabled. The planner checks that the library selects its Arm SME kernel for
-  the matrix shape it will use. [Build and usage](README.md#fp32-dense-fusion-with-rust-blas)
+- Standard builds support the pinned `rust_blas` library and runtime selection
+  of an installed OpenBLAS library. Automatic dispatch for FP32 and FP64 uses
+  Rust BLAS when it selects an Arm SME kernel for the tile shape. Both
+  providers share the same eligibility checks. [Build and usage](README.md#choose-a-blas-backend)
 - The selector looks for connected four-qubit blocks on consecutive wires
   among the lowest eight in registers of at least 20 qubits. It checks the
   resulting matrix density and estimates the work already handled by the
   native fused plan before selecting a block. [Selector and kernels](src/blas.rs)
 - Rayon distributes statevector tiles. Each tile uses single-threaded BLAS.
   The compiled circuit caches the dispatch plan across repeated executions.
-  Legacy JSON responses expose the selected block count as
-  `compilation.blas_blocks`. [Execution entry point](src/execution.rs)
+  JSON responses and Python result metadata expose the provider used and
+  the number of blocks. [Execution entry point](src/execution.rs)
 
-## Validation so far
+## Original FP32 dispatch validation
 
 The production binary received the original 556 elementary gates for the
 28-qubit FP32 workload and selected 11 BLAS blocks. These Apple M4 wall times
@@ -46,12 +45,28 @@ under the Git-ignored benchmark directory.
 The Rust test suites passed with and without the feature. A Linux cross-target
 `cargo check` passed with the feature flag enabled.
 
+## Rust BLAS, OpenBLAS, and Aer on the same gates
+
+The Apple M4 replay used the saved dense circuit on 24 qubits, four CPU
+workers, 99 amplitude probes, and Qiskit Aer 0.17.2 with fusion enabled. Each
+time is the median of three warmed `run().result()` calls, including result
+retrieval. Both BLAS providers selected 11 blocks at both precisions.
+
+| Workload | Precision | Rust native | Rust BLAS | OpenBLAS | Qiskit Aer |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Dense | FP32 | 1.161 s | 0.122 s | 0.132 s | 1.458 s |
+| Dense | FP64 | 1.389 s | 0.242 s | 0.237 s | 1.664 s |
+| Diagonal control | FP32 | 0.078 s | 0.075 s | 0.079 s | 4.917 s |
+
+The maximum relative L2 difference against Aer was `6.61e-7` for dense FP32,
+`2.66e-15` for dense FP64, and `2.47e-6` for the diagonal control. The control
+selected zero BLAS blocks with every provider setting. The raw samples and
+replay script are in the [local benchmark directory](benchmark-results/blas-backend-comparison/).
+
 ## Remaining evaluation
 
 - Measure repeated runs on saved circuits with dense candidate blocks across
   more wire layouts, circuit depths, and worker counts. Use those results to
   refine the cutoff for choosing BLAS over the native fused plan.
-- Compare production Rust and Qiskit Aer from the same elementary gate input
-  with both backends' normal optimization settings.
-- Evaluate wider wire layouts and other precisions separately before expanding
-  the selector.
+- Extend the matched Aer comparison to more circuit families and systems.
+- Evaluate wider wire layouts before expanding the selector.

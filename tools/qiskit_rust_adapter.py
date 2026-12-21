@@ -11,12 +11,12 @@ import subprocess
 
 if __package__:
     from .qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
-    from .qiskit_rust_options import DEFAULT_SHOTS, METHODS, PRECISIONS, normalize_backend_options
+    from .qiskit_rust_options import BLAS_BACKENDS, DEFAULT_SHOTS, METHODS, PRECISIONS, normalize_backend_options
     from .qiskit_rust_runner import DEFAULT_BINARY
     from .qiskit_rust_saves import SAVE_NAMES, save_query
 else:
     from qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
-    from qiskit_rust_options import DEFAULT_SHOTS, METHODS, PRECISIONS, normalize_backend_options
+    from qiskit_rust_options import BLAS_BACKENDS, DEFAULT_SHOTS, METHODS, PRECISIONS, normalize_backend_options
     from qiskit_rust_runner import DEFAULT_BINARY
     from qiskit_rust_saves import SAVE_NAMES, save_query
 
@@ -564,6 +564,7 @@ def main():
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--precision", choices=PRECISIONS, default="f64")
     parser.add_argument("--method", choices=METHODS, default="statevector")
+    parser.add_argument("--blas-backend", choices=BLAS_BACKENDS, help="select the dense statevector kernel")
     parser.add_argument("--statevector", action="store_true", help="return the final statevector")
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
     args = parser.parse_args()
@@ -578,10 +579,11 @@ def main():
         return run_program(program, binary=args.binary)
 
     results = [{"label": "final", "query": {"kind": "statevector"}}] if args.statevector else []
+    executor_options = {} if args.blas_backend is None else {"blas_backend": args.blas_backend}
     print(json.dumps(_simulate(
         qasm.load(str(args.circuit)), execute, shots=args.shots, memory=args.memory,
         seed=args.seed, threads=args.threads, precision=args.precision, method=args.method,
-        results=results,
+        results=results, **executor_options,
     ), indent=2))
 
 

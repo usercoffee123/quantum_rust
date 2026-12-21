@@ -306,7 +306,7 @@ def _experiment(circuit, output, options, seed, zero_threshold):
         key: output[key] for key in (
             "execution_mode", "selected_method", "state_bytes", "compilation_seconds",
             "execution_seconds", "precision", "threads", "trajectory", "max_bond_dimension",
-            "mps_discarded_weight", "prepared_parameter_bind",
+            "mps_discarded_weight", "prepared_parameter_bind", "blas_backend", "blas_blocks",
         ) if key in output
     })
     if requested_method != "automatic":

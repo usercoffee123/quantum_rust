@@ -2,12 +2,30 @@ use crate::{
     Amplitude, CompiledCircuit, Gate, Precision, SimError, TypedStateVector, error, validate,
 };
 use rayon::prelude::*;
-use std::sync::Arc;
+use serde::{Deserialize, Serialize};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
+/// Kernel selection for dense blocks in compiled statevector execution.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlasBackend {
+    #[default]
+    Auto,
+    Native,
+    RustBlas,
+    #[serde(rename = "openblas")]
+    OpenBlas,
+}
 
 pub struct CpuExecutor {
     pool: Option<Arc<rayon::ThreadPool>>,
     threads: usize,
     threshold: usize,
+    blas_backend: BlasBackend,
+    blas_blocks: AtomicUsize,
 }
 
 /// Retain the last multithreaded pool for a sequence of independent requests.
@@ -23,6 +41,8 @@ impl CpuPools {
                 pool: Some(Arc::clone(pool)),
                 threads,
                 threshold: 65536,
+                blas_backend: BlasBackend::Auto,
+                blas_blocks: AtomicUsize::new(0),
             });
         }
         let executor = CpuExecutor::new(threads)?;
@@ -52,6 +72,8 @@ impl CpuExecutor {
             pool,
             threads,
             threshold: 65536,
+            blas_backend: BlasBackend::Auto,
+            blas_blocks: AtomicUsize::new(0),
         })
     }
     pub fn threads(&self) -> usize {
@@ -63,6 +85,36 @@ impl CpuExecutor {
     pub fn with_parallel_threshold(mut self, threshold: usize) -> Self {
         self.threshold = threshold;
         self
+    }
+    pub fn with_blas_backend(mut self, backend: BlasBackend) -> Result<Self, SimError> {
+        match backend {
+            BlasBackend::RustBlas if !cfg!(feature = "rust-blas") => {
+                return Err(error("rust_blas requires the rust-blas Cargo feature"));
+            }
+            BlasBackend::OpenBlas => {
+                #[cfg(feature = "openblas")]
+                qiskit_openblas::OpenBlas::shared()
+                    .map_err(|message| error(format!("OpenBLAS: {message}")))?;
+                #[cfg(not(feature = "openblas"))]
+                return Err(error("openblas requires the openblas Cargo feature"));
+            }
+            _ => {}
+        }
+        self.blas_backend = backend;
+        self.blas_blocks = AtomicUsize::new(0);
+        Ok(self)
+    }
+    /// Dense BLAS block applications with this executor's current selection.
+    pub fn blas_blocks(&self) -> usize {
+        self.blas_blocks.load(Ordering::Relaxed)
+    }
+    /// Provider used for block applications, or native when no block ran.
+    pub fn blas_backend(&self) -> BlasBackend {
+        match (self.blas_blocks(), self.blas_backend) {
+            (0, _) => BlasBackend::Native,
+            (_, BlasBackend::Auto) => BlasBackend::RustBlas,
+            (_, backend) => backend,
+        }
     }
     pub(crate) fn pool(&self) -> Option<&rayon::ThreadPool> {
         self.pool.as_deref()
@@ -90,12 +142,12 @@ impl CpuExecutor {
         }
         validate::<A>(state.n, &circuit.source)?;
         self.execute(state, |state, parallel| {
-            #[cfg(all(feature = "rust-blas", target_os = "macos", target_arch = "aarch64"))]
-            if let Some(data) =
-                (&mut state.data as &mut dyn std::any::Any).downcast_mut::<Vec<crate::Complex32>>()
+            #[cfg(any(feature = "rust-blas", feature = "openblas"))]
+            if let Some(kernel) = crate::blas::Kernel::select(self.blas_backend, A::PRECISION)
                 && let Some(plan) = circuit.blas_plan()
+                && plan.apply(&mut state.data, kernel, parallel)
             {
-                plan.apply(data, parallel);
+                self.blas_blocks.fetch_add(plan.blocks(), Ordering::Relaxed);
                 return;
             }
             for op in &circuit.operations {

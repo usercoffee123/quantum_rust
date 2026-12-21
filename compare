@@ -8,4 +8,8 @@ elif [ -x "$project_dir/.venv-rebuild/bin/python" ]; then
 else
     python_bin=python3
 fi
+if [ "${1:-}" = "--statevector-suite" ]; then
+    shift
+    exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" "$@"
+fi
 exec "$python_bin" "$project_dir/tools/compare_runtimes.py" "$@"

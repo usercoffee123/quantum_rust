@@ -10,10 +10,11 @@ import sys
 DEFAULT_SHOTS = 1024
 METHODS = ("statevector", "stabilizer", "matrix_product_state", "density_matrix", "automatic")
 PRECISIONS = ("f64", "f32", "f16")
+BLAS_BACKENDS = ("auto", "native", "rust_blas", "openblas")
 
 _EXECUTOR_OPTIONS = {
     "parallel_threshold", "max_loop_iterations", "memory_limit_bytes", "workspace_limit_bytes",
-    "result_limit_bytes", "optimize", "fusion", "trajectory_checkpoint",
+    "result_limit_bytes", "optimize", "fusion", "blas_backend", "trajectory_checkpoint",
     "trajectory_parallelism", "terminal_pauli_sampling", "shot_branching",
     "matrix_product_state_max_bond_dimension", "matrix_product_state_truncation_threshold",
 }
@@ -37,6 +38,8 @@ def normalize_backend_options(options, overrides=None):
         raise TypeError(f"unknown Rust executor options: {', '.join(sorted(unknown))}")
     for name, value in overrides.items():
         _option(nested, name, value)
+    if nested.get("blas_backend", "auto") not in BLAS_BACKENDS:
+        raise ValueError(f"blas_backend must be one of {', '.join(BLAS_BACKENDS)}")
     return nested
 
 

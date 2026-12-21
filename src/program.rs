@@ -23,8 +23,8 @@ pub use sweep::ParameterBinding;
 pub use trajectory::{TrajectoryExecution, TrajectoryParallelism};
 
 use crate::{
-    Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuPools, Gate,
-    Precision, SimError, TypedStateVector, error,
+    Amplitude, BlasBackend, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64,
+    CpuPools, Gate, Precision, SimError, TypedStateVector, error,
 };
 use measurement::{Measurement, ReadoutGroup, ShotResults, Sum, TerminalSampling};
 use results::{Budget, Moments, Observable};
@@ -105,6 +105,8 @@ pub struct Program {
     pub optimize: bool,
     #[serde(default = "enabled")]
     pub fusion: bool,
+    #[serde(default)]
+    pub blas_backend: BlasBackend,
     #[serde(default)]
     pub shots: Option<usize>,
     #[serde(default)]
@@ -227,6 +229,8 @@ pub struct ProgramOutput {
     pub state_bytes: usize,
     pub threads: usize,
     pub execution_mode: &'static str,
+    pub blas_backend: BlasBackend,
+    pub blas_blocks: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selected_method: Option<SimulationMethod>,
     pub compilation_seconds: f64,
@@ -580,6 +584,7 @@ impl Program {
             result_limit_bytes: result_budget(),
             optimize: enabled(),
             fusion: enabled(),
+            blas_backend: BlasBackend::Auto,
             shots: None,
             memory: false,
             seed: 0,
@@ -898,7 +903,8 @@ impl Program {
         };
         let executor = pools
             .executor(gate_workers)?
-            .with_parallel_threshold(self.parallel_threshold);
+            .with_parallel_threshold(self.parallel_threshold)
+            .with_blas_backend(self.blas_backend)?;
         let mut snapshots = BTreeMap::new();
         let mut trajectory = schedule
             .as_ref()
@@ -1034,6 +1040,8 @@ impl Program {
             state_bytes: state.state_bytes(),
             threads: self.threads,
             execution_mode,
+            blas_backend: executor.blas_backend(),
+            blas_blocks: executor.blas_blocks(),
             selected_method: None,
             compilation_seconds,
             execution_seconds: start.elapsed().as_secs_f64(),

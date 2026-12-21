@@ -1,7 +1,7 @@
 use qiskit_rust::program::{ParameterBinding, Program, ProgramOutput, ResultValue};
 use qiskit_rust::{
-    Amplitude, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64, CpuPools, Gate,
-    Precision, SimError, TypedStateVector,
+    Amplitude, BlasBackend, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64,
+    CpuPools, Gate, Precision, SimError, TypedStateVector,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -55,7 +55,9 @@ struct Request {
     #[serde(default)]
     optimize: bool,
     #[serde(default)]
-    fusion: bool,
+    fusion: Option<bool>,
+    #[serde(default)]
+    blas_backend: Option<BlasBackend>,
     #[serde(default)]
     benchmark: Option<Benchmark>,
 }
@@ -67,13 +69,17 @@ fn run<A: Amplitude>(
         return Err("threads must be positive".into());
     }
     let start = Instant::now();
-    let compiled = if r.optimize || r.fusion {
+    let fusion = r.fusion.unwrap_or(
+        r.blas_backend
+            .is_some_and(|backend| backend != BlasBackend::Native),
+    );
+    let compiled = if r.optimize || fusion {
         Some(CompiledCircuit::with_options(
             r.num_qubits,
             &r.gates,
             CompileOptions {
                 optimize_cx: r.optimize,
-                fusion: r.fusion,
+                fusion,
             },
         )?)
     } else {
@@ -95,7 +101,8 @@ fn run<A: Amplitude>(
     };
     let executor = pools
         .executor(gate_workers)?
-        .with_parallel_threshold(r.parallel_threshold);
+        .with_parallel_threshold(r.parallel_threshold)
+        .with_blas_backend(r.blas_backend.unwrap_or_default())?;
     let execute = |s: &mut TypedStateVector<A>| -> Result<(), SimError> {
         if let Some(c) = &compiled {
             executor.run_compiled(s, c)
@@ -145,7 +152,8 @@ fn run<A: Amplitude>(
     }
     if let Some(c) = compiled {
         result["compilation"] = json!({
-            "seconds":compilation_seconds,"stats":c.stats(),"blas_blocks":c.blas_blocks()
+            "seconds":compilation_seconds,"stats":c.stats(),"blas_blocks":c.blas_blocks(),
+            "blas_backend":executor.blas_backend()
         });
     }
     if let Some(path) = r.amplitudes_output {

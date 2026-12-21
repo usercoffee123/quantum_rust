@@ -1,5 +1,37 @@
 # Compare Python and Rust runtimes
 
+## Matched statevector benchmark at 4, 8, 16, 24, and 30 qubits
+
+```sh
+./compare --statevector-suite --quick --dry-run
+./compare --statevector-suite --quick
+./compare --statevector-suite
+```
+
+This suite times the public `RustBackend` and Qiskit `AerSimulator` APIs on the
+same elementary circuits and saves the exact gates, per-trial samples,
+validation results, and a Markdown table. The table uses the median of the
+paired Aer/Rust ratios. A ratio above one favors Rust. By default Rust uses
+`blas_backend="auto"`. Pass `--rust-backend native`, `--rust-backend rust_blas`,
+or `--rust-backend openblas` for a provider comparison.
+
+The full suite uses brickwork, random matching, and QAOA-style ring circuits
+at depths 4 and 12 with seeds 101, 202, and 303. The quick suite uses depth 4,
+seed 101, and three timed pairs. Each request starts a new state and returns
+16 amplitudes from a warmed worker. Both backends use one requested CPU
+worker at 4 and 8 qubits and four at 16, 24, and 30. `--qubits`, `--precisions`,
+and `--families` select subsets, and `--output` sets the report directory.
+
+The 30-qubit default uses FP32, seed 101, and depth 4. An 8 GiB FP32 state
+needs 10 GiB of available memory for admission, including headroom. The
+runner checks memory before launching a case and before starting each large
+request. It records skips and suppresses ratios for 30-qubit runs that cause
+system swap. Use a larger-memory host and `--qubits 30 --precisions f64` for
+the 16 GiB FP64 state. The 30-qubit cases include cross-engine probe checks
+and a validation-only circuit with an exact analytic reference.
+
+## General runtime comparator
+
 Run this from the project directory:
 
 ```sh
