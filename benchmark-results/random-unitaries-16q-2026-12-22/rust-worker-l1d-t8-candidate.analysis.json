@@ -1,0 +1,192 @@
+{
+  "label": "rust-worker-l1d-t8-candidate",
+  "engine": "rust",
+  "kind": "counters",
+  "roles": {
+    "44220": "parent",
+    "44221": "worker"
+  },
+  "trace_start": "2026-12-22T15:42:37.397-05:00",
+  "trim_seconds": 0.006,
+  "rows": [
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 8,
+      "start_ns": 1797972158333714000,
+      "stop_ns": 1797972158419592000,
+      "calls": 38,
+      "wall_seconds": 0.08587783400000015,
+      "mean_seconds": 0.002259943000000004,
+      "parent_cpu_seconds": 0.02503062000000003,
+      "worker_cpu_seconds": 0.308034745,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 5.959e-06,
+        "execution_seconds": 0.001305,
+        "precision": "f32",
+        "threads": 8,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "analysis_trace_seconds": [
+        0.942714,
+        1.016592
+      ],
+      "targets": {
+        "worker": {
+          "all": {
+            "metrics": {
+              "Cycles": {
+                "rows": 21826,
+                "value": 581369881.0,
+                "summed_interval_seconds": 0.261393055,
+                "duration_weighted_ratio": false
+              },
+              "L1D Load Misses (Speculative)": {
+                "rows": 21826,
+                "value": 9518398.0,
+                "summed_interval_seconds": 0.261393055,
+                "duration_weighted_ratio": false
+              },
+              "L1D Store Misses (Speculative)": {
+                "rows": 21826,
+                "value": 5065759.0,
+                "summed_interval_seconds": 0.261393055,
+                "duration_weighted_ratio": false
+              },
+              "L1D Cache Writebacks (Speculative)": {
+                "rows": 21826,
+                "value": 6152074.0,
+                "summed_interval_seconds": 0.261393055,
+                "duration_weighted_ratio": false
+              },
+              "Load Micro-operations (Speculative)": {
+                "rows": 21826,
+                "value": 487049835.0,
+                "summed_interval_seconds": 0.261393055,
+                "duration_weighted_ratio": false
+              },
+              "Store Micro-operations (Speculative)": {
+                "rows": 21826,
+                "value": 261264191.0,
+                "summed_interval_seconds": 0.261393055,
+                "duration_weighted_ratio": false
+              }
+            },
+            "derived_rates": {
+              "L1D load misses / 100 load uops": 1.9542965249131026,
+              "L1D store misses / 100 store uops": 1.9389411846340625,
+              "L1D writebacks / 1000 cycles": 10.582030822473929
+            },
+            "recorded_trace_seconds": [
+              0.942731583,
+              1.016433125
+            ]
+          },
+          "performance": {
+            "metrics": {
+              "Cycles": {
+                "rows": 20489,
+                "value": 360794418.0,
+                "summed_interval_seconds": 0.143815065,
+                "duration_weighted_ratio": false
+              },
+              "L1D Load Misses (Speculative)": {
+                "rows": 20489,
+                "value": 7112923.0,
+                "summed_interval_seconds": 0.143815065,
+                "duration_weighted_ratio": false
+              },
+              "L1D Store Misses (Speculative)": {
+                "rows": 20489,
+                "value": 4897293.0,
+                "summed_interval_seconds": 0.143815065,
+                "duration_weighted_ratio": false
+              },
+              "L1D Cache Writebacks (Speculative)": {
+                "rows": 20489,
+                "value": 4300741.0,
+                "summed_interval_seconds": 0.143815065,
+                "duration_weighted_ratio": false
+              },
+              "Load Micro-operations (Speculative)": {
+                "rows": 20489,
+                "value": 360664930.0,
+                "summed_interval_seconds": 0.143815065,
+                "duration_weighted_ratio": false
+              },
+              "Store Micro-operations (Speculative)": {
+                "rows": 20489,
+                "value": 188249648.0,
+                "summed_interval_seconds": 0.143815065,
+                "duration_weighted_ratio": false
+              }
+            },
+            "derived_rates": {
+              "L1D load misses / 100 load uops": 1.972169292977834,
+              "L1D store misses / 100 store uops": 2.6014885297421646,
+              "L1D writebacks / 1000 cycles": 11.920198277568696
+            },
+            "recorded_trace_seconds": [
+              0.942731583,
+              1.016433125
+            ]
+          },
+          "efficiency": {
+            "metrics": {
+              "Cycles": {
+                "rows": 1337,
+                "value": 220575463.0,
+                "summed_interval_seconds": 0.11757799,
+                "duration_weighted_ratio": false
+              },
+              "L1D Load Misses (Speculative)": {
+                "rows": 1337,
+                "value": 2405475.0,
+                "summed_interval_seconds": 0.11757799,
+                "duration_weighted_ratio": false
+              },
+              "L1D Store Misses (Speculative)": {
+                "rows": 1337,
+                "value": 168466.0,
+                "summed_interval_seconds": 0.11757799,
+                "duration_weighted_ratio": false
+              },
+              "L1D Cache Writebacks (Speculative)": {
+                "rows": 1337,
+                "value": 1851333.0,
+                "summed_interval_seconds": 0.11757799,
+                "duration_weighted_ratio": false
+              },
+              "Load Micro-operations (Speculative)": {
+                "rows": 1337,
+                "value": 126384905.0,
+                "summed_interval_seconds": 0.11757799,
+                "duration_weighted_ratio": false
+              },
+              "Store Micro-operations (Speculative)": {
+                "rows": 1337,
+                "value": 73014543.0,
+                "summed_interval_seconds": 0.11757799,
+                "duration_weighted_ratio": false
+              }
+            },
+            "derived_rates": {
+              "L1D load misses / 100 load uops": 1.9032929605003066,
+              "L1D store misses / 100 store uops": 0.23072937674895808,
+              "L1D writebacks / 1000 cycles": 8.393195574976533
+            },
+            "recorded_trace_seconds": [
+              0.943188958,
+              1.016430458
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

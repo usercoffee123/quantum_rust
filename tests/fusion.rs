@@ -101,6 +101,77 @@ fn fused_pairs_cover_bit_orders_strides_and_precisions() {
 }
 
 #[test]
+fn native_matrix_pairs_merge_only_across_disjoint_gates() {
+    let gate = |targets: [usize; 2]| {
+        let one = Complex64::new(1., 0.);
+        let i = Complex64::new(0., 1.);
+        let z = Complex64::new(0., 0.);
+        Gate::U2 {
+            targets,
+            matrix: Box::new([[z, i, z, z], [z, z, one, z], [z, z, z, -i], [one, z, z, z]]),
+        }
+    };
+    let prep: Vec<_> = (0..4)
+        .map(|target| Gate::Ry {
+            target,
+            theta: 0.41 * (target + 1) as f64,
+        })
+        .collect();
+    let gates = [
+        gate([3, 0]),
+        gate([1, 2]),
+        gate([0, 3]),
+        gate([2, 3]),
+        gate([3, 0]),
+    ];
+    let plan = compile(4, &gates);
+    assert_eq!(plan.stats().fused_blocks, 1);
+    assert_eq!(plan.stats().execution_operations, 4);
+    compare_from::<Complex64>(4, &prep, &gates, 1e-12);
+    compare_from::<Complex32>(4, &prep, &gates, 3e-6);
+}
+
+#[test]
+fn compact_fp32_dense_pairs_match_serial_across_high_wires() {
+    let half = Complex64::new(0.5, 0.0);
+    let imaginary_half = Complex64::new(0.0, 0.5);
+    let matrix = [
+        [half, half, half, half],
+        [half, imaginary_half, -half, -imaginary_half],
+        [half, -half, half, -half],
+        [half, -imaginary_half, -half, imaginary_half],
+    ];
+    let gates = [[0, 1], [0, 12], [1, 13], [15, 0], [13, 14], [15, 14]].map(|targets| Gate::U2 {
+        targets,
+        matrix: Box::new(matrix),
+    });
+    let preparation: Vec<_> = (0..16)
+        .map(|target| Gate::Ry {
+            target,
+            theta: 0.51 + target as f64 * 0.03,
+        })
+        .collect();
+    let circuit = compile(16, &gates);
+    let run = |threads| {
+        let executor = CpuExecutor::new(threads)
+            .unwrap()
+            .with_parallel_threshold(0);
+        let mut state = TypedStateVector::<Complex32>::new(16).unwrap();
+        state.apply_all(&preparation).unwrap();
+        executor.run_compiled(&mut state, &circuit).unwrap();
+        state
+    };
+    let serial = run(1);
+    for threads in [2, 4, 8] {
+        let parallel = run(threads);
+        assert!(
+            parallel.amplitudes() == serial.amplitudes(),
+            "threads={threads}"
+        );
+    }
+}
+
+#[test]
 fn one_qubit_composition_preserves_phase_and_nonunitary_matrices() {
     let gates = vec![
         Gate::H { target: 0 },

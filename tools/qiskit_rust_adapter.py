@@ -2,8 +2,10 @@
 """Translate bound Qiskit circuits into the Rust statevector program API."""
 
 import argparse
+from base64 import b64encode
 import json
 import math
+from functools import cached_property
 from itertools import islice
 from operator import index as integer_index
 from pathlib import Path
@@ -32,14 +34,14 @@ class UnsupportedInstruction(ValueError):
 
 
 class _Lower:
-    def __init__(self, noise=None, *, basis=BASIS, angle_expressions=None):
+    def __init__(self, noise=None, *, basis=BASIS, angle_expressions=None, native_pairs=True,
+                 deferred_pairs=None):
         from qiskit import QuantumCircuit, transpile
         from qiskit.circuit import (
             Barrier, ClassicalRegister, Clbit, Delay, ForLoopOp, Gate, IfElseOp,
             Measure, Reset, SwitchCaseOp, WhileLoopOp,
         )
         from qiskit.circuit import library
-        from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 
         self.circuit_type = QuantumCircuit
         self.transpile = transpile
@@ -47,11 +49,6 @@ class _Lower:
         self.measure_type = Measure
         self.reset_type = Reset
         self.delay_type = Delay
-        self.standard = {
-            name: (gate.base_class, gate.num_qubits)
-            for name, gate in get_standard_gate_name_mapping().items()
-            if 1 <= gate.num_qubits <= 2
-        }
         self.if_type = IfElseOp
         self.switch_type = SwitchCaseOp
         self.for_type = ForLoopOp
@@ -62,6 +59,7 @@ class _Lower:
         self.isometry_type = library.Isometry
         self.initialize_type = library.Initialize
         self.phase_gate_type = library.PhaseGate
+        self.rzz_gate_type = library.RZZGate
         self.sx_gate_type = library.SXGate
         self.sxdg_gate_type = library.SXdgGate
         self.noops = (Barrier, library.IGate)
@@ -69,6 +67,18 @@ class _Lower:
         self.native = {getattr(library, name.upper() + "Gate"): name for name in basis}
         self.noise = noise
         self.angle_expressions = angle_expressions
+        self.native_pairs = native_pairs
+        self.deferred_pairs = deferred_pairs
+
+    @cached_property
+    def standard(self):
+        from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
+
+        return {
+            name: (gate.base_class, gate.num_qubits)
+            for name, gate in get_standard_gate_name_mapping().items()
+            if 1 <= gate.num_qubits <= 2
+        }
 
     @staticmethod
     def noise_key(op):
@@ -93,19 +103,25 @@ class _Lower:
     @staticmethod
     def unitary_matrix(op, width):
         import numpy as np
-        from qiskit.quantum_info.operators.predicates import is_unitary_matrix
 
         matrix = np.asarray(op.to_matrix(), dtype=np.complex128)
         if matrix.shape != (1 << width, 1 << width) or not np.isfinite(matrix).all():
             raise UnsupportedInstruction("unitary matrix must be finite and match its qubit operands")
-        if not is_unitary_matrix(matrix, atol=1e-6, rtol=0):
+        gram_error = np.conj(matrix.T).dot(matrix)
+        gram_error.flat[::matrix.shape[0] + 1] -= 1.0
+        if not np.all(np.abs(gram_error) <= 1e-6):
             raise UnsupportedInstruction("matrix must be unitary")
         return matrix
 
     @staticmethod
-    def matrix_gate(wire, matrix):
-        pairs = [[[float(z.real), float(z.imag)] for z in row] for row in matrix]
-        return {"gate": "u", "target": wire, "matrix": pairs}
+    def matrix_pairs(matrix):
+        import numpy as np
+
+        values = np.ascontiguousarray(matrix, dtype=np.complex128)
+        return values.view(np.float64).reshape(*values.shape, 2).tolist()
+
+    def matrix_gate(self, wire, matrix):
+        return {"gate": "u", "target": wire, "matrix": self.matrix_pairs(matrix)}
 
     def condition(self, circuit, bits, condition):
         if not isinstance(condition, tuple):
@@ -219,8 +235,15 @@ class _Lower:
                 noop = isinstance(op, self.noops)
                 matrix = self.unitary_matrix(op, len(qargs)) if isinstance(op, self.unitary_type) else None
                 gate = None if noop else self.gate(op, qargs)
-                if matrix is not None and len(qargs) == 1 and self.basis != CLIFFORD_BASIS:
-                    gate = self.matrix_gate(qargs[0], matrix)
+                if matrix is not None and self.basis != CLIFFORD_BASIS:
+                    if len(qargs) == 1:
+                        gate = self.matrix_gate(qargs[0], matrix)
+                    elif len(qargs) == 2 and self.native_pairs:
+                        gate = {"gate": "unitary2", "targets": qargs, "matrix": matrix}
+                        if self.deferred_pairs is None:
+                            gate["matrix"] = self.matrix_pairs(matrix)
+                        else:
+                            self.deferred_pairs.append(gate)
                 if self.basis != CLIFFORD_BASIS and isinstance(op, self.phase_gate_type):
                     if self.angle_expressions is not None and getattr(op.params[0], "parameters", ()):
                         raise UnsupportedInstruction(
@@ -262,6 +285,23 @@ class _Lower:
                         elif not math.isfinite(gate["theta"]):
                             raise UnsupportedInstruction("rotation angle must be finite")
                     result.append({"op": "gate", "gate": gate})
+                elif self.basis != CLIFFORD_BASIS and op.base_class is self.rzz_gate_type:
+                    # CNOT conjugation maps Rz on the target to RZZ without a phase.
+                    control, target = qargs
+                    angle = op.params[0]
+                    if self.angle_expressions is not None and getattr(angle, "parameters", ()):
+                        self.angle_expressions[len(result) + 1] = angle
+                        theta = 0.0
+                    else:
+                        theta = float(angle)
+                        if not math.isfinite(theta):
+                            raise UnsupportedInstruction("rotation angle must be finite")
+                    cx = {"gate": "cx", "control": control, "target": target}
+                    result.extend((
+                        {"op": "gate", "gate": cx},
+                        {"op": "gate", "gate": {"gate": "rz", "target": target, "theta": theta}},
+                        {"op": "gate", "gate": cx.copy()},
+                    ))
                 elif not gates_only and isinstance(op, self.measure_type):
                     if channel is not None:
                         result.append({"op": "channel", "channel": channel})
@@ -388,7 +428,8 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
                method="statevector",
                results=(), estimates=(), initial_state=None, readout_errors=(),
                correlated_readout=(), noise_model=None,
-               backend_options=None, _angle_expressions=None, **executor_options):
+               backend_options=None, _angle_expressions=None, _native_pairs=True, _deferred_pairs=None,
+               **executor_options):
     """Lower a bound circuit with result queries and optional Rust executor settings."""
     executor_options = normalize_backend_options(backend_options, executor_options) or {}
     if (_angle_expressions is None and circuit.parameters
@@ -400,7 +441,9 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
     readout_errors = list(readout_errors)
     correlated_readout = list(correlated_readout)
     noise = None
-    lower = _Lower(basis=basis, angle_expressions=_angle_expressions)
+    # Keep the previous decomposition when noise rules depend on gate names or arity.
+    lower = _Lower(basis=basis, angle_expressions=_angle_expressions,
+                   native_pairs=_native_pairs and noise_model is None, deferred_pairs=_deferred_pairs)
     if noise_model is not None:
         if __package__:
             from .qiskit_rust_noise import AerPauliNoise
@@ -449,6 +492,14 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
     return program
 
 
+def encode_unitary_pairs(gates, packed):
+    """Finish encoding matrices for the worker's supported request format."""
+    for gate in gates:
+        matrix = gate["matrix"]
+        gate["matrix"] = (b64encode(matrix.astype("<c16", copy=False).tobytes()).decode("ascii")
+                          if packed else _Lower.matrix_pairs(matrix))
+
+
 def attach_gate_noise(program, gate_errors):
     """Add local channels after named lowered gates, never after fused gates.
 
@@ -489,8 +540,11 @@ def attach_gate_noise(program, gate_errors):
             if item["op"] != "gate":
                 continue
             gate = item["gate"]
+            rules = gate_errors.get(gate["gate"], ())
+            if not rules:
+                continue
             wires = (gate["control"], gate["target"]) if "control" in gate else (gate["target"],)
-            for rule in gate_errors.get(gate["gate"], ()):
+            for rule in rules:
                 if "target" in rule:
                     raise ValueError("use an operand rather than a target in gate noise rules")
                 channel = dict(rule)
@@ -541,7 +595,7 @@ def simulate(circuit, *, binary=DEFAULT_BINARY, gate_errors=None, **options):
 def _simulate(circuit, execute, *, gate_errors=None, **options):
     if gate_errors and options.get("noise_model") is not None:
         raise ValueError("use either gate_errors or an Aer noise_model")
-    program = to_program(circuit, **options)
+    program = to_program(circuit, _native_pairs=not gate_errors, **options)
     if gate_errors:
         program = attach_gate_noise(program, gate_errors)
     result = execute(program)

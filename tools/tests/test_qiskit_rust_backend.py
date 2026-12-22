@@ -15,6 +15,23 @@ HAS_AER = importlib.util.find_spec("qiskit_aer") is not None
 
 @unittest.skipUnless(HAS_QISKIT and DEFAULT_BINARY.exists(), "requires Qiskit and release binary")
 class RustBackendTests(unittest.TestCase):
+    def test_two_qubit_matrix_transport_preserves_operand_order_and_counts(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit_rust_backend import RustBackend
+
+        circuit = QuantumCircuit(3, 3)
+        matrix = np.eye(4, dtype=complex)[:, [1, 3, 0, 2]]
+        matrix[:, 0] *= 1j
+        circuit.unitary(matrix, [2, 0])
+        circuit.measure(range(3), range(3))
+        with RustBackend(method="statevector", seed_simulator=4367) as backend:
+            result = backend.run(circuit, shots=17, memory=True).result()
+            self.assertTrue(backend._runner.supports_packed_unitary2())
+            self.assertEqual(result.data()["counts"], {"0x4": 17})
+            self.assertEqual(result.get_counts(), {"100": 17})
+            self.assertEqual(result.get_memory(), ["100"] * 17)
+
     def test_transpile_and_batch_report_standard_job_counts_and_memory(self):
         from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister, transpile
         from qiskit.circuit import Parameter

@@ -180,47 +180,42 @@ impl MpsState {
 
     pub fn apply(&mut self, gate: &Gate) -> Result<(), SimError> {
         gate.validate(self.num_qubits())?;
-        let target = self.positions[gate.target()];
-        match *gate {
-            Gate::Cx { control, .. } | Gate::Cz { control, .. } => {
-                let control = self.positions[control];
-                let low = control.min(target);
-                let high = control.max(target);
-                for left in (low + 1..high).rev() {
-                    self.apply_neighbors(left, PairGate::Swap)?;
-                    self.order.swap(left, left + 1);
-                    self.positions[self.order[left]] = left;
-                    self.positions[self.order[left + 1]] = left + 1;
-                }
-                let operation = if matches!(gate, Gate::Cz { .. }) {
-                    PairGate::Cz
-                } else {
-                    PairGate::Cx {
-                        control_left: control == low,
-                    }
-                };
-                self.apply_neighbors(low, operation)
+        if !gate.is_unitary(1e-6) {
+            return Err(error("MPS gates must be unitary"));
+        }
+        if let Some([a, b]) = gate.pair() {
+            let a = self.positions[a];
+            let b = self.positions[b];
+            let low = a.min(b);
+            let high = a.max(b);
+            for left in (low + 1..high).rev() {
+                self.apply_neighbors(left, PairGate::Swap)?;
+                self.order.swap(left, left + 1);
+                self.positions[self.order[left]] = left;
+                self.positions[self.order[left + 1]] = left + 1;
             }
-            _ => {
-                let [[a, b], [c, d]] = gate.matrix();
-                if matches!(gate, Gate::U { .. }) {
-                    let diagonal = [a.norm_sqr() + c.norm_sqr(), b.norm_sqr() + d.norm_sqr()];
-                    if diagonal.into_iter().any(|value| (value - 1.).abs() > 1e-6)
-                        || (a.conj() * b + c.conj() * d).norm() > 1e-6
-                    {
-                        return Err(error("MPS gates must be unitary"));
-                    }
-                }
-                let tensor = &mut self.tensors[target];
-                for row in tensor.data.chunks_exact_mut(2 * tensor.right) {
-                    let (zero, one) = row.split_at_mut(tensor.right);
-                    for (zero, one) in zero.iter_mut().zip(one) {
-                        (*zero, *one) = (a * *zero + b * *one, c * *zero + d * *one);
-                    }
-                }
-                Ok(())
+            let operation = match gate {
+                Gate::Cz { .. } => PairGate::Cz,
+                Gate::U2 { matrix, .. } => PairGate::Dense {
+                    matrix,
+                    swap: a > b,
+                },
+                _ => PairGate::Cx {
+                    control_left: a == low,
+                },
+            };
+            return self.apply_neighbors(low, operation);
+        }
+
+        let [[a, b], [c, d]] = gate.matrix();
+        let tensor = &mut self.tensors[self.positions[gate.target()]];
+        for row in tensor.data.chunks_exact_mut(2 * tensor.right) {
+            let (zero, one) = row.split_at_mut(tensor.right);
+            for (zero, one) in zero.iter_mut().zip(one) {
+                (*zero, *one) = (a * *zero + b * *one, c * *zero + d * *one);
             }
         }
+        Ok(())
     }
 
     /// Measure and collapse one logical qubit using a draw in [0, 1).
@@ -397,7 +392,7 @@ impl MpsState {
         Ok(incoming[0])
     }
 
-    fn apply_neighbors(&mut self, left: usize, gate: PairGate) -> Result<(), SimError> {
+    fn apply_neighbors(&mut self, left: usize, gate: PairGate<'_>) -> Result<(), SimError> {
         // The tensors outside this pair are already canonical if the center
         // lies on either site. The new decomposition puts it on the right.
         self.move_center(self.center.clamp(left, left + 1))?;
@@ -417,6 +412,20 @@ impl MpsState {
                         }
                         let (p, q, value) = gate.map(p, q, value);
                         merged[(2 * l + p, q * b.right + r)] = value;
+                    }
+                }
+            }
+        }
+        if let PairGate::Dense { matrix, swap } = gate {
+            let matrix = crate::fusion::reorder_pair_matrix(matrix, swap);
+            for l in 0..a.left {
+                for r in 0..b.right {
+                    let locations = std::array::from_fn::<_, 4, _>(|i| {
+                        (2 * l + (i & 1), (i >> 1) * b.right + r)
+                    });
+                    let input = locations.map(|index| merged[index]);
+                    for (index, row) in locations.into_iter().zip(matrix) {
+                        merged[index] = row.into_iter().zip(input).map(|(m, x)| m * x).sum();
                     }
                 }
             }
@@ -826,13 +835,14 @@ impl IndexMut<(usize, usize)> for Matrix {
     }
 }
 
-enum PairGate {
+enum PairGate<'a> {
     Swap,
     Cx { control_left: bool },
     Cz,
+    Dense { matrix: &'a [[C; 4]; 4], swap: bool },
 }
 
-impl PairGate {
+impl PairGate<'_> {
     fn map(&self, p: usize, q: usize, value: C) -> (usize, usize, C) {
         match self {
             Self::Swap => (q, p, value),
@@ -841,7 +851,7 @@ impl PairGate {
                 control_left: false,
             } => (p ^ q, q, value),
             Self::Cz if p & q != 0 => (p, q, -value),
-            Self::Cz => (p, q, value),
+            Self::Cz | Self::Dense { .. } => (p, q, value),
         }
     }
 }

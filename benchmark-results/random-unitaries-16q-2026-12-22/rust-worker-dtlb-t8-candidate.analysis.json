@@ -1,0 +1,192 @@
+{
+  "label": "rust-worker-dtlb-t8-candidate",
+  "engine": "rust",
+  "kind": "counters",
+  "roles": {
+    "44243": "parent",
+    "44244": "worker"
+  },
+  "trace_start": "2026-12-22T15:42:51.812-05:00",
+  "trim_seconds": 0.006,
+  "rows": [
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 8,
+      "start_ns": 1797972172729438000,
+      "stop_ns": 1797972172815605000,
+      "calls": 38,
+      "wall_seconds": 0.08616333300000001,
+      "mean_seconds": 0.0022674561315789475,
+      "parent_cpu_seconds": 0.025124328,
+      "worker_cpu_seconds": 0.30864267,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 6.042e-06,
+        "execution_seconds": 0.001315625,
+        "precision": "f32",
+        "threads": 8,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "analysis_trace_seconds": [
+        0.923438,
+        0.997605
+      ],
+      "targets": {
+        "worker": {
+          "all": {
+            "metrics": {
+              "Cycles": {
+                "rows": 22086,
+                "value": 582108754.0,
+                "summed_interval_seconds": 0.262346349,
+                "duration_weighted_ratio": false
+              },
+              "L1D TLB Accesses (Speculative)": {
+                "rows": 22086,
+                "value": 689441479.0,
+                "summed_interval_seconds": 0.262346349,
+                "duration_weighted_ratio": false
+              },
+              "L1D TLB Fills (Speculative)": {
+                "rows": 22086,
+                "value": 31433.0,
+                "summed_interval_seconds": 0.262346349,
+                "duration_weighted_ratio": false
+              },
+              "L1D TLB Misses (Speculative)": {
+                "rows": 22086,
+                "value": 249437.0,
+                "summed_interval_seconds": 0.262346349,
+                "duration_weighted_ratio": false
+              },
+              "L2 TLB Misses (Speculative)": {
+                "rows": 22086,
+                "value": 38780.0,
+                "summed_interval_seconds": 0.262346349,
+                "duration_weighted_ratio": false
+              },
+              "MMU Data Access Walks (Speculative)": {
+                "rows": 22086,
+                "value": 40768.0,
+                "summed_interval_seconds": 0.262346349,
+                "duration_weighted_ratio": false
+              }
+            },
+            "derived_rates": {
+              "L1D TLB misses / 100 access events": 0.03617957543862835,
+              "L2 TLB misses / 1000 cycles": 0.06661985365023389,
+              "Data page walks / 1000 cycles": 0.07003502304313397
+            },
+            "recorded_trace_seconds": [
+              0.923438375,
+              0.997430916
+            ]
+          },
+          "performance": {
+            "metrics": {
+              "Cycles": {
+                "rows": 20754,
+                "value": 360867975.0,
+                "summed_interval_seconds": 0.14428876,
+                "duration_weighted_ratio": false
+              },
+              "L1D TLB Accesses (Speculative)": {
+                "rows": 20754,
+                "value": 493393525.0,
+                "summed_interval_seconds": 0.14428876,
+                "duration_weighted_ratio": false
+              },
+              "L1D TLB Fills (Speculative)": {
+                "rows": 20754,
+                "value": 20861.0,
+                "summed_interval_seconds": 0.14428876,
+                "duration_weighted_ratio": false
+              },
+              "L1D TLB Misses (Speculative)": {
+                "rows": 20754,
+                "value": 204457.0,
+                "summed_interval_seconds": 0.14428876,
+                "duration_weighted_ratio": false
+              },
+              "L2 TLB Misses (Speculative)": {
+                "rows": 20754,
+                "value": 29629.0,
+                "summed_interval_seconds": 0.14428876,
+                "duration_weighted_ratio": false
+              },
+              "MMU Data Access Walks (Speculative)": {
+                "rows": 20754,
+                "value": 30293.0,
+                "summed_interval_seconds": 0.14428876,
+                "duration_weighted_ratio": false
+              }
+            },
+            "derived_rates": {
+              "L1D TLB misses / 100 access events": 0.041438930516974254,
+              "L2 TLB misses / 1000 cycles": 0.08210481963659978,
+              "Data page walks / 1000 cycles": 0.08394482774482828
+            },
+            "recorded_trace_seconds": [
+              0.923438375,
+              0.997430916
+            ]
+          },
+          "efficiency": {
+            "metrics": {
+              "Cycles": {
+                "rows": 1332,
+                "value": 221240779.0,
+                "summed_interval_seconds": 0.118057589,
+                "duration_weighted_ratio": false
+              },
+              "L1D TLB Accesses (Speculative)": {
+                "rows": 1332,
+                "value": 196047954.0,
+                "summed_interval_seconds": 0.118057589,
+                "duration_weighted_ratio": false
+              },
+              "L1D TLB Fills (Speculative)": {
+                "rows": 1332,
+                "value": 10572.0,
+                "summed_interval_seconds": 0.118057589,
+                "duration_weighted_ratio": false
+              },
+              "L1D TLB Misses (Speculative)": {
+                "rows": 1332,
+                "value": 44980.0,
+                "summed_interval_seconds": 0.118057589,
+                "duration_weighted_ratio": false
+              },
+              "L2 TLB Misses (Speculative)": {
+                "rows": 1332,
+                "value": 9151.0,
+                "summed_interval_seconds": 0.118057589,
+                "duration_weighted_ratio": false
+              },
+              "MMU Data Access Walks (Speculative)": {
+                "rows": 1332,
+                "value": 10475.0,
+                "summed_interval_seconds": 0.118057589,
+                "duration_weighted_ratio": false
+              }
+            },
+            "derived_rates": {
+              "L1D TLB misses / 100 access events": 0.022943366192946853,
+              "L2 TLB misses / 1000 cycles": 0.04136217582202601,
+              "Data page walks / 1000 cycles": 0.04734660602510354
+            },
+            "recorded_trace_seconds": [
+              0.924179083,
+              0.997424916
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

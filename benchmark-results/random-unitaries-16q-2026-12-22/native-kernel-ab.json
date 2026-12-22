@@ -1,0 +1,76 @@
+{
+  "fixture": "benchmark-results/circuit-width-sweep-2026-12-21/16q-random-unitaries.qpy",
+  "warmups": 10,
+  "executions": 41,
+  "rounds": 3,
+  "compiled_operations": 23,
+  "probe_indices": [
+    0,
+    1,
+    511,
+    4095,
+    4096,
+    8192,
+    16384,
+    32768,
+    32769,
+    65535
+  ],
+  "probes_exact": true,
+  "results": [
+    {
+      "threads": 2,
+      "round_median_seconds": {
+        "before": [
+          0.001297917,
+          0.001290875,
+          0.00128775
+        ],
+        "candidate": [
+          0.001294083,
+          0.001293667,
+          0.001295459
+        ]
+      },
+      "before_median_seconds": 0.001290875,
+      "candidate_median_seconds": 0.001294083,
+      "speedup": 0.997521024540157
+    },
+    {
+      "threads": 4,
+      "round_median_seconds": {
+        "before": [
+          0.000819666,
+          0.000803958,
+          0.000797042
+        ],
+        "candidate": [
+          0.000804833,
+          0.00080375,
+          0.00080725
+        ]
+      },
+      "before_median_seconds": 0.000803958,
+      "candidate_median_seconds": 0.000804833,
+      "speedup": 0.9989128179386283
+    },
+    {
+      "threads": 8,
+      "round_median_seconds": {
+        "before": [
+          0.001198416,
+          0.001173125,
+          0.001254167
+        ],
+        "candidate": [
+          0.000697583,
+          0.000697709,
+          0.000718083
+        ]
+      },
+      "before_median_seconds": 0.001198416,
+      "candidate_median_seconds": 0.000697709,
+      "speedup": 1.717644462089496
+    }
+  ]
+}

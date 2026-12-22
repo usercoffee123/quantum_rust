@@ -282,6 +282,10 @@ pub(crate) fn apply<A: Amplitude>(data: &mut [A], gate: &Gate, parallel: bool) {
             controlled_pairs(data, t, control, parallel, |_, b| *b = b.negated())
         }
         Gate::S { .. } => pairs(data, t, parallel, |_, _, b| *b = b.times_i()),
+        Gate::U2 {
+            targets,
+            ref matrix,
+        } => crate::fusion::apply_dense_pair(data, targets, matrix, parallel),
         _ => {
             let m = gate.matrix().map(|row| row.map(A::coefficient));
             if matches!(gate, Gate::T { .. }) {

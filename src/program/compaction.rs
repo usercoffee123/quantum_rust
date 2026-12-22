@@ -23,9 +23,11 @@ impl Program {
         for instruction in &self.instructions {
             match instruction {
                 Instruction::Gate { gate } if !measured => {
-                    add_wire(&mut active, self.num_qubits, gate.target())?;
-                    if let Gate::Cx { control, .. } | Gate::Cz { control, .. } = *gate {
-                        add_wire(&mut active, self.num_qubits, control)?;
+                    if let Some([a, b]) = gate.pair() {
+                        add_wire(&mut active, self.num_qubits, a)?;
+                        add_wire(&mut active, self.num_qubits, b)?;
+                    } else {
+                        add_wire(&mut active, self.num_qubits, gate.target())?;
                     }
                 }
                 Instruction::Measure { qubit, .. } => {
@@ -214,6 +216,7 @@ fn visit_gate(gate: &mut Gate, visit: &mut impl FnMut(&mut usize) -> Option<()>)
             visit(control)?;
             visit(target)
         }
+        Gate::U2 { targets, .. } => targets.iter_mut().try_for_each(visit),
         Gate::H { target }
         | Gate::X { target }
         | Gate::Y { target }

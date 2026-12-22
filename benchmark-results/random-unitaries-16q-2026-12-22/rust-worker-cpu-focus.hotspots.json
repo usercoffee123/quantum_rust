@@ -1,0 +1,1284 @@
+{
+  "label": "rust-worker-cpu-focus",
+  "engine": "rust",
+  "target_pid": 43232,
+  "trace_start_ns": 1797971656025000000,
+  "pid_rows": 3825,
+  "outside_window_rows": 4,
+  "windows": [
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 2,
+      "start_ns": 1797971657035863000,
+      "stop_ns": 1797971657686782000,
+      "calls": 224,
+      "wall_seconds": 0.6509206659999998,
+      "mean_seconds": 0.002905895830357142,
+      "parent_cpu_seconds": 0.21821101200000004,
+      "worker_cpu_seconds": 0.740535428,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 5.042e-06,
+        "execution_seconds": 0.001741542,
+        "precision": "f32",
+        "threads": 2,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "trim_per_boundary_ms": 12.0,
+      "boundary_rows_excluded": 27,
+      "rows": 712,
+      "rows_with_stack": 712,
+      "weight_ms": 712.0,
+      "exclusive_frames": [
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion16apply_dense_pairINtCs74qUk9XMiC9_11num_complex7ComplexfEEs_0B6_ (before-statevector)",
+          "weight_ms": 549.0,
+          "percent": 77.1067415730337
+        },
+        {
+          "name": "_RINvMs4_NtNtCsj9How9rKT44_11qiskit_rust7program11measurementNtB6_16TerminalSampling6sampleINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvMs0_B8_NtB8_7Program9run_typedB1q_Esa_0EBa_ (before-statevector)",
+          "weight_ms": 37.0,
+          "percent": 5.196629213483146
+        },
+        {
+          "name": "_RNvMs3_NtNtCsj9How9rKT44_11qiskit_rust7program11measurementNtB5_11ShotResults6record (before-statevector)",
+          "weight_ms": 36.0,
+          "percent": 5.056179775280899
+        },
+        {
+          "name": "_RNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB6_16apply_dense_pairBM_Es_0E00B8_ (before-statevector)",
+          "weight_ms": 22.0,
+          "percent": 3.0898876404494384
+        },
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB4_16apply_dense_pairBK_Es_0E0B6_ (before-statevector)",
+          "weight_ms": 10.0,
+          "percent": 1.404494382022472
+        },
+        {
+          "name": "swtch_pri (libsystem_kernel.dylib)",
+          "weight_ms": 8.0,
+          "percent": 1.1235955056179776
+        },
+        {
+          "name": "_platform_memmove (libsystem_platform.dylib)",
+          "weight_ms": 6.0,
+          "percent": 0.8426966292134831
+        },
+        {
+          "name": "_RNvXs2_NtNtCsjSAAZcmtVt9_4core3fmt3numjNtB7_6Binary3fmt (before-statevector)",
+          "weight_ms": 4.0,
+          "percent": 0.5617977528089888
+        },
+        {
+          "name": "_malloc_zone_malloc (libsystem_malloc.dylib)",
+          "weight_ms": 4.0,
+          "percent": 0.5617977528089888
+        },
+        {
+          "name": "_xzm_free_main (libsystem_malloc.dylib)",
+          "weight_ms": 3.0,
+          "percent": 0.42134831460674155
+        },
+        {
+          "name": "_RINvYQINtNtCs4SZjs29e2aI_10serde_json2de12DeserializerNtNtB9_4read7StrReadENtNtCs6s4r7iLxlES_10serde_core2de12Deserializer24___deserialize_content_v1NtNtNtNtCs5ulUSbcjGLA_5serde7private2de7content14ContentVisitorECsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 3.0,
+          "percent": 0.42134831460674155
+        },
+        {
+          "name": "read (libsystem_kernel.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.2808988764044944
+        },
+        {
+          "name": "<deduplicated_symbol> (libsystem_malloc.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.2808988764044944
+        },
+        {
+          "name": "xzm_malloc_zone_malloc_type_realloc (libsystem_malloc.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.2808988764044944
+        },
+        {
+          "name": "_RINvNvXs7_NtCs4SZjs29e2aI_10serde_json2deINtB8_9SeqAccesspENtNtCs6s4r7iLxlES_10serde_core2de9SeqAccess17next_element_seed16has_next_elementNtNtBa_4read7StrReadECsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 2.0,
+          "percent": 0.2808988764044944
+        },
+        {
+          "name": "_RINvNtCs4SZjs29e2aI_10serde_json3ser27format_escaped_str_contentsQQINtNtNtNtCs6eGy9mWPo3p_5alloc2io8buffered9bufwriter9BufWriterNtNtNtCsi4LIHK2nfKK_3std2io5stdio10StdoutLockENtB2_16CompactFormatterECsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 2.0,
+          "percent": 0.2808988764044944
+        },
+        {
+          "name": "_platform_memcmp (libsystem_platform.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.2808988764044944
+        },
+        {
+          "name": "_RNvXs5_NtCs4SZjs29e2aI_10serde_json4readNtB5_9SliceReadNtB5_4Read10ignore_str (before-statevector)",
+          "weight_ms": 1.0,
+          "percent": 0.1404494382022472
+        },
+        {
+          "name": "_RINvXNvXNvNtCsj9How9rKT44_11qiskit_rust7programs0_1__NtB8_7ProgramNtNtCs6s4r7iLxlES_10serde_core2de11Deserialize11deserializeNtB3_14___FieldVisitorNtB14_7Visitor9visit_strNtNtCs4SZjs29e2aI_10serde_json5error5ErrorECsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 1.0,
+          "percent": 0.1404494382022472
+        },
+        {
+          "name": "_RNvMs3_NtCs4SZjs29e2aI_10serde_json4readNtB5_9SliceRead14skip_to_escape (before-statevector)",
+          "weight_ms": 1.0,
+          "percent": 0.1404494382022472
+        },
+        {
+          "name": "_free (libsystem_malloc.dylib)",
+          "weight_ms": 1.0,
+          "percent": 0.1404494382022472
+        },
+        {
+          "name": "_RNvXsZ_NtCs6eGy9mWPo3p_5alloc6stringNtB5_6StringNtNtCsjSAAZcmtVt9_4core3fmt5Write10write_char (before-statevector)",
+          "weight_ms": 1.0,
+          "percent": 0.1404494382022472
+        },
+        {
+          "name": "_RNCINvNtCsgEJXpwKfl58_10rayon_core4join12join_contextNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB10_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtBY_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB2M_NCINvB44_16apply_dense_pairB2M_Es_0Es_0EE0NCBR_s_0uuE0B46_ (before-statevector)",
+          "weight_ms": 1.0,
+          "percent": 0.1404494382022472
+        },
+        {
+          "name": "_RNvNvMsa_NtCsjSAAZcmtVt9_4core3fmtNtB7_9Formatter12pad_integral12write_prefix (before-statevector)",
+          "weight_ms": 1.0,
+          "percent": 0.1404494382022472
+        },
+        {
+          "name": "_RNvNtCsjSAAZcmtVt9_4core3fmt5write (before-statevector)",
+          "weight_ms": 1.0,
+          "percent": 0.1404494382022472
+        }
+      ],
+      "inclusive_frames": [
+        {
+          "name": "thread_start (libsystem_pthread.dylib)",
+          "weight_ms": 590.0,
+          "percent": 82.86516853932584
+        },
+        {
+          "name": "_RNvMNtCsgEJXpwKfl58_10rayon_core8registryNtB2_13ThreadBuilder3run (before-statevector)",
+          "weight_ms": 590.0,
+          "percent": 82.86516853932584
+        },
+        {
+          "name": "_RINvNtNtCsi4LIHK2nfKK_3std3sys9backtrace28___rust_begin_short_backtraceNCNvXs0_NtCsgEJXpwKfl58_10rayon_core8registryNtB1f_12DefaultSpawnNtB1f_11ThreadSpawn5spawn0uEB1h_ (before-statevector)",
+          "weight_ms": 590.0,
+          "percent": 82.86516853932584
+        },
+        {
+          "name": "_RNSNvYNCINvNtNtCsi4LIHK2nfKK_3std6thread9lifecycle15spawn_uncheckedNCNvXs0_NtCsgEJXpwKfl58_10rayon_core8registryNtB1b_12DefaultSpawnNtB1b_11ThreadSpawn5spawn0uEs_0INtNtNtCsjSAAZcmtVt9_4core3ops8function6FnOnceuE9call_once6vtableB1d_ (before-statevector)",
+          "weight_ms": 590.0,
+          "percent": 82.86516853932584
+        },
+        {
+          "name": "_pthread_start (libsystem_pthread.dylib)",
+          "weight_ms": 590.0,
+          "percent": 82.86516853932584
+        },
+        {
+          "name": "_RNvNvMs0_NtNtNtCsi4LIHK2nfKK_3std3sys6thread4unixNtB7_6Thread3new12thread_start (before-statevector)",
+          "weight_ms": 590.0,
+          "percent": 82.86516853932584
+        },
+        {
+          "name": "_RNvMs8_NtCsgEJXpwKfl58_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold (before-statevector)",
+          "weight_ms": 590.0,
+          "percent": 82.86516853932584
+        },
+        {
+          "name": "_RNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB6_16apply_dense_pairBM_Es_0E00B8_ (before-statevector)",
+          "weight_ms": 571.0,
+          "percent": 80.19662921348315
+        },
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion16apply_dense_pairINtCs74qUk9XMiC9_11num_complex7ComplexfEEs_0B6_ (before-statevector)",
+          "weight_ms": 549.0,
+          "percent": 77.1067415730337
+        },
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB4_16apply_dense_pairBK_Es_0E0B6_ (before-statevector)",
+          "weight_ms": 542.0,
+          "percent": 76.12359550561797
+        },
+        {
+          "name": "_RNCINvNtCsgEJXpwKfl58_10rayon_core4join12join_contextNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB10_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtBY_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB2M_NCINvB44_16apply_dense_pairB2M_Es_0Es_0EE0NCBR_s_0uuE0B46_ (before-statevector)",
+          "weight_ms": 406.0,
+          "percent": 57.02247191011236
+        },
+        {
+          "name": "_RINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB8_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtB6_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB1T_NCINvB3b_16apply_dense_pairB1T_Es_0Es_0EEB3d_ (before-statevector)",
+          "weight_ms": 300.0,
+          "percent": 42.13483146067416
+        },
+        {
+          "name": "_RINvNtCsj9How9rKT44_11qiskit_rust6fusion16apply_dense_pairINtCs74qUk9XMiC9_11num_complex7ComplexfEEB4_ (before-statevector)",
+          "weight_ms": 294.0,
+          "percent": 41.29213483146067
+        },
+        {
+          "name": "_RNvXs2_NtCsgEJXpwKfl58_10rayon_core3jobINtB5_8StackJobINtNtB7_5latch8LatchRefNtBT_9LockLatchENCNCINvMs4_NtB7_8registryNtB1E_8Registry14in_worker_coldNCINvMNtB7_11thread_poolNtB2t_10ThreadPool7installNCINvMs_NtCsj9How9rKT44_11qiskit_rust9executionNtB3j_11CpuExecutor7executeINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB3g_12run_compiledB4n_E0E0uE0uE00uENtB5_3Job7executeB3l_ (before-statevector)",
+          "weight_ms": 294.0,
+          "percent": 41.29213483146067
+        },
+        {
+          "name": "_RNvMs1_NtCsgEJXpwKfl58_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_buNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB21_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtB1Z_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB3N_NCINvB56_16apply_dense_pairB3N_Es_0Es_0EEs_0E0uE10run_inlineB58_ (before-statevector)",
+          "weight_ms": 248.0,
+          "percent": 34.831460674157306
+        },
+        {
+          "name": "_RINvXNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing6bridgeINtB3_8CallbackINtNtB7_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB1G_16apply_dense_pairB2m_Es_0Es_0EEINtB5_16ProducerCallbackQSB2m_E8callbackINtNtNtB9_5slice6chunks17ChunksMutProducerB2m_EEB1I_ (before-statevector)",
+          "weight_ms": 204.0,
+          "percent": 28.651685393258425
+        },
+        {
+          "name": "_RNvXs2_NtCsgEJXpwKfl58_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_buNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB21_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtB1Z_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB3N_NCINvB56_16apply_dense_pairB3N_Es_0Es_0EEs_0E0uENtB5_3Job7executeB58_ (before-statevector)",
+          "weight_ms": 202.0,
+          "percent": 28.370786516853933
+        },
+        {
+          "name": "start (dyld)",
+          "weight_ms": 122.0,
+          "percent": 17.134831460674157
+        },
+        {
+          "name": "_RNCINvNtCsi4LIHK2nfKK_3std2rt10lang_startuE0CsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 122.0,
+          "percent": 17.134831460674157
+        },
+        {
+          "name": "main (before-statevector)",
+          "weight_ms": 122.0,
+          "percent": 17.134831460674157
+        },
+        {
+          "name": "_RINvNtNtCsi4LIHK2nfKK_3std3sys9backtrace28___rust_begin_short_backtraceFEuuECsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 122.0,
+          "percent": 17.134831460674157
+        },
+        {
+          "name": "_RNvNtCsi4LIHK2nfKK_3std2rt19lang_start_internal (before-statevector)",
+          "weight_ms": 122.0,
+          "percent": 17.134831460674157
+        },
+        {
+          "name": "_RNvCsjhY3Cvnuq1R_11statevector4main (before-statevector)",
+          "weight_ms": 122.0,
+          "percent": 17.134831460674157
+        },
+        {
+          "name": "_RINvCsjhY3Cvnuq1R_11statevector13write_requestQNCNvB2_4main0EB2_ (before-statevector)",
+          "weight_ms": 118.0,
+          "percent": 16.573033707865168
+        },
+        {
+          "name": "_RNCINvNtCsgEJXpwKfl58_10rayon_core4join12join_contextNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtBY_3len14MinLenProducerINtNtBY_3zip11ZipProducerINtNtNtB10_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEB2W_EEINtNtBY_8for_each15ForEachConsumerNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB3D_NCINvB53_16apply_dense_pairB3D_Es_0E00EE0NCBR_s_0uuE0B55_ (before-statevector)",
+          "weight_ms": 98.0,
+          "percent": 13.764044943820224
+        }
+      ],
+      "leaf_modules": [
+        {
+          "name": "before-statevector",
+          "weight_ms": 680.0,
+          "percent": 95.50561797752809
+        },
+        {
+          "name": "libsystem_malloc.dylib",
+          "weight_ms": 14.0,
+          "percent": 1.9662921348314606
+        },
+        {
+          "name": "libsystem_kernel.dylib",
+          "weight_ms": 10.0,
+          "percent": 1.404494382022472
+        },
+        {
+          "name": "libsystem_platform.dylib",
+          "weight_ms": 8.0,
+          "percent": 1.1235955056179776
+        }
+      ],
+      "stack_regions": [
+        {
+          "name": "Rust fusion application",
+          "weight_ms": 581.0,
+          "percent": 81.60112359550561
+        },
+        {
+          "name": "Rust sampling/results",
+          "weight_ms": 94.0,
+          "percent": 13.202247191011235
+        },
+        {
+          "name": "Rust JSON parsing/serialization",
+          "weight_ms": 20.0,
+          "percent": 2.808988764044944
+        },
+        {
+          "name": "Rust Rayon runtime",
+          "weight_ms": 10.0,
+          "percent": 1.404494382022472
+        },
+        {
+          "name": "Other/unclassified",
+          "weight_ms": 4.0,
+          "percent": 0.5617977528089888
+        },
+        {
+          "name": "System I/O",
+          "weight_ms": 2.0,
+          "percent": 0.2808988764044944
+        },
+        {
+          "name": "Rust fusion",
+          "weight_ms": 1.0,
+          "percent": 0.1404494382022472
+        }
+      ],
+      "sampled_threads": [
+        {
+          "name": "before-statevector (0x3c83d) (before-statevector, pid: 43232)",
+          "weight_ms": 295.0,
+          "percent": 41.43258426966292
+        },
+        {
+          "name": "before-statevector (0x3c83c) (before-statevector, pid: 43232)",
+          "weight_ms": 295.0,
+          "percent": 41.43258426966292
+        },
+        {
+          "name": "Main Thread (0x3c5a4) (before-statevector, pid: 43232)",
+          "weight_ms": 122.0,
+          "percent": 17.134831460674157
+        }
+      ],
+      "cores": [
+        {
+          "name": "CPU 6 (P Core)",
+          "weight_ms": 198.0,
+          "percent": 27.808988764044944
+        },
+        {
+          "name": "CPU 8 (P Core)",
+          "weight_ms": 179.0,
+          "percent": 25.140449438202246
+        },
+        {
+          "name": "CPU 7 (P Core)",
+          "weight_ms": 173.0,
+          "percent": 24.297752808988765
+        },
+        {
+          "name": "CPU 9 (P Core)",
+          "weight_ms": 162.0,
+          "percent": 22.752808988764045
+        }
+      ],
+      "thread_states": [
+        {
+          "name": "Running",
+          "weight_ms": 712.0,
+          "percent": 100.0
+        }
+      ]
+    },
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 4,
+      "start_ns": 1797971657718716000,
+      "stop_ns": 1797971658369869000,
+      "calls": 280,
+      "wall_seconds": 0.6511554999999998,
+      "mean_seconds": 0.0023255553571428565,
+      "parent_cpu_seconds": 0.26588972399999994,
+      "worker_cpu_seconds": 1.069793405,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 5.166e-06,
+        "execution_seconds": 0.001206667,
+        "precision": "f32",
+        "threads": 4,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "trim_per_boundary_ms": 12.0,
+      "boundary_rows_excluded": 33,
+      "rows": 1045,
+      "rows_with_stack": 1045,
+      "weight_ms": 1045.0,
+      "exclusive_frames": [
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion16apply_dense_pairINtCs74qUk9XMiC9_11num_complex7ComplexfEEs_0B6_ (before-statevector)",
+          "weight_ms": 758.0,
+          "percent": 72.53588516746412
+        },
+        {
+          "name": "_RNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB6_16apply_dense_pairBM_Es_0E00B8_ (before-statevector)",
+          "weight_ms": 54.0,
+          "percent": 5.167464114832536
+        },
+        {
+          "name": "_RINvMs4_NtNtCsj9How9rKT44_11qiskit_rust7program11measurementNtB6_16TerminalSampling6sampleINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvMs0_B8_NtB8_7Program9run_typedB1q_Esa_0EBa_ (before-statevector)",
+          "weight_ms": 51.0,
+          "percent": 4.880382775119617
+        },
+        {
+          "name": "swtch_pri (libsystem_kernel.dylib)",
+          "weight_ms": 42.0,
+          "percent": 4.019138755980861
+        },
+        {
+          "name": "_RNvMs3_NtNtCsj9How9rKT44_11qiskit_rust7program11measurementNtB5_11ShotResults6record (before-statevector)",
+          "weight_ms": 40.0,
+          "percent": 3.827751196172249
+        },
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB4_16apply_dense_pairBK_Es_0E0B6_ (before-statevector)",
+          "weight_ms": 20.0,
+          "percent": 1.9138755980861244
+        },
+        {
+          "name": "_RNvMs8_NtCsgEJXpwKfl58_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold (before-statevector)",
+          "weight_ms": 5.0,
+          "percent": 0.4784688995215311
+        },
+        {
+          "name": "_RINvNtCs4SZjs29e2aI_10serde_json3ser27format_escaped_str_contentsQQINtNtNtNtCs6eGy9mWPo3p_5alloc2io8buffered9bufwriter9BufWriterNtNtNtCsi4LIHK2nfKK_3std2io5stdio10StdoutLockENtB2_16CompactFormatterECsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 4.0,
+          "percent": 0.3827751196172249
+        },
+        {
+          "name": "_RNvMs3_NtCs4SZjs29e2aI_10serde_json2deINtB5_12DeserializerNtNtB7_4read7StrReadE14ignore_integerCsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 4.0,
+          "percent": 0.3827751196172249
+        },
+        {
+          "name": "_platform_memmove (libsystem_platform.dylib)",
+          "weight_ms": 4.0,
+          "percent": 0.3827751196172249
+        },
+        {
+          "name": "_RNvMs8_NtCsdcIep2QQx6j_15crossbeam_deque5dequeINtB5_7StealerNtNtCsgEJXpwKfl58_10rayon_core3job6JobRefE5stealB10_ (before-statevector)",
+          "weight_ms": 4.0,
+          "percent": 0.3827751196172249
+        },
+        {
+          "name": "_RNvMs3_NtCs4SZjs29e2aI_10serde_json2deINtB5_12DeserializerNtNtB7_4read7StrReadE12ignore_valueCsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 3.0,
+          "percent": 0.28708133971291866
+        },
+        {
+          "name": "_RINvMsi_NtNtNtCs6eGy9mWPo3p_5alloc11collections5btree3mapINtB6_8BTreeMapNtNtBc_6string6StringyE27bulk_build_from_sorted_iterINtNtBc_3vec3VecTB18_yEEECsj9How9rKT44_11qiskit_rust (before-statevector)",
+          "weight_ms": 3.0,
+          "percent": 0.28708133971291866
+        },
+        {
+          "name": "__psynch_cvwait (libsystem_kernel.dylib)",
+          "weight_ms": 3.0,
+          "percent": 0.28708133971291866
+        },
+        {
+          "name": "_xzm_xzone_malloc_tiny (libsystem_malloc.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "_RNvMsa_NtCsjSAAZcmtVt9_4core3fmtNtB5_9Formatter12pad_integral (before-statevector)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "_RINvXsj_NtNtNtCs5ulUSbcjGLA_5serde7private2de7contentNtB6_14ContentVisitorNtNtCs6s4r7iLxlES_10serde_core2de7Visitor9visit_seqINtNtCs4SZjs29e2aI_10serde_json2de9SeqAccessNtNtB24_4read7StrReadEECsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "_malloc_zone_malloc (libsystem_malloc.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "_tlv_get_addr (libdyld.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "_RINvXs_NtNtCs39ODw3kMNMM_5rayon4iter8for_eachINtB5_15ForEachConsumerNCNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB1d_16apply_dense_pairB1T_Es_0E000EINtNtB7_8plumbing6FolderTTTQSB1T_B3C_EB3C_EB3C_EE12consume_iterINtNtNtNtCsjSAAZcmtVt9_4core4iter8adapters3zip3ZipIB4d_IB4d_INtNtNtB4l_5slice4iter9ChunksMutB1T_EB5a_EB5a_EB5a_EEB1f_ (before-statevector)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "_RNCINvNtCsgEJXpwKfl58_10rayon_core4join12join_contextNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB10_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtBY_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB2M_NCINvB44_16apply_dense_pairB2M_Es_0Es_0EE0NCBR_s_0uuE0B46_ (before-statevector)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "_RNvMsg_NtCsdcIep2QQx6j_15crossbeam_deque5dequeINtB5_8InjectorNtNtCsgEJXpwKfl58_10rayon_core3job6JobRefE5stealB11_ (before-statevector)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "read (libsystem_kernel.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "_RNvXs2_NtNtCsjSAAZcmtVt9_4core3fmt3numjNtB7_6Binary3fmt (before-statevector)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "_platform_memcmp (libsystem_platform.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        }
+      ],
+      "inclusive_frames": [
+        {
+          "name": "_RNvMNtCsgEJXpwKfl58_10rayon_core8registryNtB2_13ThreadBuilder3run (before-statevector)",
+          "weight_ms": 904.0,
+          "percent": 86.50717703349282
+        },
+        {
+          "name": "_RINvNtNtCsi4LIHK2nfKK_3std3sys9backtrace28___rust_begin_short_backtraceNCNvXs0_NtCsgEJXpwKfl58_10rayon_core8registryNtB1f_12DefaultSpawnNtB1f_11ThreadSpawn5spawn0uEB1h_ (before-statevector)",
+          "weight_ms": 904.0,
+          "percent": 86.50717703349282
+        },
+        {
+          "name": "_pthread_start (libsystem_pthread.dylib)",
+          "weight_ms": 904.0,
+          "percent": 86.50717703349282
+        },
+        {
+          "name": "_RNSNvYNCINvNtNtCsi4LIHK2nfKK_3std6thread9lifecycle15spawn_uncheckedNCNvXs0_NtCsgEJXpwKfl58_10rayon_core8registryNtB1b_12DefaultSpawnNtB1b_11ThreadSpawn5spawn0uEs_0INtNtNtCsjSAAZcmtVt9_4core3ops8function6FnOnceuE9call_once6vtableB1d_ (before-statevector)",
+          "weight_ms": 904.0,
+          "percent": 86.50717703349282
+        },
+        {
+          "name": "thread_start (libsystem_pthread.dylib)",
+          "weight_ms": 904.0,
+          "percent": 86.50717703349282
+        },
+        {
+          "name": "_RNvNvMs0_NtNtNtCsi4LIHK2nfKK_3std3sys6thread4unixNtB7_6Thread3new12thread_start (before-statevector)",
+          "weight_ms": 904.0,
+          "percent": 86.50717703349282
+        },
+        {
+          "name": "_RNvMs8_NtCsgEJXpwKfl58_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold (before-statevector)",
+          "weight_ms": 904.0,
+          "percent": 86.50717703349282
+        },
+        {
+          "name": "_RNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB6_16apply_dense_pairBM_Es_0E00B8_ (before-statevector)",
+          "weight_ms": 795.0,
+          "percent": 76.07655502392345
+        },
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion16apply_dense_pairINtCs74qUk9XMiC9_11num_complex7ComplexfEEs_0B6_ (before-statevector)",
+          "weight_ms": 758.0,
+          "percent": 72.53588516746412
+        },
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB4_16apply_dense_pairBK_Es_0E0B6_ (before-statevector)",
+          "weight_ms": 668.0,
+          "percent": 63.92344497607655
+        },
+        {
+          "name": "_RNCINvNtCsgEJXpwKfl58_10rayon_core4join12join_contextNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB10_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtBY_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB2M_NCINvB44_16apply_dense_pairB2M_Es_0Es_0EE0NCBR_s_0uuE0B46_ (before-statevector)",
+          "weight_ms": 507.0,
+          "percent": 48.516746411483254
+        },
+        {
+          "name": "_RINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB8_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtB6_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB1T_NCINvB3b_16apply_dense_pairB1T_Es_0Es_0EEB3d_ (before-statevector)",
+          "weight_ms": 470.0,
+          "percent": 44.97607655502392
+        },
+        {
+          "name": "_RNvXs2_NtCsgEJXpwKfl58_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_buNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB21_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtB1Z_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB3N_NCINvB56_16apply_dense_pairB3N_Es_0Es_0EEs_0E0uENtB5_3Job7executeB58_ (before-statevector)",
+          "weight_ms": 422.0,
+          "percent": 40.38277511961722
+        },
+        {
+          "name": "_RINvNtCsj9How9rKT44_11qiskit_rust6fusion16apply_dense_pairINtCs74qUk9XMiC9_11num_complex7ComplexfEEB4_ (before-statevector)",
+          "weight_ms": 225.0,
+          "percent": 21.5311004784689
+        },
+        {
+          "name": "_RNvXs2_NtCsgEJXpwKfl58_10rayon_core3jobINtB5_8StackJobINtNtB7_5latch8LatchRefNtBT_9LockLatchENCNCINvMs4_NtB7_8registryNtB1E_8Registry14in_worker_coldNCINvMNtB7_11thread_poolNtB2t_10ThreadPool7installNCINvMs_NtCsj9How9rKT44_11qiskit_rust9executionNtB3j_11CpuExecutor7executeINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB3g_12run_compiledB4n_E0E0uE0uE00uENtB5_3Job7executeB3l_ (before-statevector)",
+          "weight_ms": 225.0,
+          "percent": 21.5311004784689
+        },
+        {
+          "name": "_RNvMs1_NtCsgEJXpwKfl58_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_buNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB21_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtB1Z_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB3N_NCINvB56_16apply_dense_pairB3N_Es_0Es_0EEs_0E0uE10run_inlineB58_ (before-statevector)",
+          "weight_ms": 203.0,
+          "percent": 19.425837320574164
+        },
+        {
+          "name": "_RNCINvNtCsgEJXpwKfl58_10rayon_core4join12join_contextNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtBY_3len14MinLenProducerINtNtBY_3zip11ZipProducerINtNtNtB10_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEB2W_EEINtNtBY_8for_each15ForEachConsumerNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB3D_NCINvB53_16apply_dense_pairB3D_Es_0E00EE0NCBR_s_0uuE0B55_ (before-statevector)",
+          "weight_ms": 189.0,
+          "percent": 18.086124401913874
+        },
+        {
+          "name": "_RNvXs2_NtCsgEJXpwKfl58_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_buNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB1Z_3len14MinLenProducerINtNtB1Z_3zip11ZipProducerINtNtNtB21_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEB3Z_EEINtNtB1Z_8for_each15ForEachConsumerNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB4G_NCINvB67_16apply_dense_pairB4G_Es_0E00EEs_0E0uENtB5_3Job7executeB69_ (before-statevector)",
+          "weight_ms": 146.0,
+          "percent": 13.971291866028707
+        },
+        {
+          "name": "_RINvXNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing6bridgeINtB3_8CallbackINtNtB7_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB1G_16apply_dense_pairB2m_Es_0Es_0EEINtB5_16ProducerCallbackQSB2m_E8callbackINtNtNtB9_5slice6chunks17ChunksMutProducerB2m_EEB1I_ (before-statevector)",
+          "weight_ms": 145.0,
+          "percent": 13.875598086124402
+        },
+        {
+          "name": "start (dyld)",
+          "weight_ms": 141.0,
+          "percent": 13.492822966507177
+        },
+        {
+          "name": "_RNCINvNtCsi4LIHK2nfKK_3std2rt10lang_startuE0CsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 141.0,
+          "percent": 13.492822966507177
+        },
+        {
+          "name": "main (before-statevector)",
+          "weight_ms": 141.0,
+          "percent": 13.492822966507177
+        },
+        {
+          "name": "_RINvNtNtCsi4LIHK2nfKK_3std3sys9backtrace28___rust_begin_short_backtraceFEuuECsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 141.0,
+          "percent": 13.492822966507177
+        },
+        {
+          "name": "_RNvNtCsi4LIHK2nfKK_3std2rt19lang_start_internal (before-statevector)",
+          "weight_ms": 141.0,
+          "percent": 13.492822966507177
+        },
+        {
+          "name": "_RNvCsjhY3Cvnuq1R_11statevector4main (before-statevector)",
+          "weight_ms": 141.0,
+          "percent": 13.492822966507177
+        }
+      ],
+      "leaf_modules": [
+        {
+          "name": "before-statevector",
+          "weight_ms": 980.0,
+          "percent": 93.77990430622009
+        },
+        {
+          "name": "libsystem_kernel.dylib",
+          "weight_ms": 49.0,
+          "percent": 4.688995215311005
+        },
+        {
+          "name": "libsystem_malloc.dylib",
+          "weight_ms": 7.0,
+          "percent": 0.6698564593301436
+        },
+        {
+          "name": "libsystem_platform.dylib",
+          "weight_ms": 6.0,
+          "percent": 0.5741626794258373
+        },
+        {
+          "name": "libdyld.dylib",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "libsystem_pthread.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.09569377990430622
+        }
+      ],
+      "stack_regions": [
+        {
+          "name": "Rust fusion application",
+          "weight_ms": 833.0,
+          "percent": 79.71291866028709
+        },
+        {
+          "name": "Rust sampling/results",
+          "weight_ms": 120.0,
+          "percent": 11.483253588516746
+        },
+        {
+          "name": "Rust Rayon runtime",
+          "weight_ms": 70.0,
+          "percent": 6.698564593301436
+        },
+        {
+          "name": "Rust JSON parsing/serialization",
+          "weight_ms": 19.0,
+          "percent": 1.8181818181818181
+        },
+        {
+          "name": "System I/O",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "Rust fusion",
+          "weight_ms": 1.0,
+          "percent": 0.09569377990430622
+        }
+      ],
+      "sampled_threads": [
+        {
+          "name": "before-statevector (0x3c84b) (before-statevector, pid: 43232)",
+          "weight_ms": 230.0,
+          "percent": 22.00956937799043
+        },
+        {
+          "name": "before-statevector (0x3c84d) (before-statevector, pid: 43232)",
+          "weight_ms": 226.0,
+          "percent": 21.626794258373206
+        },
+        {
+          "name": "before-statevector (0x3c84c) (before-statevector, pid: 43232)",
+          "weight_ms": 225.0,
+          "percent": 21.5311004784689
+        },
+        {
+          "name": "before-statevector (0x3c84e) (before-statevector, pid: 43232)",
+          "weight_ms": 223.0,
+          "percent": 21.339712918660286
+        },
+        {
+          "name": "Main Thread (0x3c5a4) (before-statevector, pid: 43232)",
+          "weight_ms": 141.0,
+          "percent": 13.492822966507177
+        }
+      ],
+      "cores": [
+        {
+          "name": "CPU 7 (P Core)",
+          "weight_ms": 271.0,
+          "percent": 25.933014354066987
+        },
+        {
+          "name": "CPU 6 (P Core)",
+          "weight_ms": 256.0,
+          "percent": 24.497607655502392
+        },
+        {
+          "name": "CPU 8 (P Core)",
+          "weight_ms": 255.0,
+          "percent": 24.401913875598087
+        },
+        {
+          "name": "CPU 9 (P Core)",
+          "weight_ms": 253.0,
+          "percent": 24.210526315789473
+        },
+        {
+          "name": "CPU 0 (E Core)",
+          "weight_ms": 6.0,
+          "percent": 0.5741626794258373
+        },
+        {
+          "name": "CPU 1 (E Core)",
+          "weight_ms": 2.0,
+          "percent": 0.19138755980861244
+        },
+        {
+          "name": "CPU 4 (E Core)",
+          "weight_ms": 1.0,
+          "percent": 0.09569377990430622
+        },
+        {
+          "name": "CPU 2 (E Core)",
+          "weight_ms": 1.0,
+          "percent": 0.09569377990430622
+        }
+      ],
+      "thread_states": [
+        {
+          "name": "Running",
+          "weight_ms": 1045.0,
+          "percent": 100.0
+        }
+      ]
+    },
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 8,
+      "start_ns": 1797971658401896000,
+      "stop_ns": 1797971659051956000,
+      "calls": 240,
+      "wall_seconds": 0.6500628749999997,
+      "mean_seconds": 0.002708595312499999,
+      "parent_cpu_seconds": 0.22709451599999997,
+      "worker_cpu_seconds": 2.062158084,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 6.042e-06,
+        "execution_seconds": 0.001537541,
+        "precision": "f32",
+        "threads": 8,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "trim_per_boundary_ms": 12.0,
+      "boundary_rows_excluded": 70,
+      "rows": 1934,
+      "rows_with_stack": 1934,
+      "weight_ms": 1934.0,
+      "exclusive_frames": [
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion16apply_dense_pairINtCs74qUk9XMiC9_11num_complex7ComplexfEEs_0B6_ (before-statevector)",
+          "weight_ms": 928.0,
+          "percent": 47.98345398138573
+        },
+        {
+          "name": "swtch_pri (libsystem_kernel.dylib)",
+          "weight_ms": 654.0,
+          "percent": 33.81592554291623
+        },
+        {
+          "name": "_RNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB6_16apply_dense_pairBM_Es_0E00B8_ (before-statevector)",
+          "weight_ms": 57.0,
+          "percent": 2.9472595656670113
+        },
+        {
+          "name": "_RNvMs3_NtNtCsj9How9rKT44_11qiskit_rust7program11measurementNtB5_11ShotResults6record (before-statevector)",
+          "weight_ms": 41.0,
+          "percent": 2.1199586349534645
+        },
+        {
+          "name": "_RINvMs4_NtNtCsj9How9rKT44_11qiskit_rust7program11measurementNtB6_16TerminalSampling6sampleINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvMs0_B8_NtB8_7Program9run_typedB1q_Esa_0EBa_ (before-statevector)",
+          "weight_ms": 36.0,
+          "percent": 1.861427094105481
+        },
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB4_16apply_dense_pairBK_Es_0E0B6_ (before-statevector)",
+          "weight_ms": 27.0,
+          "percent": 1.3960703205791107
+        },
+        {
+          "name": "_RNvMs8_NtCsgEJXpwKfl58_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold (before-statevector)",
+          "weight_ms": 26.0,
+          "percent": 1.344364012409514
+        },
+        {
+          "name": "_RNvMs8_NtCsdcIep2QQx6j_15crossbeam_deque5dequeINtB5_7StealerNtNtCsgEJXpwKfl58_10rayon_core3job6JobRefE5stealB10_ (before-statevector)",
+          "weight_ms": 23.0,
+          "percent": 1.189245087900724
+        },
+        {
+          "name": "__psynch_cvwait (libsystem_kernel.dylib)",
+          "weight_ms": 20.0,
+          "percent": 1.0341261633919339
+        },
+        {
+          "name": "__psynch_cvsignal (libsystem_kernel.dylib)",
+          "weight_ms": 13.0,
+          "percent": 0.672182006204757
+        },
+        {
+          "name": "__psynch_mutexwait (libsystem_kernel.dylib)",
+          "weight_ms": 12.0,
+          "percent": 0.6204756980351603
+        },
+        {
+          "name": "_platform_memmove (libsystem_platform.dylib)",
+          "weight_ms": 11.0,
+          "percent": 0.5687693898655636
+        },
+        {
+          "name": "_RNvMs3_NtCs4SZjs29e2aI_10serde_json2deINtB5_12DeserializerNtNtB7_4read7StrReadE14ignore_integerCsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 7.0,
+          "percent": 0.3619441571871768
+        },
+        {
+          "name": "_RINvNtCs9hNHCxvxGrw_15crossbeam_epoch7default11with_handleNCNvB2_3pin0NtNtB4_5guard5GuardECsgEJXpwKfl58_10rayon_core (before-statevector)",
+          "weight_ms": 6.0,
+          "percent": 0.31023784901758017
+        },
+        {
+          "name": "_tlv_get_addr (libdyld.dylib)",
+          "weight_ms": 5.0,
+          "percent": 0.25853154084798347
+        },
+        {
+          "name": "_RINvNtCs4SZjs29e2aI_10serde_json3ser27format_escaped_str_contentsQQINtNtNtNtCs6eGy9mWPo3p_5alloc2io8buffered9bufwriter9BufWriterNtNtNtCsi4LIHK2nfKK_3std2io5stdio10StdoutLockENtB2_16CompactFormatterECsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 5.0,
+          "percent": 0.25853154084798347
+        },
+        {
+          "name": "_RNvMs3_NtCs4SZjs29e2aI_10serde_json2deINtB5_12DeserializerNtNtB7_4read7StrReadE12parse_numberCsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 4.0,
+          "percent": 0.20682523267838676
+        },
+        {
+          "name": "_RNvMs5_NtCs9hNHCxvxGrw_15crossbeam_epoch8internalNtB5_6Global11try_advance (before-statevector)",
+          "weight_ms": 3.0,
+          "percent": 0.15511892450879008
+        },
+        {
+          "name": "__psynch_mutexdrop (libsystem_kernel.dylib)",
+          "weight_ms": 3.0,
+          "percent": 0.15511892450879008
+        },
+        {
+          "name": "_RNvMs3_NtCs4SZjs29e2aI_10serde_json2deINtB5_12DeserializerNtNtB7_4read7StrReadE12ignore_valueCsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 3.0,
+          "percent": 0.15511892450879008
+        },
+        {
+          "name": "xzm_malloc_zone_size (libsystem_malloc.dylib)",
+          "weight_ms": 3.0,
+          "percent": 0.15511892450879008
+        },
+        {
+          "name": "_RINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB8_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtB6_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB1T_NCINvB3b_16apply_dense_pairB1T_Es_0Es_0EEB3d_ (before-statevector)",
+          "weight_ms": 3.0,
+          "percent": 0.15511892450879008
+        },
+        {
+          "name": "_platform_memcmp (libsystem_platform.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.10341261633919338
+        },
+        {
+          "name": "xzm_malloc_zone_malloc_type_realloc (libsystem_malloc.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.10341261633919338
+        },
+        {
+          "name": "DYLD-STUB$$free (before-statevector)",
+          "weight_ms": 2.0,
+          "percent": 0.10341261633919338
+        }
+      ],
+      "inclusive_frames": [
+        {
+          "name": "_RNvMNtCsgEJXpwKfl58_10rayon_core8registryNtB2_13ThreadBuilder3run (before-statevector)",
+          "weight_ms": 1790.0,
+          "percent": 92.55429162357808
+        },
+        {
+          "name": "_RINvNtNtCsi4LIHK2nfKK_3std3sys9backtrace28___rust_begin_short_backtraceNCNvXs0_NtCsgEJXpwKfl58_10rayon_core8registryNtB1f_12DefaultSpawnNtB1f_11ThreadSpawn5spawn0uEB1h_ (before-statevector)",
+          "weight_ms": 1790.0,
+          "percent": 92.55429162357808
+        },
+        {
+          "name": "_pthread_start (libsystem_pthread.dylib)",
+          "weight_ms": 1790.0,
+          "percent": 92.55429162357808
+        },
+        {
+          "name": "_RNSNvYNCINvNtNtCsi4LIHK2nfKK_3std6thread9lifecycle15spawn_uncheckedNCNvXs0_NtCsgEJXpwKfl58_10rayon_core8registryNtB1b_12DefaultSpawnNtB1b_11ThreadSpawn5spawn0uEs_0INtNtNtCsjSAAZcmtVt9_4core3ops8function6FnOnceuE9call_once6vtableB1d_ (before-statevector)",
+          "weight_ms": 1790.0,
+          "percent": 92.55429162357808
+        },
+        {
+          "name": "thread_start (libsystem_pthread.dylib)",
+          "weight_ms": 1790.0,
+          "percent": 92.55429162357808
+        },
+        {
+          "name": "_RNvNvMs0_NtNtNtCsi4LIHK2nfKK_3std3sys6thread4unixNtB7_6Thread3new12thread_start (before-statevector)",
+          "weight_ms": 1790.0,
+          "percent": 92.55429162357808
+        },
+        {
+          "name": "_RNvMs8_NtCsgEJXpwKfl58_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold (before-statevector)",
+          "weight_ms": 1790.0,
+          "percent": 92.55429162357808
+        },
+        {
+          "name": "_RNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB6_16apply_dense_pairBM_Es_0E00B8_ (before-statevector)",
+          "weight_ms": 970.0,
+          "percent": 50.15511892450879
+        },
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion16apply_dense_pairINtCs74qUk9XMiC9_11num_complex7ComplexfEEs_0B6_ (before-statevector)",
+          "weight_ms": 928.0,
+          "percent": 47.98345398138573
+        },
+        {
+          "name": "_RNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB4_16apply_dense_pairBK_Es_0E0B6_ (before-statevector)",
+          "weight_ms": 877.0,
+          "percent": 45.3464322647363
+        },
+        {
+          "name": "_RINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB8_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtB6_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB1T_NCINvB3b_16apply_dense_pairB1T_Es_0Es_0EEB3d_ (before-statevector)",
+          "weight_ms": 733.0,
+          "percent": 37.900723888314374
+        },
+        {
+          "name": "_RNvXs2_NtCsgEJXpwKfl58_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_buNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB21_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtB1Z_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB3N_NCINvB56_16apply_dense_pairB3N_Es_0Es_0EEs_0E0uENtB5_3Job7executeB58_ (before-statevector)",
+          "weight_ms": 731.0,
+          "percent": 37.79731127197518
+        },
+        {
+          "name": "cthread_yield (libsystem_pthread.dylib)",
+          "weight_ms": 654.0,
+          "percent": 33.81592554291623
+        },
+        {
+          "name": "swtch_pri (libsystem_kernel.dylib)",
+          "weight_ms": 654.0,
+          "percent": 33.81592554291623
+        },
+        {
+          "name": "_RNCINvNtCsgEJXpwKfl58_10rayon_core4join12join_contextNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtNtB10_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEINtNtBY_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB2M_NCINvB44_16apply_dense_pairB2M_Es_0Es_0EE0NCBR_s_0uuE0B46_ (before-statevector)",
+          "weight_ms": 559.0,
+          "percent": 28.90382626680455
+        },
+        {
+          "name": "_RINvNtCsj9How9rKT44_11qiskit_rust6fusion16apply_dense_pairINtCs74qUk9XMiC9_11num_complex7ComplexfEEB4_ (before-statevector)",
+          "weight_ms": 251.0,
+          "percent": 12.97828335056877
+        },
+        {
+          "name": "_RNvXs2_NtCsgEJXpwKfl58_10rayon_core3jobINtB5_8StackJobINtNtB7_5latch8LatchRefNtBT_9LockLatchENCNCINvMs4_NtB7_8registryNtB1E_8Registry14in_worker_coldNCINvMNtB7_11thread_poolNtB2t_10ThreadPool7installNCINvMs_NtCsj9How9rKT44_11qiskit_rust9executionNtB3j_11CpuExecutor7executeINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB3g_12run_compiledB4n_E0E0uE0uE00uENtB5_3Job7executeB3l_ (before-statevector)",
+          "weight_ms": 251.0,
+          "percent": 12.97828335056877
+        },
+        {
+          "name": "_RNvXs2_NtCsgEJXpwKfl58_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_buNCINvNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB1Z_3len14MinLenProducerINtNtB1Z_3zip11ZipProducerINtNtNtB21_5slice6chunks17ChunksMutProducerINtCs74qUk9XMiC9_11num_complex7ComplexfEEB3Z_EEINtNtB1Z_8for_each15ForEachConsumerNCNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsB4G_NCINvB67_16apply_dense_pairB4G_Es_0E00EEs_0E0uENtB5_3Job7executeB69_ (before-statevector)",
+          "weight_ms": 173.0,
+          "percent": 8.945191313340228
+        },
+        {
+          "name": "_RINvXNvNtNtCs39ODw3kMNMM_5rayon4iter8plumbing6bridgeINtB3_8CallbackINtNtB7_8for_each15ForEachConsumerNCINvNtCsj9How9rKT44_11qiskit_rust6fusion5quadsINtCs74qUk9XMiC9_11num_complex7ComplexfENCINvB1G_16apply_dense_pairB2m_Es_0Es_0EEINtB5_16ProducerCallbackQSB2m_E8callbackINtNtNtB9_5slice6chunks17ChunksMutProducerB2m_EEB1I_ (before-statevector)",
+          "weight_ms": 170.0,
+          "percent": 8.790072388831437
+        },
+        {
+          "name": "start (dyld)",
+          "weight_ms": 144.0,
+          "percent": 7.445708376421924
+        },
+        {
+          "name": "_RNCINvNtCsi4LIHK2nfKK_3std2rt10lang_startuE0CsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 144.0,
+          "percent": 7.445708376421924
+        },
+        {
+          "name": "main (before-statevector)",
+          "weight_ms": 144.0,
+          "percent": 7.445708376421924
+        },
+        {
+          "name": "_RINvNtNtCsi4LIHK2nfKK_3std3sys9backtrace28___rust_begin_short_backtraceFEuuECsjhY3Cvnuq1R_11statevector (before-statevector)",
+          "weight_ms": 144.0,
+          "percent": 7.445708376421924
+        },
+        {
+          "name": "_RNvNtCsi4LIHK2nfKK_3std2rt19lang_start_internal (before-statevector)",
+          "weight_ms": 144.0,
+          "percent": 7.445708376421924
+        },
+        {
+          "name": "_RNvCsjhY3Cvnuq1R_11statevector4main (before-statevector)",
+          "weight_ms": 144.0,
+          "percent": 7.445708376421924
+        }
+      ],
+      "leaf_modules": [
+        {
+          "name": "before-statevector",
+          "weight_ms": 1194.0,
+          "percent": 61.73733195449845
+        },
+        {
+          "name": "libsystem_kernel.dylib",
+          "weight_ms": 704.0,
+          "percent": 36.40124095139607
+        },
+        {
+          "name": "libsystem_platform.dylib",
+          "weight_ms": 15.0,
+          "percent": 0.7755946225439504
+        },
+        {
+          "name": "libsystem_malloc.dylib",
+          "weight_ms": 13.0,
+          "percent": 0.672182006204757
+        },
+        {
+          "name": "libdyld.dylib",
+          "weight_ms": 5.0,
+          "percent": 0.25853154084798347
+        },
+        {
+          "name": "libsystem_pthread.dylib",
+          "weight_ms": 2.0,
+          "percent": 0.10341261633919338
+        },
+        {
+          "name": "libsystem_m.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.05170630816959669
+        }
+      ],
+      "stack_regions": [
+        {
+          "name": "Rust fusion application",
+          "weight_ms": 1012.0,
+          "percent": 52.32678386763185
+        },
+        {
+          "name": "Rust Rayon runtime",
+          "weight_ms": 778.0,
+          "percent": 40.22750775594623
+        },
+        {
+          "name": "Rust sampling/results",
+          "weight_ms": 102.0,
+          "percent": 5.274043433298862
+        },
+        {
+          "name": "Rust JSON parsing/serialization",
+          "weight_ms": 33.0,
+          "percent": 1.7063081695966908
+        },
+        {
+          "name": "Other/unclassified",
+          "weight_ms": 7.0,
+          "percent": 0.3619441571871768
+        },
+        {
+          "name": "Rust fusion",
+          "weight_ms": 1.0,
+          "percent": 0.05170630816959669
+        },
+        {
+          "name": "System I/O",
+          "weight_ms": 1.0,
+          "percent": 0.05170630816959669
+        }
+      ],
+      "sampled_threads": [
+        {
+          "name": "before-statevector (0x3c84f) (before-statevector, pid: 43232)",
+          "weight_ms": 259.0,
+          "percent": 13.391933815925542
+        },
+        {
+          "name": "before-statevector (0x3c853) (before-statevector, pid: 43232)",
+          "weight_ms": 227.0,
+          "percent": 11.73733195449845
+        },
+        {
+          "name": "before-statevector (0x3c850) (before-statevector, pid: 43232)",
+          "weight_ms": 223.0,
+          "percent": 11.530506721820062
+        },
+        {
+          "name": "before-statevector (0x3c851) (before-statevector, pid: 43232)",
+          "weight_ms": 221.0,
+          "percent": 11.427094105480869
+        },
+        {
+          "name": "before-statevector (0x3c855) (before-statevector, pid: 43232)",
+          "weight_ms": 218.0,
+          "percent": 11.27197518097208
+        },
+        {
+          "name": "before-statevector (0x3c852) (before-statevector, pid: 43232)",
+          "weight_ms": 217.0,
+          "percent": 11.220268872802482
+        },
+        {
+          "name": "before-statevector (0x3c854) (before-statevector, pid: 43232)",
+          "weight_ms": 214.0,
+          "percent": 11.065149948293692
+        },
+        {
+          "name": "before-statevector (0x3c856) (before-statevector, pid: 43232)",
+          "weight_ms": 211.0,
+          "percent": 10.910031023784901
+        },
+        {
+          "name": "Main Thread (0x3c5a4) (before-statevector, pid: 43232)",
+          "weight_ms": 144.0,
+          "percent": 7.445708376421924
+        }
+      ],
+      "cores": [
+        {
+          "name": "CPU 8 (P Core)",
+          "weight_ms": 308.0,
+          "percent": 15.92554291623578
+        },
+        {
+          "name": "CPU 9 (P Core)",
+          "weight_ms": 308.0,
+          "percent": 15.92554291623578
+        },
+        {
+          "name": "CPU 7 (P Core)",
+          "weight_ms": 297.0,
+          "percent": 15.356773526370217
+        },
+        {
+          "name": "CPU 6 (P Core)",
+          "weight_ms": 287.0,
+          "percent": 14.83971044467425
+        },
+        {
+          "name": "CPU 1 (E Core)",
+          "weight_ms": 153.0,
+          "percent": 7.911065149948294
+        },
+        {
+          "name": "CPU 0 (E Core)",
+          "weight_ms": 149.0,
+          "percent": 7.7042399172699065
+        },
+        {
+          "name": "CPU 3 (E Core)",
+          "weight_ms": 135.0,
+          "percent": 6.980351602895554
+        },
+        {
+          "name": "CPU 2 (E Core)",
+          "weight_ms": 129.0,
+          "percent": 6.670113753877973
+        },
+        {
+          "name": "CPU 4 (E Core)",
+          "weight_ms": 95.0,
+          "percent": 4.912099276111686
+        },
+        {
+          "name": "CPU 5 (E Core)",
+          "weight_ms": 73.0,
+          "percent": 3.7745604963805586
+        }
+      ],
+      "thread_states": [
+        {
+          "name": "Running",
+          "weight_ms": 1934.0,
+          "percent": 100.0
+        }
+      ]
+    }
+  ]
+}

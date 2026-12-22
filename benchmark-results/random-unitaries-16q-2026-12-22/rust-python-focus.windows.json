@@ -1,0 +1,3938 @@
+{
+  "engine": "rust",
+  "pid": 43313,
+  "worker_pid": 43314,
+  "mode": "python",
+  "windows": [
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 2,
+      "start_ns": 1797971685220621000,
+      "stop_ns": 1797971685641759000,
+      "calls": 133,
+      "wall_seconds": 0.421137792,
+      "mean_seconds": 0.0031664495639097743,
+      "parent_cpu_seconds": 0.16138608799999996,
+      "worker_cpu_seconds": 0.444424025,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 5.708e-06,
+        "execution_seconds": 0.001787375,
+        "precision": "f32",
+        "threads": 2,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "python_functions": [
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/capture_batches.py",
+          "line": 98,
+          "function": "submit",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.001959919,
+          "inclusive_seconds": 0.42022400400000004
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 198,
+          "function": "run",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.0015972430000000001,
+          "inclusive_seconds": 0.418254084
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 179,
+          "function": "_execute",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 9.5704e-05,
+          "inclusive_seconds": 0.324241748
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 182,
+          "function": "execute",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 5.2076e-05,
+          "inclusive_seconds": 0.324133457
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_runner.py",
+          "line": 60,
+          "function": "run_programs",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 5.5005000000000006e-05,
+          "inclusive_seconds": 0.324081381
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 61,
+          "function": "run_batch",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000209754,
+          "inclusive_seconds": 0.324026376
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 66,
+          "function": "<listcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 5.2394e-05,
+          "inclusive_seconds": 0.28684757
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 77,
+          "function": "_read",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.00028235900000000004,
+          "inclusive_seconds": 0.28679517600000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'readline' of '_io.BufferedReader' objects>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.262973795,
+          "inclusive_seconds": 0.262973795
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 420,
+          "function": "to_program",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.00048378500000000003,
+          "inclusive_seconds": 0.052683329
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 213,
+          "function": "lower",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.010506926000000002,
+          "inclusive_seconds": 0.050245006
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 260,
+          "function": "<listcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 6.4165e-05,
+          "inclusive_seconds": 0.036631792
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 274,
+          "function": "_experiment",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.0006647140000000001,
+          "inclusive_seconds": 0.036567627000000005
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/__init__.py",
+          "line": 183,
+          "function": "dumps",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000121539,
+          "inclusive_seconds": 0.036334334
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/encoder.py",
+          "line": 182,
+          "function": "encode",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000123046,
+          "inclusive_seconds": 0.036168425000000004
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/encoder.py",
+          "line": 204,
+          "function": "iterencode",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.036021376,
+          "inclusive_seconds": 0.036021376
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 302,
+          "function": "<dictcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.027680662,
+          "inclusive_seconds": 0.034558422000000005
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/__init__.py",
+          "line": 299,
+          "function": "loads",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000141249,
+          "inclusive_seconds": 0.023466046
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/decoder.py",
+          "line": 332,
+          "function": "decode",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000130211,
+          "inclusive_seconds": 0.022912457
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/decoder.py",
+          "line": 343,
+          "function": "raw_decode",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.022698088,
+          "inclusive_seconds": 0.022698088
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 100,
+          "function": "unitary_matrix",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.008916201,
+          "inclusive_seconds": 0.019866186
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.isinstance>",
+          "calls": 49875,
+          "primitive_calls": 49875,
+          "self_seconds": 0.003775441,
+          "inclusive_seconds": 0.008395771
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.hex>",
+          "calls": 248444,
+          "primitive_calls": 248444,
+          "self_seconds": 0.00687776,
+          "inclusive_seconds": 0.00687776
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 113,
+          "function": "matrix_pairs",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.00185781,
+          "inclusive_seconds": 0.005432672
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/abc.py",
+          "line": 117,
+          "function": "__instancecheck__",
+          "calls": 36575,
+          "primitive_calls": 36575,
+          "self_seconds": 0.00223186,
+          "inclusive_seconds": 0.004620330000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2513,
+          "function": "all",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.000844497,
+          "inclusive_seconds": 0.004537074
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 89,
+          "function": "_wrapreduction_any_all",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.001471454,
+          "inclusive_seconds": 0.0036925770000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reduce' of 'numpy.ufunc' objects>",
+          "calls": 6384,
+          "primitive_calls": 6384,
+          "self_seconds": 0.003588275,
+          "inclusive_seconds": 0.003588275
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 228,
+          "function": "<listcomp>",
+          "calls": 5320,
+          "primitive_calls": 5320,
+          "self_seconds": 0.0015088430000000002,
+          "inclusive_seconds": 0.0031047360000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'all' of 'numpy.ndarray' objects>",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.000460383,
+          "inclusive_seconds": 0.0028365010000000004
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 3632,
+          "function": "find_bit",
+          "calls": 12768,
+          "primitive_calls": 12768,
+          "self_seconds": 0.002198368,
+          "inclusive_seconds": 0.0026469650000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _abc._abc_instancecheck>",
+          "calls": 36575,
+          "primitive_calls": 36575,
+          "self_seconds": 0.0023790530000000003,
+          "inclusive_seconds": 0.00238847
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/_methods.py",
+          "line": 67,
+          "function": "_all",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.00045507400000000003,
+          "inclusive_seconds": 0.002376118
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/gate.py",
+          "line": 48,
+          "function": "to_matrix",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.0007659710000000001,
+          "inclusive_seconds": 0.0022171120000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'tolist' of 'numpy.ndarray' objects>",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.0019464850000000002,
+          "inclusive_seconds": 0.0019464850000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 85,
+          "function": "gate",
+          "calls": 5320,
+          "primitive_calls": 5320,
+          "self_seconds": 0.0013837810000000002,
+          "inclusive_seconds": 0.001933175
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/library/generalized_gates/unitary.py",
+          "line": 117,
+          "function": "__array__",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.0007815410000000001,
+          "inclusive_seconds": 0.0012713800000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 229,
+          "function": "<listcomp>",
+          "calls": 5320,
+          "primitive_calls": 5320,
+          "self_seconds": 0.000535668,
+          "inclusive_seconds": 0.001101323
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 36,
+          "function": "__init__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.00030609100000000003,
+          "inclusive_seconds": 0.001097293
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'dot' of 'numpy.ndarray' objects>",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.0008857100000000001,
+          "inclusive_seconds": 0.0008857100000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 275,
+          "function": "<dictcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 6.0583000000000006e-05,
+          "inclusive_seconds": 0.0008785790000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 276,
+          "function": "<listcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000332579,
+          "inclusive_seconds": 0.0008179960000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/result.py",
+          "line": 109,
+          "function": "from_dict",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.00013911200000000002,
+          "inclusive_seconds": 0.0008137480000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.ascontiguousarray>",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.0006756020000000001,
+          "inclusive_seconds": 0.0006756020000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 68,
+          "function": "_write",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.00010512600000000001,
+          "inclusive_seconds": 0.000628634
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 713,
+          "function": "uuid4",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 8.4757e-05,
+          "inclusive_seconds": 0.000618122
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'view' of 'numpy.ndarray' objects>",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.000582775,
+          "inclusive_seconds": 0.000582775
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/result.py",
+          "line": 123,
+          "function": "<listcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 4.2118000000000006e-05,
+          "inclusive_seconds": 0.000532328
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 222,
+          "function": "from_dict",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.00015367200000000002,
+          "inclusive_seconds": 0.00049021
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'write' of '_io.BufferedWriter' objects>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000447038,
+          "inclusive_seconds": 0.000447038
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 65,
+          "function": "<dictcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000259003,
+          "inclusive_seconds": 0.000438289
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 91,
+          "function": "<dictcomp>",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.00042900800000000004,
+          "inclusive_seconds": 0.00042900800000000004
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 142,
+          "function": "leading_initialize",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000178867,
+          "inclusive_seconds": 0.00037591100000000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reshape' of 'numpy.ndarray' objects>",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.00037000000000000005,
+          "inclusive_seconds": 0.00037000000000000005
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_parameters.py",
+          "line": 136,
+          "function": "omit_unused_shots",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 6.4038e-05,
+          "inclusive_seconds": 0.000362045
+        },
+        {
+          "file": "<frozen importlib._bootstrap>",
+          "line": 1033,
+          "function": "_handle_fromlist",
+          "calls": 399,
+          "primitive_calls": 399,
+          "self_seconds": 0.000219649,
+          "inclusive_seconds": 0.000352913
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.len>",
+          "calls": 10773,
+          "primitive_calls": 10773,
+          "self_seconds": 0.000345532,
+          "inclusive_seconds": 0.000345532
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.all>",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 0.00016100400000000002,
+          "inclusive_seconds": 0.000342544
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method posix.urandom>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000296666,
+          "inclusive_seconds": 0.000296666
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_options.py",
+          "line": 46,
+          "function": "normalize_options",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000221188,
+          "inclusive_seconds": 0.00029233600000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'get' of 'dict' objects>",
+          "calls": 6650,
+          "primitive_calls": 6650,
+          "self_seconds": 0.000288076,
+          "inclusive_seconds": 0.000288076
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.array>",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.00028161200000000004,
+          "inclusive_seconds": 0.00028161200000000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.hasattr>",
+          "calls": 5054,
+          "primitive_calls": 5054,
+          "self_seconds": 0.000268124,
+          "inclusive_seconds": 0.000268124
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.asarray>",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.000265121,
+          "inclusive_seconds": 0.000265121
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/instruction.py",
+          "line": 104,
+          "function": "base_class",
+          "calls": 3325,
+          "primitive_calls": 3325,
+          "self_seconds": 0.00025665400000000004,
+          "inclusive_seconds": 0.00025665400000000004
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_options.py",
+          "line": 25,
+          "function": "normalize_backend_options",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.00015709100000000002,
+          "inclusive_seconds": 0.000238334
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 138,
+          "function": "__init__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000196144,
+          "inclusive_seconds": 0.00023669900000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'decode' of 'bytes' objects>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.00021426000000000003,
+          "inclusive_seconds": 0.00021426000000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2508,
+          "function": "_all_dispatcher",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.00020846700000000002,
+          "inclusive_seconds": 0.00020846700000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/instruction.py",
+          "line": 267,
+          "function": "params",
+          "calls": 3192,
+          "primitive_calls": 3192,
+          "self_seconds": 0.000208227,
+          "inclusive_seconds": 0.000208227
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'list' objects>",
+          "calls": 5719,
+          "primitive_calls": 5719,
+          "self_seconds": 0.000206984,
+          "inclusive_seconds": 0.000206984
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 96,
+          "function": "from_dict",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 6.838e-05,
+          "inclusive_seconds": 0.00019812600000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 257,
+          "function": "<listcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 3.6755e-05,
+          "inclusive_seconds": 0.00018025700000000002
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/__init__.py",
+          "line": 244,
+          "function": "detect_encoding",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000124831,
+          "inclusive_seconds": 0.000176206
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_parameters.py",
+          "line": 137,
+          "function": "<genexpr>",
+          "calls": 3458,
+          "primitive_calls": 3458,
+          "self_seconds": 0.00016912100000000002,
+          "inclusive_seconds": 0.00016912100000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/singleton.py",
+          "line": 298,
+          "function": "base_class",
+          "calls": 4256,
+          "primitive_calls": 4256,
+          "self_seconds": 0.00016509100000000002,
+          "inclusive_seconds": 0.00016509100000000002
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/copy.py",
+          "line": 66,
+          "function": "copy",
+          "calls": 399,
+          "primitive_calls": 399,
+          "self_seconds": 0.00011014400000000001,
+          "inclusive_seconds": 0.000162824
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'items' of 'dict' objects>",
+          "calls": 3724,
+          "primitive_calls": 3724,
+          "self_seconds": 0.00014639,
+          "inclusive_seconds": 0.00014639
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_saves.py",
+          "line": 54,
+          "function": "pack_statevector_saves",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.000137589,
+          "inclusive_seconds": 0.000143502
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4746,
+          "function": "parameters",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 5.571300000000001e-05,
+          "inclusive_seconds": 0.000139293
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_collections_abc.py",
+          "line": 826,
+          "function": "__iter__",
+          "calls": 1463,
+          "primitive_calls": 1463,
+          "self_seconds": 9.523700000000001e-05,
+          "inclusive_seconds": 0.00013299400000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'update' of 'dict' objects>",
+          "calls": 798,
+          "primitive_calls": 798,
+          "self_seconds": 0.000116447,
+          "inclusive_seconds": 0.000126818
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.getattr>",
+          "calls": 1463,
+          "primitive_calls": 1463,
+          "self_seconds": 0.000123489,
+          "inclusive_seconds": 0.000123489
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 279,
+          "function": "__str__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 0.00011520600000000001,
+          "inclusive_seconds": 0.00011520600000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 305,
+          "function": "<dictcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 9.445900000000001e-05,
+          "inclusive_seconds": 9.445900000000001e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/options.py",
+          "line": 105,
+          "function": "__getitem__",
+          "calls": 1330,
+          "primitive_calls": 1330,
+          "self_seconds": 8.987300000000001e-05,
+          "inclusive_seconds": 8.987300000000001e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 39,
+          "function": "__init__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 7.320200000000001e-05,
+          "inclusive_seconds": 8.6335e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 1377,
+          "function": "data",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 5.8001e-05,
+          "inclusive_seconds": 8.4207e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/parametertable.py",
+          "line": 26,
+          "function": "__init__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 7.195900000000001e-05,
+          "inclusive_seconds": 8.358000000000001e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/basic_provider/basic_provider_job.py",
+          "line": 27,
+          "function": "__init__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 5.95e-05,
+          "inclusive_seconds": 8.1457e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 124,
+          "function": "__init__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 5.8004e-05,
+          "inclusive_seconds": 7.329e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.any>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 3.1873000000000005e-05,
+          "inclusive_seconds": 6.4162e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'encode' of 'str' objects>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 6.2752e-05,
+          "inclusive_seconds": 6.2752e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'pop' of 'dict' objects>",
+          "calls": 1197,
+          "primitive_calls": 1197,
+          "self_seconds": 6.0805000000000005e-05,
+          "inclusive_seconds": 6.0805000000000005e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'match' of 're.Pattern' objects>",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 6.0493000000000005e-05,
+          "inclusive_seconds": 6.0493000000000005e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/result.py",
+          "line": 44,
+          "function": "__init__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 4.9058000000000004e-05,
+          "inclusive_seconds": 5.9883e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuitdata.py",
+          "line": 85,
+          "function": "__iter__",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 4.4343000000000006e-05,
+          "inclusive_seconds": 5.8131e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'upper' of 'str' objects>",
+          "calls": 1463,
+          "primitive_calls": 1463,
+          "self_seconds": 5.5797e-05,
+          "inclusive_seconds": 5.5797e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_collections_abc.py",
+          "line": 776,
+          "function": "keys",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 3.6382000000000005e-05,
+          "inclusive_seconds": 5.2171000000000006e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4104,
+          "function": "num_clbits",
+          "calls": 532,
+          "primitive_calls": 532,
+          "self_seconds": 4.8465000000000004e-05,
+          "inclusive_seconds": 4.8465000000000004e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4071,
+          "function": "num_qubits",
+          "calls": 399,
+          "primitive_calls": 399,
+          "self_seconds": 4.7874e-05,
+          "inclusive_seconds": 4.7874e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 2509,
+          "function": "cregs",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 4.5087000000000004e-05,
+          "inclusive_seconds": 4.5087000000000004e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/encoder.py",
+          "line": 104,
+          "function": "__init__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 4.4370000000000004e-05,
+          "inclusive_seconds": 4.4370000000000004e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'startswith' of 'bytes' objects>",
+          "calls": 399,
+          "primitive_calls": 399,
+          "self_seconds": 4.3784e-05,
+          "inclusive_seconds": 4.3784e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 241,
+          "function": "<listcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 3.884e-05,
+          "inclusive_seconds": 4.2877e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_parameters.py",
+          "line": 19,
+          "function": "binding_rows",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 3.4536e-05,
+          "inclusive_seconds": 4.0832000000000005e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 287,
+          "function": "<listcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 4.0252e-05,
+          "inclusive_seconds": 4.0252e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'keys' of 'dict' objects>",
+          "calls": 931,
+          "primitive_calls": 931,
+          "self_seconds": 3.8498e-05,
+          "inclusive_seconds": 3.8498e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/options.py",
+          "line": 108,
+          "function": "__iter__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 2.8760000000000002e-05,
+          "inclusive_seconds": 3.7757000000000005e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_saves.py",
+          "line": 65,
+          "function": "saved_data",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 2.8253000000000002e-05,
+          "inclusive_seconds": 3.5463e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'endswith' of 'bytes' objects>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 3.3542000000000005e-05,
+          "inclusive_seconds": 3.3542000000000005e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'copy' of 'dict' objects>",
+          "calls": 399,
+          "primitive_calls": 399,
+          "self_seconds": 3.2588e-05,
+          "inclusive_seconds": 3.2588e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 202,
+          "function": "<genexpr>",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 2.7910000000000002e-05,
+          "inclusive_seconds": 3.2289e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 282,
+          "function": "<listcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 3.1883e-05,
+          "inclusive_seconds": 3.1883e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_collections_abc.py",
+          "line": 803,
+          "function": "__init__",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 2.741e-05,
+          "inclusive_seconds": 2.741e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/parametertable.py",
+          "line": 74,
+          "function": "__len__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 2.203e-05,
+          "inclusive_seconds": 2.7116000000000003e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.sorted>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 2.6999e-05,
+          "inclusive_seconds": 2.6999e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _operator.index>",
+          "calls": 665,
+          "primitive_calls": 665,
+          "self_seconds": 2.6959e-05,
+          "inclusive_seconds": 2.6959e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 2499,
+          "function": "qregs",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 2.6876e-05,
+          "inclusive_seconds": 2.6876e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4693,
+          "function": "global_phase",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 2.6547000000000002e-05,
+          "inclusive_seconds": 2.6547000000000002e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuitdata.py",
+          "line": 33,
+          "function": "__init__",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 2.6206000000000003e-05,
+          "inclusive_seconds": 2.6206000000000003e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 289,
+          "function": "<listcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 2.5672e-05,
+          "inclusive_seconds": 2.5672e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.iter>",
+          "calls": 399,
+          "primitive_calls": 399,
+          "self_seconds": 2.2785000000000003e-05,
+          "inclusive_seconds": 2.2785000000000003e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/job.py",
+          "line": 55,
+          "function": "__init__",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 2.1957e-05,
+          "inclusive_seconds": 2.1957e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 1523,
+          "function": "metadata",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 2.1881000000000003e-05,
+          "inclusive_seconds": 2.1881000000000003e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 264,
+          "function": "<genexpr>",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 2.1633e-05,
+          "inclusive_seconds": 2.1633e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.perf_counter>",
+          "calls": 402,
+          "primitive_calls": 402,
+          "self_seconds": 2.1282e-05,
+          "inclusive_seconds": 2.1282e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'values' of 'dict' objects>",
+          "calls": 399,
+          "primitive_calls": 399,
+          "self_seconds": 1.9385e-05,
+          "inclusive_seconds": 1.9385e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method from_bytes>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 1.754e-05,
+          "inclusive_seconds": 1.754e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'end' of 're.Match' objects>",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 1.5412e-05,
+          "inclusive_seconds": 1.5412e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method math.isfinite>",
+          "calls": 266,
+          "primitive_calls": 266,
+          "self_seconds": 1.4618000000000001e-05,
+          "inclusive_seconds": 1.4618000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'flush' of '_io.BufferedWriter' objects>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 1.3718000000000001e-05,
+          "inclusive_seconds": 1.3718000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__exit__' of '_thread.lock' objects>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 1.2587000000000002e-05,
+          "inclusive_seconds": 1.2587000000000002e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_options.py",
+          "line": 63,
+          "function": "<dictcomp>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 1.2454000000000001e-05,
+          "inclusive_seconds": 1.2454000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'count' of 'list' objects>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 1.0906e-05,
+          "inclusive_seconds": 1.0906e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/backend.py",
+          "line": 295,
+          "function": "options",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 1.0836000000000001e-05,
+          "inclusive_seconds": 1.0836000000000001e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 300,
+          "function": "<genexpr>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 1.0371000000000001e-05,
+          "inclusive_seconds": 1.0371000000000001e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 41,
+          "function": "result",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 1.0001000000000001e-05,
+          "inclusive_seconds": 1.0001000000000001e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/abc.py",
+          "line": 121,
+          "function": "__subclasscheck__",
+          "calls": 9,
+          "primitive_calls": 6,
+          "self_seconds": 2.002e-06,
+          "inclusive_seconds": 9.417e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'join' of 'str' objects>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 8.672000000000001e-06,
+          "inclusive_seconds": 8.672000000000001e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _abc._abc_subclasscheck>",
+          "calls": 9,
+          "primitive_calls": 6,
+          "self_seconds": 7.415e-06,
+          "inclusive_seconds": 7.958e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'setdefault' of 'dict' objects>",
+          "calls": 133,
+          "primitive_calls": 133,
+          "self_seconds": 7.755000000000001e-06,
+          "inclusive_seconds": 7.755000000000001e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.time_ns>",
+          "calls": 2,
+          "primitive_calls": 2,
+          "self_seconds": 8.340000000000001e-07,
+          "inclusive_seconds": 8.340000000000001e-07
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'disable' of '_lsprof.Profiler' objects>",
+          "calls": 1,
+          "primitive_calls": 1,
+          "self_seconds": 4.1e-08,
+          "inclusive_seconds": 4.1e-08
+        }
+      ]
+    },
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 4,
+      "start_ns": 1797971685674271000,
+      "stop_ns": 1797971686095783000,
+      "calls": 166,
+      "wall_seconds": 0.421510625,
+      "mean_seconds": 0.0025392206325301207,
+      "parent_cpu_seconds": 0.1962197400000001,
+      "worker_cpu_seconds": 0.62660363,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 5.542e-06,
+        "execution_seconds": 0.001201791,
+        "precision": "f32",
+        "threads": 4,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "python_functions": [
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/capture_batches.py",
+          "line": 98,
+          "function": "submit",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.002432539,
+          "inclusive_seconds": 0.420363996
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 198,
+          "function": "run",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.0019145090000000002,
+          "inclusive_seconds": 0.41791920800000004
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 179,
+          "function": "_execute",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.00011332800000000001,
+          "inclusive_seconds": 0.304037206
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 182,
+          "function": "execute",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 5.9137000000000007e-05,
+          "inclusive_seconds": 0.303910212
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_runner.py",
+          "line": 60,
+          "function": "run_programs",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 6.3569e-05,
+          "inclusive_seconds": 0.303851075
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 61,
+          "function": "run_batch",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.00024876,
+          "inclusive_seconds": 0.30378750600000004
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 66,
+          "function": "<listcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 6.361600000000001e-05,
+          "inclusive_seconds": 0.258089868
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 77,
+          "function": "_read",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000329277,
+          "inclusive_seconds": 0.258026252
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'readline' of '_io.BufferedReader' objects>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.22917208800000002,
+          "inclusive_seconds": 0.22917208800000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 420,
+          "function": "to_program",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000574739,
+          "inclusive_seconds": 0.063439754
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 213,
+          "function": "lower",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.012825021,
+          "inclusive_seconds": 0.060512045
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 260,
+          "function": "<listcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 7.4373e-05,
+          "inclusive_seconds": 0.044820671
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 274,
+          "function": "_experiment",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.0007946590000000001,
+          "inclusive_seconds": 0.044746298000000004
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/__init__.py",
+          "line": 183,
+          "function": "dumps",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.00014853900000000002,
+          "inclusive_seconds": 0.044674334
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/encoder.py",
+          "line": 182,
+          "function": "encode",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.00014809300000000002,
+          "inclusive_seconds": 0.044473005
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/encoder.py",
+          "line": 204,
+          "function": "iterencode",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.04429596,
+          "inclusive_seconds": 0.04429596
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 302,
+          "function": "<dictcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.033816878,
+          "inclusive_seconds": 0.042369456
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/__init__.py",
+          "line": 299,
+          "function": "loads",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000166679,
+          "inclusive_seconds": 0.028444673
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/decoder.py",
+          "line": 332,
+          "function": "decode",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000157402,
+          "inclusive_seconds": 0.027791165000000003
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/decoder.py",
+          "line": 343,
+          "function": "raw_decode",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.027545502000000003,
+          "inclusive_seconds": 0.027545502000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 100,
+          "function": "unitary_matrix",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.010834477,
+          "inclusive_seconds": 0.024013395
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.isinstance>",
+          "calls": 62250,
+          "primitive_calls": 62250,
+          "self_seconds": 0.004649447,
+          "inclusive_seconds": 0.010328041000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.hex>",
+          "calls": 310088,
+          "primitive_calls": 310088,
+          "self_seconds": 0.008552578,
+          "inclusive_seconds": 0.008552578
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 113,
+          "function": "matrix_pairs",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.0023233240000000003,
+          "inclusive_seconds": 0.0059669530000000005
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/abc.py",
+          "line": 117,
+          "function": "__instancecheck__",
+          "calls": 45650,
+          "primitive_calls": 45650,
+          "self_seconds": 0.0027521760000000003,
+          "inclusive_seconds": 0.005678594
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2513,
+          "function": "all",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.001029702,
+          "inclusive_seconds": 0.005526705000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 89,
+          "function": "_wrapreduction_any_all",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.00178169,
+          "inclusive_seconds": 0.004497003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reduce' of 'numpy.ufunc' objects>",
+          "calls": 7968,
+          "primitive_calls": 7968,
+          "self_seconds": 0.004359618,
+          "inclusive_seconds": 0.004359618
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 228,
+          "function": "<listcomp>",
+          "calls": 6640,
+          "primitive_calls": 6640,
+          "self_seconds": 0.001858798,
+          "inclusive_seconds": 0.0037944610000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'all' of 'numpy.ndarray' objects>",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.000535637,
+          "inclusive_seconds": 0.003376308
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 3632,
+          "function": "find_bit",
+          "calls": 15936,
+          "primitive_calls": 15936,
+          "self_seconds": 0.0026531980000000003,
+          "inclusive_seconds": 0.0031936010000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _abc._abc_instancecheck>",
+          "calls": 45650,
+          "primitive_calls": 45650,
+          "self_seconds": 0.002926418,
+          "inclusive_seconds": 0.002926418
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/_methods.py",
+          "line": 67,
+          "function": "_all",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.000527475,
+          "inclusive_seconds": 0.0028406710000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/gate.py",
+          "line": 48,
+          "function": "to_matrix",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.0009061850000000001,
+          "inclusive_seconds": 0.0026486260000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 85,
+          "function": "gate",
+          "calls": 6640,
+          "primitive_calls": 6640,
+          "self_seconds": 0.0016968410000000001,
+          "inclusive_seconds": 0.002338576
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'tolist' of 'numpy.ndarray' objects>",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.0017096860000000002,
+          "inclusive_seconds": 0.0017096860000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/library/generalized_gates/unitary.py",
+          "line": 117,
+          "function": "__array__",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.0009718550000000001,
+          "inclusive_seconds": 0.001521327
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 36,
+          "function": "__init__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.00037179700000000005,
+          "inclusive_seconds": 0.00134263
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 229,
+          "function": "<listcomp>",
+          "calls": 6640,
+          "primitive_calls": 6640,
+          "self_seconds": 0.000662783,
+          "inclusive_seconds": 0.001341343
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'dot' of 'numpy.ndarray' objects>",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.001065804,
+          "inclusive_seconds": 0.001065804
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 275,
+          "function": "<dictcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 6.9998e-05,
+          "inclusive_seconds": 0.0010494220000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/result.py",
+          "line": 109,
+          "function": "from_dict",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.00016457100000000002,
+          "inclusive_seconds": 0.000981247
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 276,
+          "function": "<listcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.00040004600000000004,
+          "inclusive_seconds": 0.000979424
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.ascontiguousarray>",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.0008011030000000001,
+          "inclusive_seconds": 0.0008011030000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 68,
+          "function": "_write",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.00012164200000000001,
+          "inclusive_seconds": 0.0007672520000000001
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 713,
+          "function": "uuid4",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 9.7924e-05,
+          "inclusive_seconds": 0.000734087
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'view' of 'numpy.ndarray' objects>",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.000693751,
+          "inclusive_seconds": 0.000693751
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/result.py",
+          "line": 123,
+          "function": "<listcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 5.2964e-05,
+          "inclusive_seconds": 0.0006496760000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 222,
+          "function": "from_dict",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000183277,
+          "inclusive_seconds": 0.000596712
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'write' of '_io.BufferedWriter' objects>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.0005566190000000001,
+          "inclusive_seconds": 0.0005566190000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 65,
+          "function": "<dictcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000325796,
+          "inclusive_seconds": 0.0005414580000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 91,
+          "function": "<dictcomp>",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.000515453,
+          "inclusive_seconds": 0.000515453
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 142,
+          "function": "leading_initialize",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000210215,
+          "inclusive_seconds": 0.00044374700000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_parameters.py",
+          "line": 136,
+          "function": "omit_unused_shots",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 7.4331e-05,
+          "inclusive_seconds": 0.000439498
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reshape' of 'numpy.ndarray' objects>",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.00043908900000000004,
+          "inclusive_seconds": 0.00043908900000000004
+        },
+        {
+          "file": "<frozen importlib._bootstrap>",
+          "line": 1033,
+          "function": "_handle_fromlist",
+          "calls": 498,
+          "primitive_calls": 498,
+          "self_seconds": 0.00026216200000000003,
+          "inclusive_seconds": 0.000429375
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.all>",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 0.000193799,
+          "inclusive_seconds": 0.00042141300000000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.len>",
+          "calls": 13446,
+          "primitive_calls": 13446,
+          "self_seconds": 0.00040800900000000003,
+          "inclusive_seconds": 0.00040800900000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method posix.urandom>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000361324,
+          "inclusive_seconds": 0.000361324
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'get' of 'dict' objects>",
+          "calls": 8300,
+          "primitive_calls": 8300,
+          "self_seconds": 0.00034115,
+          "inclusive_seconds": 0.00034115
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_options.py",
+          "line": 46,
+          "function": "normalize_options",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000255761,
+          "inclusive_seconds": 0.00033729100000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.hasattr>",
+          "calls": 6308,
+          "primitive_calls": 6308,
+          "self_seconds": 0.000330487,
+          "inclusive_seconds": 0.000330487
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.asarray>",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.00032171900000000004,
+          "inclusive_seconds": 0.00032171900000000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.array>",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.00031711,
+          "inclusive_seconds": 0.00031711
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/instruction.py",
+          "line": 104,
+          "function": "base_class",
+          "calls": 4150,
+          "primitive_calls": 4150,
+          "self_seconds": 0.00028783600000000003,
+          "inclusive_seconds": 0.00028783600000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_options.py",
+          "line": 25,
+          "function": "normalize_backend_options",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000181113,
+          "inclusive_seconds": 0.000277118
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 138,
+          "function": "__init__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.00022927,
+          "inclusive_seconds": 0.00027483900000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'decode' of 'bytes' objects>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.00025658,
+          "inclusive_seconds": 0.00025658
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'list' objects>",
+          "calls": 7138,
+          "primitive_calls": 7138,
+          "self_seconds": 0.00025190900000000003,
+          "inclusive_seconds": 0.00025190900000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 96,
+          "function": "from_dict",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 7.825300000000001e-05,
+          "inclusive_seconds": 0.00024300300000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2508,
+          "function": "_all_dispatcher",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.000239756,
+          "inclusive_seconds": 0.000239756
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/instruction.py",
+          "line": 267,
+          "function": "params",
+          "calls": 3984,
+          "primitive_calls": 3984,
+          "self_seconds": 0.000232362,
+          "inclusive_seconds": 0.000232362
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 257,
+          "function": "<listcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 4.3414e-05,
+          "inclusive_seconds": 0.00021337000000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/singleton.py",
+          "line": 298,
+          "function": "base_class",
+          "calls": 5312,
+          "primitive_calls": 5312,
+          "self_seconds": 0.00021135000000000001,
+          "inclusive_seconds": 0.00021135000000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_parameters.py",
+          "line": 137,
+          "function": "<genexpr>",
+          "calls": 4316,
+          "primitive_calls": 4316,
+          "self_seconds": 0.000210571,
+          "inclusive_seconds": 0.000210571
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/__init__.py",
+          "line": 244,
+          "function": "detect_encoding",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000145141,
+          "inclusive_seconds": 0.000206042
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/copy.py",
+          "line": 66,
+          "function": "copy",
+          "calls": 498,
+          "primitive_calls": 498,
+          "self_seconds": 0.00013601500000000002,
+          "inclusive_seconds": 0.00019783300000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'items' of 'dict' objects>",
+          "calls": 4648,
+          "primitive_calls": 4648,
+          "self_seconds": 0.00017943,
+          "inclusive_seconds": 0.00017943
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_saves.py",
+          "line": 54,
+          "function": "pack_statevector_saves",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000163034,
+          "inclusive_seconds": 0.000169956
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4746,
+          "function": "parameters",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 6.5635e-05,
+          "inclusive_seconds": 0.00016446
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_collections_abc.py",
+          "line": 826,
+          "function": "__iter__",
+          "calls": 1826,
+          "primitive_calls": 1826,
+          "self_seconds": 0.000117381,
+          "inclusive_seconds": 0.00016205
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'update' of 'dict' objects>",
+          "calls": 996,
+          "primitive_calls": 996,
+          "self_seconds": 0.000134761,
+          "inclusive_seconds": 0.00014730300000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.getattr>",
+          "calls": 1826,
+          "primitive_calls": 1826,
+          "self_seconds": 0.000145698,
+          "inclusive_seconds": 0.000145698
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 279,
+          "function": "__str__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000130201,
+          "inclusive_seconds": 0.000130201
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/options.py",
+          "line": 105,
+          "function": "__getitem__",
+          "calls": 1660,
+          "primitive_calls": 1660,
+          "self_seconds": 0.00011130100000000001,
+          "inclusive_seconds": 0.00011130100000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 39,
+          "function": "__init__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 9.5172e-05,
+          "inclusive_seconds": 0.00010916700000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 305,
+          "function": "<dictcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 0.000106916,
+          "inclusive_seconds": 0.000106916
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 1377,
+          "function": "data",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 7.2414e-05,
+          "inclusive_seconds": 0.000103584
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/basic_provider/basic_provider_job.py",
+          "line": 27,
+          "function": "__init__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 7.324000000000001e-05,
+          "inclusive_seconds": 9.9492e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/parametertable.py",
+          "line": 26,
+          "function": "__init__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 8.4195e-05,
+          "inclusive_seconds": 9.8825e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 124,
+          "function": "__init__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 7.0423e-05,
+          "inclusive_seconds": 8.7669e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.any>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 3.808e-05,
+          "inclusive_seconds": 7.6585e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuitdata.py",
+          "line": 85,
+          "function": "__iter__",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 5.8914000000000005e-05,
+          "inclusive_seconds": 7.5874e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/result.py",
+          "line": 44,
+          "function": "__init__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 6.050000000000001e-05,
+          "inclusive_seconds": 7.320900000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'encode' of 'str' objects>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 7.2495e-05,
+          "inclusive_seconds": 7.2495e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'pop' of 'dict' objects>",
+          "calls": 1494,
+          "primitive_calls": 1494,
+          "self_seconds": 7.077e-05,
+          "inclusive_seconds": 7.077e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'upper' of 'str' objects>",
+          "calls": 1826,
+          "primitive_calls": 1826,
+          "self_seconds": 6.996400000000001e-05,
+          "inclusive_seconds": 6.996400000000001e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_collections_abc.py",
+          "line": 776,
+          "function": "keys",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 4.4869e-05,
+          "inclusive_seconds": 6.2907e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'match' of 're.Pattern' objects>",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 6.0709000000000004e-05,
+          "inclusive_seconds": 6.0709000000000004e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4104,
+          "function": "num_clbits",
+          "calls": 664,
+          "primitive_calls": 664,
+          "self_seconds": 5.9034000000000004e-05,
+          "inclusive_seconds": 5.9034000000000004e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4071,
+          "function": "num_qubits",
+          "calls": 498,
+          "primitive_calls": 498,
+          "self_seconds": 5.7705000000000004e-05,
+          "inclusive_seconds": 5.7705000000000004e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/encoder.py",
+          "line": 104,
+          "function": "__init__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 5.279e-05,
+          "inclusive_seconds": 5.279e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 2509,
+          "function": "cregs",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 5.2465e-05,
+          "inclusive_seconds": 5.2465e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'startswith' of 'bytes' objects>",
+          "calls": 498,
+          "primitive_calls": 498,
+          "self_seconds": 5.2194e-05,
+          "inclusive_seconds": 5.2194e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 241,
+          "function": "<listcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 4.4413e-05,
+          "inclusive_seconds": 5.0201e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_parameters.py",
+          "line": 19,
+          "function": "binding_rows",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 4.1376000000000005e-05,
+          "inclusive_seconds": 4.9587000000000005e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 287,
+          "function": "<listcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 4.7042e-05,
+          "inclusive_seconds": 4.7042e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'keys' of 'dict' objects>",
+          "calls": 1162,
+          "primitive_calls": 1162,
+          "self_seconds": 4.6124e-05,
+          "inclusive_seconds": 4.6124e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/options.py",
+          "line": 108,
+          "function": "__iter__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 3.4791e-05,
+          "inclusive_seconds": 4.4669e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_saves.py",
+          "line": 65,
+          "function": "saved_data",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 3.4383e-05,
+          "inclusive_seconds": 4.2706e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4693,
+          "function": "global_phase",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 4.1549000000000005e-05,
+          "inclusive_seconds": 4.1549000000000005e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 202,
+          "function": "<genexpr>",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 3.3086e-05,
+          "inclusive_seconds": 3.8505000000000005e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 282,
+          "function": "<listcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 3.6627e-05,
+          "inclusive_seconds": 3.6627e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'copy' of 'dict' objects>",
+          "calls": 498,
+          "primitive_calls": 498,
+          "self_seconds": 3.6451e-05,
+          "inclusive_seconds": 3.6451e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'endswith' of 'bytes' objects>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 3.4545e-05,
+          "inclusive_seconds": 3.4545e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _operator.index>",
+          "calls": 830,
+          "primitive_calls": 830,
+          "self_seconds": 3.2876e-05,
+          "inclusive_seconds": 3.2876e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_collections_abc.py",
+          "line": 803,
+          "function": "__init__",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 3.2668e-05,
+          "inclusive_seconds": 3.2668e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/parametertable.py",
+          "line": 74,
+          "function": "__len__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 2.6387000000000003e-05,
+          "inclusive_seconds": 3.2506000000000004e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuitdata.py",
+          "line": 33,
+          "function": "__init__",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 3.117e-05,
+          "inclusive_seconds": 3.117e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 289,
+          "function": "<listcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 3.0472000000000002e-05,
+          "inclusive_seconds": 3.0472000000000002e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.sorted>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 2.9699e-05,
+          "inclusive_seconds": 2.9699e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 264,
+          "function": "<genexpr>",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 2.7294000000000003e-05,
+          "inclusive_seconds": 2.7294000000000003e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.iter>",
+          "calls": 498,
+          "primitive_calls": 498,
+          "self_seconds": 2.6838000000000003e-05,
+          "inclusive_seconds": 2.6838000000000003e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/job.py",
+          "line": 55,
+          "function": "__init__",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 2.6252000000000002e-05,
+          "inclusive_seconds": 2.6252000000000002e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 1523,
+          "function": "metadata",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 2.5248000000000003e-05,
+          "inclusive_seconds": 2.5248000000000003e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.perf_counter>",
+          "calls": 501,
+          "primitive_calls": 501,
+          "self_seconds": 2.5008000000000002e-05,
+          "inclusive_seconds": 2.5008000000000002e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'values' of 'dict' objects>",
+          "calls": 498,
+          "primitive_calls": 498,
+          "self_seconds": 2.2248e-05,
+          "inclusive_seconds": 2.2248e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 2499,
+          "function": "qregs",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 2.1921000000000002e-05,
+          "inclusive_seconds": 2.1921000000000002e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method from_bytes>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 1.8915e-05,
+          "inclusive_seconds": 1.8915e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'end' of 're.Match' objects>",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 1.7685e-05,
+          "inclusive_seconds": 1.7685e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'flush' of '_io.BufferedWriter' objects>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 1.6496000000000003e-05,
+          "inclusive_seconds": 1.6496000000000003e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method math.isfinite>",
+          "calls": 332,
+          "primitive_calls": 332,
+          "self_seconds": 1.646e-05,
+          "inclusive_seconds": 1.646e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_options.py",
+          "line": 63,
+          "function": "<dictcomp>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 1.5841e-05,
+          "inclusive_seconds": 1.5841e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__exit__' of '_thread.lock' objects>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 1.3666000000000001e-05,
+          "inclusive_seconds": 1.3666000000000001e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/backend.py",
+          "line": 295,
+          "function": "options",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 1.2823e-05,
+          "inclusive_seconds": 1.2823e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 300,
+          "function": "<genexpr>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 1.2542000000000001e-05,
+          "inclusive_seconds": 1.2542000000000001e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 41,
+          "function": "result",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 1.2249e-05,
+          "inclusive_seconds": 1.2249e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'count' of 'list' objects>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 1.1701e-05,
+          "inclusive_seconds": 1.1701e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'join' of 'str' objects>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 1.008e-05,
+          "inclusive_seconds": 1.008e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'setdefault' of 'dict' objects>",
+          "calls": 166,
+          "primitive_calls": 166,
+          "self_seconds": 9.256e-06,
+          "inclusive_seconds": 9.256e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.time_ns>",
+          "calls": 2,
+          "primitive_calls": 2,
+          "self_seconds": 2.876e-06,
+          "inclusive_seconds": 2.876e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'disable' of '_lsprof.Profiler' objects>",
+          "calls": 1,
+          "primitive_calls": 1,
+          "self_seconds": 4.2000000000000006e-08,
+          "inclusive_seconds": 4.2000000000000006e-08
+        }
+      ]
+    },
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 8,
+      "start_ns": 1797971686123182000,
+      "stop_ns": 1797971686545509000,
+      "calls": 140,
+      "wall_seconds": 0.4223291250000001,
+      "mean_seconds": 0.0030166366071428577,
+      "parent_cpu_seconds": 0.17028281999999995,
+      "worker_cpu_seconds": 1.220807294,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 5.792e-06,
+        "execution_seconds": 0.001589209,
+        "precision": "f32",
+        "threads": 8,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "python_functions": [
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/capture_batches.py",
+          "line": 98,
+          "function": "submit",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.002140032,
+          "inclusive_seconds": 0.421306954
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 198,
+          "function": "run",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.0016907080000000002,
+          "inclusive_seconds": 0.419157208
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 179,
+          "function": "_execute",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.00010200000000000001,
+          "inclusive_seconds": 0.32044695300000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 182,
+          "function": "execute",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 5.1954000000000004e-05,
+          "inclusive_seconds": 0.320333079
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_runner.py",
+          "line": 60,
+          "function": "run_programs",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 5.6338e-05,
+          "inclusive_seconds": 0.320281125
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 61,
+          "function": "run_batch",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.00022953600000000002,
+          "inclusive_seconds": 0.320224787
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 66,
+          "function": "<listcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 5.742e-05,
+          "inclusive_seconds": 0.280303751
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 77,
+          "function": "_read",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000297254,
+          "inclusive_seconds": 0.280246331
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'readline' of '_io.BufferedReader' objects>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.25527387900000004,
+          "inclusive_seconds": 0.25527387900000004
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 420,
+          "function": "to_program",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.0005135410000000001,
+          "inclusive_seconds": 0.055046875
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 213,
+          "function": "lower",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.011099293000000001,
+          "inclusive_seconds": 0.05248792
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/__init__.py",
+          "line": 183,
+          "function": "dumps",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000127421,
+          "inclusive_seconds": 0.039051753
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/encoder.py",
+          "line": 182,
+          "function": "encode",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000131419,
+          "inclusive_seconds": 0.038877499
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/encoder.py",
+          "line": 204,
+          "function": "iterencode",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.038722087,
+          "inclusive_seconds": 0.038722087
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 260,
+          "function": "<listcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 6.716400000000001e-05,
+          "inclusive_seconds": 0.038671333
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 274,
+          "function": "_experiment",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.0006984620000000001,
+          "inclusive_seconds": 0.038604169
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 302,
+          "function": "<dictcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.029191633,
+          "inclusive_seconds": 0.036488326
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/__init__.py",
+          "line": 299,
+          "function": "loads",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000146828,
+          "inclusive_seconds": 0.024601248000000003
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/decoder.py",
+          "line": 332,
+          "function": "decode",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000137591,
+          "inclusive_seconds": 0.024022127
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/decoder.py",
+          "line": 343,
+          "function": "raw_decode",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.023803251,
+          "inclusive_seconds": 0.023803251
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 100,
+          "function": "unitary_matrix",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.009434212,
+          "inclusive_seconds": 0.020859054000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.isinstance>",
+          "calls": 52500,
+          "primitive_calls": 52500,
+          "self_seconds": 0.003999573,
+          "inclusive_seconds": 0.008908901
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.hex>",
+          "calls": 261520,
+          "primitive_calls": 261520,
+          "self_seconds": 0.007296693000000001,
+          "inclusive_seconds": 0.007296693000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 113,
+          "function": "matrix_pairs",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.002007716,
+          "inclusive_seconds": 0.005207641000000001
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/abc.py",
+          "line": 117,
+          "function": "__instancecheck__",
+          "calls": 38500,
+          "primitive_calls": 38500,
+          "self_seconds": 0.002370079,
+          "inclusive_seconds": 0.004909328
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2513,
+          "function": "all",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.000896546,
+          "inclusive_seconds": 0.00476584
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 89,
+          "function": "_wrapreduction_any_all",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.0015162130000000002,
+          "inclusive_seconds": 0.003869294
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reduce' of 'numpy.ufunc' objects>",
+          "calls": 6720,
+          "primitive_calls": 6720,
+          "self_seconds": 0.0037915040000000002,
+          "inclusive_seconds": 0.0037915040000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 228,
+          "function": "<listcomp>",
+          "calls": 5600,
+          "primitive_calls": 5600,
+          "self_seconds": 0.0015999170000000002,
+          "inclusive_seconds": 0.0032932250000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'all' of 'numpy.ndarray' objects>",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.000473778,
+          "inclusive_seconds": 0.002962142
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 3632,
+          "function": "find_bit",
+          "calls": 13440,
+          "primitive_calls": 13440,
+          "self_seconds": 0.002314923,
+          "inclusive_seconds": 0.002792465
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _abc._abc_instancecheck>",
+          "calls": 38500,
+          "primitive_calls": 38500,
+          "self_seconds": 0.0025392490000000004,
+          "inclusive_seconds": 0.0025392490000000004
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/_methods.py",
+          "line": 67,
+          "function": "_all",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.000469751,
+          "inclusive_seconds": 0.0024883640000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/gate.py",
+          "line": 48,
+          "function": "to_matrix",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.0007612700000000001,
+          "inclusive_seconds": 0.002287602
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 85,
+          "function": "gate",
+          "calls": 5600,
+          "primitive_calls": 5600,
+          "self_seconds": 0.001491675,
+          "inclusive_seconds": 0.00205967
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'tolist' of 'numpy.ndarray' objects>",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.001504108,
+          "inclusive_seconds": 0.001504108
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/library/generalized_gates/unitary.py",
+          "line": 117,
+          "function": "__array__",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.000832453,
+          "inclusive_seconds": 0.0013275020000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 229,
+          "function": "<listcomp>",
+          "calls": 5600,
+          "primitive_calls": 5600,
+          "self_seconds": 0.00056824,
+          "inclusive_seconds": 0.001161334
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 36,
+          "function": "__init__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.00032749300000000004,
+          "inclusive_seconds": 0.001153832
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 275,
+          "function": "<dictcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 6.3669e-05,
+          "inclusive_seconds": 0.0009325850000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'dot' of 'numpy.ndarray' objects>",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.000926969,
+          "inclusive_seconds": 0.000926969
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 276,
+          "function": "<listcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000362853,
+          "inclusive_seconds": 0.0008689160000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/result.py",
+          "line": 109,
+          "function": "from_dict",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000148054,
+          "inclusive_seconds": 0.000857002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.ascontiguousarray>",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.0007007140000000001,
+          "inclusive_seconds": 0.0007007140000000001
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 713,
+          "function": "uuid4",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 8.9876e-05,
+          "inclusive_seconds": 0.000694295
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/rust_jsonl.py",
+          "line": 68,
+          "function": "_write",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000107992,
+          "inclusive_seconds": 0.000633588
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'view' of 'numpy.ndarray' objects>",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.0006129190000000001,
+          "inclusive_seconds": 0.0006129190000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/result.py",
+          "line": 123,
+          "function": "<listcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 4.5703000000000006e-05,
+          "inclusive_seconds": 0.000564244
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 222,
+          "function": "from_dict",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000163663,
+          "inclusive_seconds": 0.0005185410000000001
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 65,
+          "function": "<dictcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000271363,
+          "inclusive_seconds": 0.000459208
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'write' of '_io.BufferedWriter' objects>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.00044684000000000005,
+          "inclusive_seconds": 0.00044684000000000005
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 91,
+          "function": "<dictcomp>",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.00044055,
+          "inclusive_seconds": 0.00044055
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_adapter.py",
+          "line": 142,
+          "function": "leading_initialize",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.00019073900000000002,
+          "inclusive_seconds": 0.000394294
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_parameters.py",
+          "line": 136,
+          "function": "omit_unused_shots",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 6.8701e-05,
+          "inclusive_seconds": 0.00039186200000000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'reshape' of 'numpy.ndarray' objects>",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.00038218400000000004,
+          "inclusive_seconds": 0.00038218400000000004
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.all>",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 0.00017159300000000002,
+          "inclusive_seconds": 0.000371667
+        },
+        {
+          "file": "<frozen importlib._bootstrap>",
+          "line": 1033,
+          "function": "_handle_fromlist",
+          "calls": 420,
+          "primitive_calls": 420,
+          "self_seconds": 0.00022626500000000002,
+          "inclusive_seconds": 0.00036713100000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.len>",
+          "calls": 11340,
+          "primitive_calls": 11340,
+          "self_seconds": 0.00036249300000000003,
+          "inclusive_seconds": 0.00036249300000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method posix.urandom>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000355247,
+          "inclusive_seconds": 0.000355247
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'get' of 'dict' objects>",
+          "calls": 7000,
+          "primitive_calls": 7000,
+          "self_seconds": 0.000306627,
+          "inclusive_seconds": 0.000306627
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_options.py",
+          "line": 46,
+          "function": "normalize_options",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.00022562500000000002,
+          "inclusive_seconds": 0.00029874700000000003
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.hasattr>",
+          "calls": 5320,
+          "primitive_calls": 5320,
+          "self_seconds": 0.000292899,
+          "inclusive_seconds": 0.000292899
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.array>",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.000284041,
+          "inclusive_seconds": 0.000284041
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method numpy.asarray>",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.00027075600000000003,
+          "inclusive_seconds": 0.00027075600000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/instruction.py",
+          "line": 104,
+          "function": "base_class",
+          "calls": 3500,
+          "primitive_calls": 3500,
+          "self_seconds": 0.00025171000000000004,
+          "inclusive_seconds": 0.00025171000000000004
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 138,
+          "function": "__init__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.00020718800000000002,
+          "inclusive_seconds": 0.00024917200000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_options.py",
+          "line": 25,
+          "function": "normalize_backend_options",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000159209,
+          "inclusive_seconds": 0.00024367
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'decode' of 'bytes' objects>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000225705,
+          "inclusive_seconds": 0.000225705
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'list' objects>",
+          "calls": 6020,
+          "primitive_calls": 6020,
+          "self_seconds": 0.000211856,
+          "inclusive_seconds": 0.000211856
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/numpy/_core/fromnumeric.py",
+          "line": 2508,
+          "function": "_all_dispatcher",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.00021153300000000002,
+          "inclusive_seconds": 0.00021153300000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/instruction.py",
+          "line": 267,
+          "function": "params",
+          "calls": 3360,
+          "primitive_calls": 3360,
+          "self_seconds": 0.00021100800000000002,
+          "inclusive_seconds": 0.00021100800000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 96,
+          "function": "from_dict",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 7.0264e-05,
+          "inclusive_seconds": 0.000207626
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 257,
+          "function": "<listcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 3.9375e-05,
+          "inclusive_seconds": 0.00018604300000000002
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/__init__.py",
+          "line": 244,
+          "function": "detect_encoding",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.00013011,
+          "inclusive_seconds": 0.000184751
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_parameters.py",
+          "line": 137,
+          "function": "<genexpr>",
+          "calls": 3640,
+          "primitive_calls": 3640,
+          "self_seconds": 0.000184357,
+          "inclusive_seconds": 0.000184357
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/singleton.py",
+          "line": 298,
+          "function": "base_class",
+          "calls": 4480,
+          "primitive_calls": 4480,
+          "self_seconds": 0.000182021,
+          "inclusive_seconds": 0.000182021
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/copy.py",
+          "line": 66,
+          "function": "copy",
+          "calls": 420,
+          "primitive_calls": 420,
+          "self_seconds": 0.000113795,
+          "inclusive_seconds": 0.000168084
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'items' of 'dict' objects>",
+          "calls": 3920,
+          "primitive_calls": 3920,
+          "self_seconds": 0.000162437,
+          "inclusive_seconds": 0.000162437
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_saves.py",
+          "line": 54,
+          "function": "pack_statevector_saves",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000140006,
+          "inclusive_seconds": 0.000146668
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4746,
+          "function": "parameters",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 5.7336e-05,
+          "inclusive_seconds": 0.000145458
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_collections_abc.py",
+          "line": 826,
+          "function": "__iter__",
+          "calls": 1540,
+          "primitive_calls": 1540,
+          "self_seconds": 0.000100258,
+          "inclusive_seconds": 0.00014042000000000001
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'update' of 'dict' objects>",
+          "calls": 840,
+          "primitive_calls": 840,
+          "self_seconds": 0.000123163,
+          "inclusive_seconds": 0.00013408200000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.getattr>",
+          "calls": 1540,
+          "primitive_calls": 1540,
+          "self_seconds": 0.000128343,
+          "inclusive_seconds": 0.000128343
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 279,
+          "function": "__str__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000122209,
+          "inclusive_seconds": 0.000122209
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 305,
+          "function": "<dictcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 0.000101872,
+          "inclusive_seconds": 0.000101872
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/options.py",
+          "line": 105,
+          "function": "__getitem__",
+          "calls": 1400,
+          "primitive_calls": 1400,
+          "self_seconds": 9.3749e-05,
+          "inclusive_seconds": 9.3749e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 39,
+          "function": "__init__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 7.8125e-05,
+          "inclusive_seconds": 9.0659e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 1377,
+          "function": "data",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 6.0255000000000005e-05,
+          "inclusive_seconds": 8.849900000000001e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/basic_provider/basic_provider_job.py",
+          "line": 27,
+          "function": "__init__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 6.4836e-05,
+          "inclusive_seconds": 8.842000000000001e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/parametertable.py",
+          "line": 26,
+          "function": "__init__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 7.545900000000001e-05,
+          "inclusive_seconds": 8.812200000000001e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/models.py",
+          "line": 124,
+          "function": "__init__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 6.249800000000001e-05,
+          "inclusive_seconds": 7.783e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.any>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 3.2596000000000004e-05,
+          "inclusive_seconds": 6.5296e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'encode' of 'str' objects>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 6.3627e-05,
+          "inclusive_seconds": 6.3627e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/result/result.py",
+          "line": 44,
+          "function": "__init__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 5.1668e-05,
+          "inclusive_seconds": 6.3206e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuitdata.py",
+          "line": 85,
+          "function": "__iter__",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 4.8639e-05,
+          "inclusive_seconds": 6.2969e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'pop' of 'dict' objects>",
+          "calls": 1260,
+          "primitive_calls": 1260,
+          "self_seconds": 6.2259e-05,
+          "inclusive_seconds": 6.2259e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'upper' of 'str' objects>",
+          "calls": 1540,
+          "primitive_calls": 1540,
+          "self_seconds": 5.9502e-05,
+          "inclusive_seconds": 5.9502e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'match' of 're.Pattern' objects>",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 5.5331e-05,
+          "inclusive_seconds": 5.5331e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_collections_abc.py",
+          "line": 776,
+          "function": "keys",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 3.7997e-05,
+          "inclusive_seconds": 5.4327000000000003e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4071,
+          "function": "num_qubits",
+          "calls": 420,
+          "primitive_calls": 420,
+          "self_seconds": 5.0545000000000005e-05,
+          "inclusive_seconds": 5.0545000000000005e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4104,
+          "function": "num_clbits",
+          "calls": 560,
+          "primitive_calls": 560,
+          "self_seconds": 4.9781e-05,
+          "inclusive_seconds": 4.9781e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 2509,
+          "function": "cregs",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 4.8044e-05,
+          "inclusive_seconds": 4.8044e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/json/encoder.py",
+          "line": 104,
+          "function": "__init__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 4.6833000000000004e-05,
+          "inclusive_seconds": 4.6833000000000004e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'startswith' of 'bytes' objects>",
+          "calls": 420,
+          "primitive_calls": 420,
+          "self_seconds": 4.6053e-05,
+          "inclusive_seconds": 4.6053e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 241,
+          "function": "<listcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 3.9789e-05,
+          "inclusive_seconds": 4.4665e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 287,
+          "function": "<listcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 4.4086000000000004e-05,
+          "inclusive_seconds": 4.4086000000000004e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_parameters.py",
+          "line": 19,
+          "function": "binding_rows",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 3.7413e-05,
+          "inclusive_seconds": 4.3957e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'keys' of 'dict' objects>",
+          "calls": 980,
+          "primitive_calls": 980,
+          "self_seconds": 4.0329e-05,
+          "inclusive_seconds": 4.0329e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/options.py",
+          "line": 108,
+          "function": "__iter__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 3.1745e-05,
+          "inclusive_seconds": 4.0162e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_saves.py",
+          "line": 65,
+          "function": "saved_data",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 2.9711e-05,
+          "inclusive_seconds": 3.6336e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 282,
+          "function": "<listcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 3.3125e-05,
+          "inclusive_seconds": 3.3125e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 202,
+          "function": "<genexpr>",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 2.8402e-05,
+          "inclusive_seconds": 3.27e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'endswith' of 'bytes' objects>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 3.2208e-05,
+          "inclusive_seconds": 3.2208e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'copy' of 'dict' objects>",
+          "calls": 420,
+          "primitive_calls": 420,
+          "self_seconds": 3.1851000000000004e-05,
+          "inclusive_seconds": 3.1851000000000004e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/_collections_abc.py",
+          "line": 803,
+          "function": "__init__",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 2.8993000000000002e-05,
+          "inclusive_seconds": 2.8993000000000002e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuitdata.py",
+          "line": 33,
+          "function": "__init__",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 2.8244000000000003e-05,
+          "inclusive_seconds": 2.8244000000000003e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/parametertable.py",
+          "line": 74,
+          "function": "__len__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 2.2717000000000003e-05,
+          "inclusive_seconds": 2.7918000000000003e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 289,
+          "function": "<listcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 2.7779000000000003e-05,
+          "inclusive_seconds": 2.7779000000000003e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.sorted>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 2.7452e-05,
+          "inclusive_seconds": 2.7452e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 4693,
+          "function": "global_phase",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 2.7417000000000002e-05,
+          "inclusive_seconds": 2.7417000000000002e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _operator.index>",
+          "calls": 700,
+          "primitive_calls": 700,
+          "self_seconds": 2.7293e-05,
+          "inclusive_seconds": 2.7293e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 264,
+          "function": "<genexpr>",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 2.4131e-05,
+          "inclusive_seconds": 2.4131e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/job.py",
+          "line": 55,
+          "function": "__init__",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 2.3584e-05,
+          "inclusive_seconds": 2.3584e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 1523,
+          "function": "metadata",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 2.2833e-05,
+          "inclusive_seconds": 2.2833e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.iter>",
+          "calls": 420,
+          "primitive_calls": 420,
+          "self_seconds": 2.2747e-05,
+          "inclusive_seconds": 2.2747e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.perf_counter>",
+          "calls": 423,
+          "primitive_calls": 423,
+          "self_seconds": 2.1591e-05,
+          "inclusive_seconds": 2.1591e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'values' of 'dict' objects>",
+          "calls": 420,
+          "primitive_calls": 420,
+          "self_seconds": 2.0207e-05,
+          "inclusive_seconds": 2.0207e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/circuit/quantumcircuit.py",
+          "line": 2499,
+          "function": "qregs",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 2.0167000000000002e-05,
+          "inclusive_seconds": 2.0167000000000002e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method from_bytes>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 1.7665e-05,
+          "inclusive_seconds": 1.7665e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'end' of 're.Match' objects>",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 1.6454000000000002e-05,
+          "inclusive_seconds": 1.6454000000000002e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method math.isfinite>",
+          "calls": 280,
+          "primitive_calls": 280,
+          "self_seconds": 1.5206000000000001e-05,
+          "inclusive_seconds": 1.5206000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'flush' of '_io.BufferedWriter' objects>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 1.5129e-05,
+          "inclusive_seconds": 1.5129e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_options.py",
+          "line": 63,
+          "function": "<dictcomp>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 1.3127000000000002e-05,
+          "inclusive_seconds": 1.3127000000000002e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__exit__' of '_thread.lock' objects>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 1.1874e-05,
+          "inclusive_seconds": 1.1874e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'count' of 'list' objects>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 1.1252e-05,
+          "inclusive_seconds": 1.1252e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 300,
+          "function": "<genexpr>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 1.0919e-05,
+          "inclusive_seconds": 1.0919e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/backend.py",
+          "line": 295,
+          "function": "options",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 9.834000000000001e-06,
+          "inclusive_seconds": 9.834000000000001e-06
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/before-tools/qiskit_rust_backend.py",
+          "line": 41,
+          "function": "result",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 9.714e-06,
+          "inclusive_seconds": 9.714e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'setdefault' of 'dict' objects>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 8.054000000000001e-06,
+          "inclusive_seconds": 8.054000000000001e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'join' of 'str' objects>",
+          "calls": 140,
+          "primitive_calls": 140,
+          "self_seconds": 7.998e-06,
+          "inclusive_seconds": 7.998e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.time_ns>",
+          "calls": 2,
+          "primitive_calls": 2,
+          "self_seconds": 3.75e-07,
+          "inclusive_seconds": 3.75e-07
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'disable' of '_lsprof.Profiler' objects>",
+          "calls": 1,
+          "primitive_calls": 1,
+          "self_seconds": 1.66e-07,
+          "inclusive_seconds": 1.66e-07
+        }
+      ]
+    }
+  ]
+}

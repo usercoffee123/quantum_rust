@@ -1,0 +1,1164 @@
+{
+  "label": "rust-parent-cpu-focus",
+  "engine": "rust",
+  "target_pid": 43272,
+  "trace_start_ns": 1797971666324000000,
+  "pid_rows": 728,
+  "outside_window_rows": 12,
+  "windows": [
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 2,
+      "start_ns": 1797971667290483000,
+      "stop_ns": 1797971667942328000,
+      "calls": 218,
+      "wall_seconds": 0.6518453329999998,
+      "mean_seconds": 0.0029901162064220176,
+      "parent_cpu_seconds": 0.22163000800000004,
+      "worker_cpu_seconds": 0.7352689910000001,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 8.167e-06,
+        "execution_seconds": 0.001783834,
+        "precision": "f32",
+        "threads": 2,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "trim_per_boundary_ms": 12.0,
+      "boundary_rows_excluded": 10,
+      "rows": 214,
+      "rows_with_stack": 214,
+      "weight_ms": 214.0,
+      "exclusive_frames": [
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 24.0,
+          "percent": 11.214953271028037
+        },
+        {
+          "name": "PyLong_FromString (Python3)",
+          "weight_ms": 12.0,
+          "percent": 5.607476635514018
+        },
+        {
+          "name": "0x1028d6b3c (Python3)",
+          "weight_ms": 9.0,
+          "percent": 4.205607476635514
+        },
+        {
+          "name": "0x1028d8e34 (Python3)",
+          "weight_ms": 8.0,
+          "percent": 3.7383177570093458
+        },
+        {
+          "name": "0x1027e2a8c (Python3)",
+          "weight_ms": 8.0,
+          "percent": 3.7383177570093458
+        },
+        {
+          "name": "_platform_memmove (libsystem_platform.dylib)",
+          "weight_ms": 7.0,
+          "percent": 3.2710280373831777
+        },
+        {
+          "name": "0x1028d8c40 (Python3)",
+          "weight_ms": 7.0,
+          "percent": 3.2710280373831777
+        },
+        {
+          "name": "_Py_dg_dtoa (Python3)",
+          "weight_ms": 7.0,
+          "percent": 3.2710280373831777
+        },
+        {
+          "name": "0x1027e15d4 (Python3)",
+          "weight_ms": 6.0,
+          "percent": 2.803738317757009
+        },
+        {
+          "name": "0x1027e06ec (Python3)",
+          "weight_ms": 6.0,
+          "percent": 2.803738317757009
+        },
+        {
+          "name": "0x1027fa9c8 (Python3)",
+          "weight_ms": 6.0,
+          "percent": 2.803738317757009
+        },
+        {
+          "name": "0x10292a7c0 (Python3)",
+          "weight_ms": 5.0,
+          "percent": 2.336448598130841
+        },
+        {
+          "name": "0x1028bc9f8 (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.8691588785046729
+        },
+        {
+          "name": "0x1027e1c98 (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.8691588785046729
+        },
+        {
+          "name": "0x1027fa420 (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.8691588785046729
+        },
+        {
+          "name": "0x1027e10c0 (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.8691588785046729
+        },
+        {
+          "name": "0x10779a3f8 (_json.cpython-39-darwin.so)",
+          "weight_ms": 3.0,
+          "percent": 1.4018691588785046
+        },
+        {
+          "name": "0x1027d7308 (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.4018691588785046
+        },
+        {
+          "name": "0x1027e65ac (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.4018691588785046
+        },
+        {
+          "name": "_PyObject_GenericGetAttrWithDict (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.4018691588785046
+        },
+        {
+          "name": "_platform_memset (libsystem_platform.dylib)",
+          "weight_ms": 3.0,
+          "percent": 1.4018691588785046
+        },
+        {
+          "name": "_PyUnicode_TransformDecimalAndSpaceToASCII (Python3)",
+          "weight_ms": 2.0,
+          "percent": 0.9345794392523364
+        },
+        {
+          "name": "0x1027e777c (Python3)",
+          "weight_ms": 2.0,
+          "percent": 0.9345794392523364
+        },
+        {
+          "name": "0x1027daa7c (Python3)",
+          "weight_ms": 2.0,
+          "percent": 0.9345794392523364
+        },
+        {
+          "name": "0x1027afe94 (Python3)",
+          "weight_ms": 2.0,
+          "percent": 0.9345794392523364
+        }
+      ],
+      "inclusive_frames": [
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "Py_RunMain (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1027ada18 (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "Py_BytesMain (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x10288711c (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1028c40d0 (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1028c42c0 (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "PyEval_EvalCode (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1028e0180 (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "start (dyld)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "PyRun_SimpleFileExFlags (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x102887620 (Python3)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        },
+        {
+          "name": "PyVectorcall_Call (Python3)",
+          "weight_ms": 212.0,
+          "percent": 99.06542056074767
+        },
+        {
+          "name": "_PyFunction_Vectorcall (Python3)",
+          "weight_ms": 212.0,
+          "percent": 99.06542056074767
+        },
+        {
+          "name": "0x1027afbfc (Python3)",
+          "weight_ms": 212.0,
+          "percent": 99.06542056074767
+        },
+        {
+          "name": "_PyObject_MakeTpCall (Python3)",
+          "weight_ms": 108.0,
+          "percent": 50.467289719626166
+        },
+        {
+          "name": "0x10779ceb4 (_json.cpython-39-darwin.so)",
+          "weight_ms": 56.0,
+          "percent": 26.16822429906542
+        },
+        {
+          "name": "0x10779d308 (_json.cpython-39-darwin.so)",
+          "weight_ms": 53.0,
+          "percent": 24.766355140186917
+        },
+        {
+          "name": "0x10779d938 (_json.cpython-39-darwin.so)",
+          "weight_ms": 53.0,
+          "percent": 24.766355140186917
+        },
+        {
+          "name": "0x10779dc18 (_json.cpython-39-darwin.so)",
+          "weight_ms": 53.0,
+          "percent": 24.766355140186917
+        },
+        {
+          "name": "0x1027c5418 (Python3)",
+          "weight_ms": 38.0,
+          "percent": 17.757009345794394
+        },
+        {
+          "name": "PyOS_double_to_string (Python3)",
+          "weight_ms": 35.0,
+          "percent": 16.35514018691589
+        },
+        {
+          "name": "0x10779b114 (_json.cpython-39-darwin.so)",
+          "weight_ms": 34.0,
+          "percent": 15.88785046728972
+        },
+        {
+          "name": "0x10779accc (_json.cpython-39-darwin.so)",
+          "weight_ms": 34.0,
+          "percent": 15.88785046728972
+        },
+        {
+          "name": "0x10779c100 (_json.cpython-39-darwin.so)",
+          "weight_ms": 34.0,
+          "percent": 15.88785046728972
+        }
+      ],
+      "leaf_modules": [
+        {
+          "name": "Python3",
+          "weight_ms": 183.0,
+          "percent": 85.51401869158879
+        },
+        {
+          "name": "libsystem_platform.dylib",
+          "weight_ms": 10.0,
+          "percent": 4.672897196261682
+        },
+        {
+          "name": "_multiarray_umath.cpython-39-darwin.so",
+          "weight_ms": 8.0,
+          "percent": 3.7383177570093458
+        },
+        {
+          "name": "_json.cpython-39-darwin.so",
+          "weight_ms": 4.0,
+          "percent": 1.8691588785046729
+        },
+        {
+          "name": "libsystem_malloc.dylib",
+          "weight_ms": 4.0,
+          "percent": 1.8691588785046729
+        },
+        {
+          "name": "libsystem_kernel.dylib",
+          "weight_ms": 2.0,
+          "percent": 0.9345794392523364
+        },
+        {
+          "name": "libsystem_m.dylib",
+          "weight_ms": 2.0,
+          "percent": 0.9345794392523364
+        },
+        {
+          "name": "_accelerate.abi3.so",
+          "weight_ms": 1.0,
+          "percent": 0.4672897196261682
+        }
+      ],
+      "stack_regions": [
+        {
+          "name": "Python interpreter/native extensions",
+          "weight_ms": 198.0,
+          "percent": 92.5233644859813
+        },
+        {
+          "name": "NumPy",
+          "weight_ms": 11.0,
+          "percent": 5.140186915887851
+        },
+        {
+          "name": "Python JSON extension",
+          "weight_ms": 4.0,
+          "percent": 1.8691588785046729
+        },
+        {
+          "name": "System I/O",
+          "weight_ms": 1.0,
+          "percent": 0.4672897196261682
+        }
+      ],
+      "sampled_threads": [
+        {
+          "name": "Main Thread (0x3c92c) (Python, pid: 43272)",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        }
+      ],
+      "cores": [
+        {
+          "name": "CPU 7 (P Core)",
+          "weight_ms": 58.0,
+          "percent": 27.102803738317757
+        },
+        {
+          "name": "CPU 9 (P Core)",
+          "weight_ms": 54.0,
+          "percent": 25.233644859813083
+        },
+        {
+          "name": "CPU 6 (P Core)",
+          "weight_ms": 54.0,
+          "percent": 25.233644859813083
+        },
+        {
+          "name": "CPU 8 (P Core)",
+          "weight_ms": 48.0,
+          "percent": 22.429906542056074
+        }
+      ],
+      "thread_states": [
+        {
+          "name": "Running",
+          "weight_ms": 214.0,
+          "percent": 100.0
+        }
+      ]
+    },
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 4,
+      "start_ns": 1797971667974386000,
+      "stop_ns": 1797971668625589000,
+      "calls": 265,
+      "wall_seconds": 0.6512063749999997,
+      "mean_seconds": 0.00245738254716981,
+      "parent_cpu_seconds": 0.25859016,
+      "worker_cpu_seconds": 1.0740540630000002,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 5.833e-06,
+        "execution_seconds": 0.001260917,
+        "precision": "f32",
+        "threads": 4,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "trim_per_boundary_ms": 12.0,
+      "boundary_rows_excluded": 10,
+      "rows": 251,
+      "rows_with_stack": 251,
+      "weight_ms": 251.0,
+      "exclusive_frames": [
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 23.0,
+          "percent": 9.163346613545817
+        },
+        {
+          "name": "_Py_dg_dtoa (Python3)",
+          "weight_ms": 19.0,
+          "percent": 7.569721115537849
+        },
+        {
+          "name": "0x1027e2a8c (Python3)",
+          "weight_ms": 17.0,
+          "percent": 6.772908366533865
+        },
+        {
+          "name": "PyLong_FromString (Python3)",
+          "weight_ms": 16.0,
+          "percent": 6.374501992031872
+        },
+        {
+          "name": "0x1028d8e34 (Python3)",
+          "weight_ms": 12.0,
+          "percent": 4.780876494023905
+        },
+        {
+          "name": "PyDict_SetDefault (Python3)",
+          "weight_ms": 7.0,
+          "percent": 2.7888446215139444
+        },
+        {
+          "name": "0x1028d8c40 (Python3)",
+          "weight_ms": 7.0,
+          "percent": 2.7888446215139444
+        },
+        {
+          "name": "0x10779a3f8 (_json.cpython-39-darwin.so)",
+          "weight_ms": 7.0,
+          "percent": 2.7888446215139444
+        },
+        {
+          "name": "0x1028d6b3c (Python3)",
+          "weight_ms": 6.0,
+          "percent": 2.3904382470119523
+        },
+        {
+          "name": "0x1027e06ec (Python3)",
+          "weight_ms": 5.0,
+          "percent": 1.9920318725099602
+        },
+        {
+          "name": "_platform_memset (libsystem_platform.dylib)",
+          "weight_ms": 5.0,
+          "percent": 1.9920318725099602
+        },
+        {
+          "name": "0x1027fa420 (Python3)",
+          "weight_ms": 5.0,
+          "percent": 1.9920318725099602
+        },
+        {
+          "name": "_platform_memmove (libsystem_platform.dylib)",
+          "weight_ms": 5.0,
+          "percent": 1.9920318725099602
+        },
+        {
+          "name": "0x1027e15d4 (Python3)",
+          "weight_ms": 5.0,
+          "percent": 1.9920318725099602
+        },
+        {
+          "name": "0x102807858 (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.593625498007968
+        },
+        {
+          "name": "0x1028d6800 (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.593625498007968
+        },
+        {
+          "name": "0x1027fa9c8 (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.593625498007968
+        },
+        {
+          "name": "PyDict_SetItem (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.1952191235059761
+        },
+        {
+          "name": "0x10779d938 (_json.cpython-39-darwin.so)",
+          "weight_ms": 3.0,
+          "percent": 1.1952191235059761
+        },
+        {
+          "name": "_PyObject_GC_New (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.1952191235059761
+        },
+        {
+          "name": "0x1028bc9f8 (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.1952191235059761
+        },
+        {
+          "name": "0x10283d378 (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.1952191235059761
+        },
+        {
+          "name": "__bzero (libsystem_platform.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.796812749003984
+        },
+        {
+          "name": "0x1027cf690 (Python3)",
+          "weight_ms": 2.0,
+          "percent": 0.796812749003984
+        },
+        {
+          "name": "0x10779b114 (_json.cpython-39-darwin.so)",
+          "weight_ms": 2.0,
+          "percent": 0.796812749003984
+        }
+      ],
+      "inclusive_frames": [
+        {
+          "name": "0x1028e0180 (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "start (dyld)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "Py_BytesMain (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x10288711c (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "Py_RunMain (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1028c40d0 (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1028c42c0 (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "PyRun_SimpleFileExFlags (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "PyEval_EvalCode (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x102887620 (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1027ada18 (Python3)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        },
+        {
+          "name": "_PyFunction_Vectorcall (Python3)",
+          "weight_ms": 249.0,
+          "percent": 99.20318725099601
+        },
+        {
+          "name": "0x1027afbfc (Python3)",
+          "weight_ms": 249.0,
+          "percent": 99.20318725099601
+        },
+        {
+          "name": "PyVectorcall_Call (Python3)",
+          "weight_ms": 249.0,
+          "percent": 99.20318725099601
+        },
+        {
+          "name": "_PyObject_MakeTpCall (Python3)",
+          "weight_ms": 141.0,
+          "percent": 56.17529880478088
+        },
+        {
+          "name": "0x10779ceb4 (_json.cpython-39-darwin.so)",
+          "weight_ms": 72.0,
+          "percent": 28.685258964143426
+        },
+        {
+          "name": "0x10779d308 (_json.cpython-39-darwin.so)",
+          "weight_ms": 70.0,
+          "percent": 27.888446215139442
+        },
+        {
+          "name": "0x10779d938 (_json.cpython-39-darwin.so)",
+          "weight_ms": 70.0,
+          "percent": 27.888446215139442
+        },
+        {
+          "name": "0x10779dc18 (_json.cpython-39-darwin.so)",
+          "weight_ms": 70.0,
+          "percent": 27.888446215139442
+        },
+        {
+          "name": "0x1027c5418 (Python3)",
+          "weight_ms": 53.0,
+          "percent": 21.115537848605577
+        },
+        {
+          "name": "PyOS_double_to_string (Python3)",
+          "weight_ms": 51.0,
+          "percent": 20.318725099601593
+        },
+        {
+          "name": "0x10779accc (_json.cpython-39-darwin.so)",
+          "weight_ms": 50.0,
+          "percent": 19.9203187250996
+        },
+        {
+          "name": "0x10779b114 (_json.cpython-39-darwin.so)",
+          "weight_ms": 49.0,
+          "percent": 19.52191235059761
+        },
+        {
+          "name": "0x10779c100 (_json.cpython-39-darwin.so)",
+          "weight_ms": 49.0,
+          "percent": 19.52191235059761
+        }
+      ],
+      "leaf_modules": [
+        {
+          "name": "Python3",
+          "weight_ms": 201.0,
+          "percent": 80.0796812749004
+        },
+        {
+          "name": "_json.cpython-39-darwin.so",
+          "weight_ms": 16.0,
+          "percent": 6.374501992031872
+        },
+        {
+          "name": "_multiarray_umath.cpython-39-darwin.so",
+          "weight_ms": 14.0,
+          "percent": 5.577689243027889
+        },
+        {
+          "name": "libsystem_platform.dylib",
+          "weight_ms": 13.0,
+          "percent": 5.179282868525896
+        },
+        {
+          "name": "_accelerate.abi3.so",
+          "weight_ms": 3.0,
+          "percent": 1.1952191235059761
+        },
+        {
+          "name": "libsystem_kernel.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.398406374501992
+        },
+        {
+          "name": "libsystem_m.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.398406374501992
+        },
+        {
+          "name": "libBLAS.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.398406374501992
+        },
+        {
+          "name": "libsystem_malloc.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.398406374501992
+        }
+      ],
+      "stack_regions": [
+        {
+          "name": "Python interpreter/native extensions",
+          "weight_ms": 214.0,
+          "percent": 85.2589641434263
+        },
+        {
+          "name": "NumPy",
+          "weight_ms": 19.0,
+          "percent": 7.569721115537849
+        },
+        {
+          "name": "Python JSON extension",
+          "weight_ms": 16.0,
+          "percent": 6.374501992031872
+        },
+        {
+          "name": "System I/O",
+          "weight_ms": 1.0,
+          "percent": 0.398406374501992
+        },
+        {
+          "name": "Other BLAS/Accelerate",
+          "weight_ms": 1.0,
+          "percent": 0.398406374501992
+        }
+      ],
+      "sampled_threads": [
+        {
+          "name": "Main Thread (0x3c92c) (Python, pid: 43272)",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        }
+      ],
+      "cores": [
+        {
+          "name": "CPU 7 (P Core)",
+          "weight_ms": 66.0,
+          "percent": 26.294820717131476
+        },
+        {
+          "name": "CPU 8 (P Core)",
+          "weight_ms": 66.0,
+          "percent": 26.294820717131476
+        },
+        {
+          "name": "CPU 9 (P Core)",
+          "weight_ms": 62.0,
+          "percent": 24.701195219123505
+        },
+        {
+          "name": "CPU 6 (P Core)",
+          "weight_ms": 57.0,
+          "percent": 22.709163346613547
+        }
+      ],
+      "thread_states": [
+        {
+          "name": "Running",
+          "weight_ms": 251.0,
+          "percent": 100.0
+        }
+      ]
+    },
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 8,
+      "start_ns": 1797971668657629000,
+      "stop_ns": 1797971669309905000,
+      "calls": 242,
+      "wall_seconds": 0.6522795000000001,
+      "mean_seconds": 0.0026953698347107445,
+      "parent_cpu_seconds": 0.23044181200000002,
+      "worker_cpu_seconds": 2.08332352,
+      "last_metadata": {
+        "requested_method": "statevector",
+        "execution_mode": "terminal_sampling",
+        "state_bytes": 524288,
+        "compilation_seconds": 8.667e-06,
+        "execution_seconds": 0.001515875,
+        "precision": "f32",
+        "threads": 8,
+        "blas_backend": "native",
+        "blas_blocks": 0,
+        "selected_method": "statevector"
+      },
+      "trim_per_boundary_ms": 12.0,
+      "boundary_rows_excluded": 9,
+      "rows": 222,
+      "rows_with_stack": 222,
+      "weight_ms": 222.0,
+      "exclusive_frames": [
+        {
+          "name": "0x1027e2a8c (Python3)",
+          "weight_ms": 16.0,
+          "percent": 7.207207207207207
+        },
+        {
+          "name": "_Py_dg_dtoa (Python3)",
+          "weight_ms": 16.0,
+          "percent": 7.207207207207207
+        },
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 15.0,
+          "percent": 6.756756756756757
+        },
+        {
+          "name": "PyLong_FromString (Python3)",
+          "weight_ms": 11.0,
+          "percent": 4.954954954954955
+        },
+        {
+          "name": "0x10779a3f8 (_json.cpython-39-darwin.so)",
+          "weight_ms": 8.0,
+          "percent": 3.6036036036036037
+        },
+        {
+          "name": "0x1027e15d4 (Python3)",
+          "weight_ms": 8.0,
+          "percent": 3.6036036036036037
+        },
+        {
+          "name": "0x1028d8c40 (Python3)",
+          "weight_ms": 7.0,
+          "percent": 3.1531531531531534
+        },
+        {
+          "name": "0x1028bc9f8 (Python3)",
+          "weight_ms": 5.0,
+          "percent": 2.2522522522522523
+        },
+        {
+          "name": "0x10288711c (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.8018018018018018
+        },
+        {
+          "name": "PyDict_SetDefault (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.8018018018018018
+        },
+        {
+          "name": "0x1028d6b3c (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.8018018018018018
+        },
+        {
+          "name": "0x1027e06ec (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.8018018018018018
+        },
+        {
+          "name": "0x1028d8e34 (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.8018018018018018
+        },
+        {
+          "name": "_Py_CheckFunctionResult (Python3)",
+          "weight_ms": 4.0,
+          "percent": 1.8018018018018018
+        },
+        {
+          "name": "0x10293cae4 (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.3513513513513513
+        },
+        {
+          "name": "PyOS_double_to_string (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.3513513513513513
+        },
+        {
+          "name": "0x1027e777c (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.3513513513513513
+        },
+        {
+          "name": "_PyTrash_begin (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.3513513513513513
+        },
+        {
+          "name": "PyObject_IS_GC (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.3513513513513513
+        },
+        {
+          "name": "PyObject_Hash (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.3513513513513513
+        },
+        {
+          "name": "0x1027fa420 (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.3513513513513513
+        },
+        {
+          "name": "0x10280cbe8 (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.3513513513513513
+        },
+        {
+          "name": "0x1027d7308 (Python3)",
+          "weight_ms": 3.0,
+          "percent": 1.3513513513513513
+        },
+        {
+          "name": "PyDict_SetItem (Python3)",
+          "weight_ms": 2.0,
+          "percent": 0.9009009009009009
+        },
+        {
+          "name": "_platform_memset (libsystem_platform.dylib)",
+          "weight_ms": 2.0,
+          "percent": 0.9009009009009009
+        }
+      ],
+      "inclusive_frames": [
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "Py_RunMain (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1027ada18 (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "Py_BytesMain (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x10288711c (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1028c40d0 (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1028c42c0 (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "PyEval_EvalCode (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x1028e0180 (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "start (dyld)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "PyRun_SimpleFileExFlags (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "0x102887620 (Python3)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        },
+        {
+          "name": "PyVectorcall_Call (Python3)",
+          "weight_ms": 221.0,
+          "percent": 99.54954954954955
+        },
+        {
+          "name": "_PyFunction_Vectorcall (Python3)",
+          "weight_ms": 221.0,
+          "percent": 99.54954954954955
+        },
+        {
+          "name": "0x1027afbfc (Python3)",
+          "weight_ms": 221.0,
+          "percent": 99.54954954954955
+        },
+        {
+          "name": "_PyObject_MakeTpCall (Python3)",
+          "weight_ms": 117.0,
+          "percent": 52.7027027027027
+        },
+        {
+          "name": "0x10779ceb4 (_json.cpython-39-darwin.so)",
+          "weight_ms": 60.0,
+          "percent": 27.027027027027028
+        },
+        {
+          "name": "0x10779d308 (_json.cpython-39-darwin.so)",
+          "weight_ms": 55.0,
+          "percent": 24.774774774774773
+        },
+        {
+          "name": "0x10779d938 (_json.cpython-39-darwin.so)",
+          "weight_ms": 55.0,
+          "percent": 24.774774774774773
+        },
+        {
+          "name": "0x10779dc18 (_json.cpython-39-darwin.so)",
+          "weight_ms": 55.0,
+          "percent": 24.774774774774773
+        },
+        {
+          "name": "0x10779b114 (_json.cpython-39-darwin.so)",
+          "weight_ms": 41.0,
+          "percent": 18.46846846846847
+        },
+        {
+          "name": "0x10779accc (_json.cpython-39-darwin.so)",
+          "weight_ms": 41.0,
+          "percent": 18.46846846846847
+        },
+        {
+          "name": "0x10779c100 (_json.cpython-39-darwin.so)",
+          "weight_ms": 41.0,
+          "percent": 18.46846846846847
+        },
+        {
+          "name": "0x1027c5418 (Python3)",
+          "weight_ms": 40.0,
+          "percent": 18.01801801801802
+        },
+        {
+          "name": "PyOS_double_to_string (Python3)",
+          "weight_ms": 37.0,
+          "percent": 16.666666666666668
+        }
+      ],
+      "leaf_modules": [
+        {
+          "name": "Python3",
+          "weight_ms": 185.0,
+          "percent": 83.33333333333333
+        },
+        {
+          "name": "_multiarray_umath.cpython-39-darwin.so",
+          "weight_ms": 12.0,
+          "percent": 5.405405405405405
+        },
+        {
+          "name": "_json.cpython-39-darwin.so",
+          "weight_ms": 11.0,
+          "percent": 4.954954954954955
+        },
+        {
+          "name": "libsystem_malloc.dylib",
+          "weight_ms": 5.0,
+          "percent": 2.2522522522522523
+        },
+        {
+          "name": "libsystem_kernel.dylib",
+          "weight_ms": 4.0,
+          "percent": 1.8018018018018018
+        },
+        {
+          "name": "libsystem_platform.dylib",
+          "weight_ms": 4.0,
+          "percent": 1.8018018018018018
+        },
+        {
+          "name": "libsystem_m.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.45045045045045046
+        }
+      ],
+      "stack_regions": [
+        {
+          "name": "Python interpreter/native extensions",
+          "weight_ms": 194.0,
+          "percent": 87.38738738738739
+        },
+        {
+          "name": "NumPy",
+          "weight_ms": 14.0,
+          "percent": 6.306306306306307
+        },
+        {
+          "name": "Python JSON extension",
+          "weight_ms": 11.0,
+          "percent": 4.954954954954955
+        },
+        {
+          "name": "System I/O",
+          "weight_ms": 3.0,
+          "percent": 1.3513513513513513
+        }
+      ],
+      "sampled_threads": [
+        {
+          "name": "Main Thread (0x3c92c) (Python, pid: 43272)",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        }
+      ],
+      "cores": [
+        {
+          "name": "CPU 8 (P Core)",
+          "weight_ms": 59.0,
+          "percent": 26.576576576576578
+        },
+        {
+          "name": "CPU 6 (P Core)",
+          "weight_ms": 55.0,
+          "percent": 24.774774774774773
+        },
+        {
+          "name": "CPU 9 (P Core)",
+          "weight_ms": 54.0,
+          "percent": 24.324324324324323
+        },
+        {
+          "name": "CPU 7 (P Core)",
+          "weight_ms": 54.0,
+          "percent": 24.324324324324323
+        }
+      ],
+      "thread_states": [
+        {
+          "name": "Running",
+          "weight_ms": 222.0,
+          "percent": 100.0
+        }
+      ]
+    }
+  ]
+}

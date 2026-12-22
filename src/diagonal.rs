@@ -296,6 +296,11 @@ impl ParityPhaseBatch {
         let cross_wires: Vec<_> = (TABLE_BITS..n)
             .filter(|wire| cross_mask & (1 << wire) != 0)
             .collect();
+        let mut terms_by_bit: [Vec<PhaseTerm>; TABLE_BITS] = Default::default();
+        for term in local {
+            let bit = (term.mask & low_mask).ilog2() as usize;
+            terms_by_bit[bit].push(term);
+        }
         let mut tables = vec![C::ONE; tile << cross_wires.len()];
         for (pattern, table) in tables.chunks_exact_mut(tile).enumerate() {
             let base = cross_wires
@@ -304,9 +309,17 @@ impl ParityPhaseBatch {
                 .fold(0, |base, (bit, &wire)| {
                     base | (((pattern >> bit) & 1) << wire)
                 });
-            for term in &local {
-                for (index, phase) in table.iter_mut().enumerate() {
-                    *phase *= term.at(base | index);
+            // Phases from lower wires repeat in both halves. Extend the prefix
+            // once per wire and apply only terms that depend on that new bit.
+            for (bit, terms) in terms_by_bit.iter().take(n.min(TABLE_BITS)).enumerate() {
+                let stride = 1 << bit;
+                let (low, high) = table[..2 * stride].split_at_mut(stride);
+                high.copy_from_slice(low);
+                for term in terms {
+                    for (index, (lo, hi)) in low.iter_mut().zip(high.iter_mut()).enumerate() {
+                        *lo *= term.at(base | index);
+                        *hi *= term.at(base | stride | index);
+                    }
                 }
             }
         }

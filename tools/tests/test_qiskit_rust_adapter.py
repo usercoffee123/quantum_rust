@@ -18,6 +18,52 @@ HAVE_RUST = (adapter.ROOT / "target/release/statevector").exists()
 
 @unittest.skipUnless(HAS_QISKIT, "requires Qiskit")
 class UnitaryLoweringTests(unittest.TestCase):
+    def test_rzz_lowers_without_transpilation_and_preserves_bind_index(self):
+        from unittest.mock import patch
+
+        from qiskit import QuantumCircuit
+        from qiskit.circuit import Parameter
+
+        angle = Parameter("angle")
+        circuit = QuantumCircuit(3, global_phase=0.37)
+        circuit.h(1)
+        circuit.rzz(2 * angle, 2, 0)
+        circuit.rzz(-0.81, 0, 2)
+        expressions = {}
+        with patch("qiskit.transpile", side_effect=AssertionError("RZZ does not need transpilation")):
+            program = adapter.to_program(circuit, _angle_expressions=expressions)
+
+        self.assertEqual(program["global_phase"], 0.37)
+        self.assertEqual(expressions, {2: 2 * angle})
+        self.assertEqual([item["gate"] for item in program["instructions"]], [
+            {"gate": "h", "target": 1},
+            {"gate": "cx", "control": 2, "target": 0},
+            {"gate": "rz", "target": 0, "theta": 0.0},
+            {"gate": "cx", "control": 2, "target": 0},
+            {"gate": "cx", "control": 0, "target": 2},
+            {"gate": "rz", "target": 2, "theta": -0.81},
+            {"gate": "cx", "control": 0, "target": 2},
+        ])
+
+    @unittest.skipUnless(HAS_AER, "requires Aer noise instructions")
+    def test_rzz_keeps_labeled_noise_after_its_basis_gates(self):
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import RZZGate
+        from qiskit_aer.noise import NoiseModel, pauli_error
+
+        circuit = QuantumCircuit(3)
+        circuit.append(RZZGate(0.24, label="cz"), [2, 0])
+        noise = NoiseModel()
+        noise.add_quantum_error(pauli_error([("XI", 1.0)]), "cz", [2, 0])
+        program = adapter.to_program(circuit, noise_model=noise)
+
+        self.assertEqual([item["op"] for item in program["instructions"]],
+                         ["gate", "gate", "gate", "channel"])
+        self.assertEqual(program["instructions"][-1]["channel"], {
+            "kind": "pauli_pair", "targets": [2, 0],
+            "terms": [{"pauli": "XI", "probability": 1.0}],
+        })
+
     def test_unchecked_unitary_validation_reports_instruction_position(self):
         import numpy as np
         from qiskit import QuantumCircuit
@@ -39,19 +85,75 @@ class UnitaryLoweringTests(unittest.TestCase):
                                             f"instruction 1 .*unitary.*{reason}"):
                     adapter.to_program(circuit)
 
+    def test_noiseless_unitary_validation_and_strided_matrix_serialization(self):
+        from unittest.mock import patch
+
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.circuit.library import UnitaryGate
+
+        matrix = np.diag([1, 1j, -1, -1j])[:, ::-1]
+        self.assertFalse(matrix.flags.c_contiguous)
+        pairs = np.asarray(adapter._Lower.matrix_pairs(matrix))
+        np.testing.assert_array_equal(pairs[..., 0] + 1j * pairs[..., 1], matrix)
+
+        def lower_with_error(error):
+            scaled = matrix.copy()
+            scaled[:, 0] *= np.sqrt(1 + error)
+            circuit = QuantumCircuit(2)
+            circuit.append(UnitaryGate(scaled, check_input=False, num_qubits=2), [1, 0])
+            return adapter.to_program(circuit)
+
+        with patch("qiskit.circuit.library.standard_gates.get_standard_gate_name_mapping",
+                   side_effect=AssertionError("noiseless lowering does not use the noise gate mapping")):
+            self.assertEqual(lower_with_error(0.5e-6)["instructions"][0]["gate"]["targets"], [1, 0])
+            with self.assertRaisesRegex(adapter.UnsupportedInstruction, "matrix must be unitary"):
+                lower_with_error(1.5e-6)
+
     def test_reject_synthesis_that_changes_a_unitary(self):
         from unittest.mock import patch
 
         from qiskit import QuantumCircuit
         from qiskit.quantum_info import random_unitary
 
-        circuit = QuantumCircuit(2)
+        circuit = QuantumCircuit(3)
         circuit.h(0)
-        circuit.unitary(random_unitary(4, seed=21), [1, 0])
-        with patch("qiskit.transpile", return_value=QuantumCircuit(2)):
+        circuit.unitary(random_unitary(8, seed=21), [1, 0, 2])
+        with patch("qiskit.transpile", return_value=QuantumCircuit(3)):
             with self.assertRaisesRegex(adapter.UnsupportedInstruction,
                                         "instruction 1 .*unitary.*transpilation did not preserve"):
                 adapter.to_program(circuit)
+
+    def test_native_two_qubit_matrix_preserves_order_in_each_engine(self):
+        import numpy as np
+        from qiskit import QuantumCircuit
+        from qiskit.quantum_info import Pauli, Statevector, random_unitary
+
+        circuit = QuantumCircuit(4)
+        circuit.ry(0.47, 3)
+        circuit.h(0)
+        circuit.unitary(random_unitary(4, seed=21), [3, 0])
+        circuit.unitary(random_unitary(4, seed=22), [1, 3])
+        program = adapter.to_program(circuit)
+        native = [item["gate"] for item in program["instructions"] if item["gate"]["gate"] == "unitary2"]
+        self.assertEqual([gate["targets"] for gate in native], [[3, 0], [1, 3]])
+        statevector = Statevector.from_instruction(circuit)
+        expected = statevector.data
+        methods = (("statevector", "statevector", expected),
+                   ("density_matrix", "density_matrix", np.outer(expected, expected.conj())))
+        for method, kind, state in methods:
+            with self.subTest(method=method):
+                result = adapter.simulate(circuit, method=method, results=[{
+                    "label": "value", "query": {"kind": kind},
+                }])
+                pairs = np.asarray(result["results"]["value"])
+                np.testing.assert_allclose(pairs[..., 0] + 1j * pairs[..., 1], state, atol=1e-11, rtol=0)
+        labels = ("YIXZ", "ZIYX")
+        result = adapter.simulate(circuit, method="matrix_product_state", shots=4,
+                                  estimates=[{"label": label, "terms": [{"pauli": label}]} for label in labels])
+        for label in labels:
+            self.assertAlmostEqual(result["estimates"][label]["mean"],
+                                   statevector.expectation_value(Pauli(label)), places=11)
 
     def test_direct_executor_options_match_the_mapping_form(self):
         from qiskit import QuantumCircuit

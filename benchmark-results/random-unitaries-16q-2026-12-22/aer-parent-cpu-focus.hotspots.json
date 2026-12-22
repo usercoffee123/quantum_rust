@@ -1,0 +1,1464 @@
+{
+  "label": "aer-parent-cpu-focus",
+  "engine": "aer",
+  "target_pid": 43298,
+  "trace_start_ns": 1797971676133000000,
+  "pid_rows": 10744,
+  "outside_window_rows": 1674,
+  "windows": [
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 2,
+      "start_ns": 1797971677082516000,
+      "stop_ns": 1797971677733342000,
+      "calls": 198,
+      "wall_seconds": 0.6508276660000001,
+      "mean_seconds": 0.0032870084141414144,
+      "parent_cpu_seconds": 1.300615004,
+      "worker_cpu_seconds": 0.0,
+      "last_metadata": {
+        "num_bind_params": 1,
+        "runtime_parameter_bind": false,
+        "parallel_state_update": 2,
+        "parallel_shots": 1,
+        "sample_measure_time": 0.000706833,
+        "noise": "ideal",
+        "batched_shots_optimization": false,
+        "remapped_qubits": false,
+        "active_input_qubits": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "device": "CPU",
+        "time_taken": 0.00298575,
+        "measure_sampling": true,
+        "num_clbits": 16,
+        "max_memory_mb": 3200,
+        "input_qubit_map": [],
+        "num_qubits": 16,
+        "method": "statevector",
+        "required_memory_mb": 1,
+        "fusion": {
+          "enabled": true,
+          "threshold": 14,
+          "time_taken": 2.1792e-05,
+          "parallelization": 1,
+          "applied": true,
+          "max_fused_qubits": 5,
+          "cost_factor": 1.8,
+          "method": "unitary"
+        }
+      },
+      "trim_per_boundary_ms": 12.0,
+      "boundary_rows_excluded": 48,
+      "rows": 1251,
+      "rows_with_stack": 1251,
+      "weight_ms": 1251.0,
+      "exclusive_frames": [
+        {
+          "name": "void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)::operator()(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 709.0,
+          "percent": 56.67466027178257
+        },
+        {
+          "name": "AER::QV::QubitVector<float>::sample_measure(std::__1::vector<double, std::__1::allocator<double>> const&) const (.omp_outlined.898) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 194.0,
+          "percent": 15.507593924860112
+        },
+        {
+          "name": "kmp_flag_64<false, true>::wait(kmp_info*, int, void*) (libomp.dylib)",
+          "weight_ms": 76.0,
+          "percent": 6.075139888089528
+        },
+        {
+          "name": "void AER::QV::apply_lambda<void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul>, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>>>(unsigned long, unsigned long, unsigned long, unsigned long long, void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) (.omp_outlined) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 18.0,
+          "percent": 1.4388489208633093
+        },
+        {
+          "name": "void AER::CircuitExecutor::Executor<AER::Statevector::State<AER::QV::QubitVector<float>>>::measure_sampler<std::__1::__wrap_iter<AER::Operations::Op const*>>(std::__1::__wrap_iter<AER::Operations::Op const*>, std::__1::__wrap_iter<AER::Operations::Op const*>, unsigned long long, AER::Statevector::State<AER::QV::QubitVector<float>>&, AER::ExperimentResult&, AER::RngEngine&) const::'lambda'(long long)::operator()(long long) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 17.0,
+          "percent": 1.3589128697042365
+        },
+        {
+          "name": "AER::SampleVector::map(AER::SampleVector const&, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>>) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 16.0,
+          "percent": 1.2789768185451638
+        },
+        {
+          "name": "_platform_memmove (libsystem_platform.dylib)",
+          "weight_ms": 15.0,
+          "percent": 1.1990407673860912
+        },
+        {
+          "name": "std::__1::to_string(unsigned long long) (libc++.1.dylib)",
+          "weight_ms": 13.0,
+          "percent": 1.0391686650679457
+        },
+        {
+          "name": "_xzm_free_main (libsystem_malloc.dylib)",
+          "weight_ms": 12.0,
+          "percent": 0.9592326139088729
+        },
+        {
+          "name": "swtch_pri (libsystem_kernel.dylib)",
+          "weight_ms": 12.0,
+          "percent": 0.9592326139088729
+        },
+        {
+          "name": "_xzm_xzone_malloc_tiny (libsystem_malloc.dylib)",
+          "weight_ms": 12.0,
+          "percent": 0.9592326139088729
+        },
+        {
+          "name": "AER::QV::QubitVector<float>::probability(unsigned long long) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 12.0,
+          "percent": 0.9592326139088729
+        },
+        {
+          "name": "std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>::__init_internal_buffer[abi:nqe220106](unsigned long) (libc++.1.dylib)",
+          "weight_ms": 11.0,
+          "percent": 0.8792965627498002
+        },
+        {
+          "name": "std::__1::pair<std::__1::__hash_iterator<std::__1::__hash_node<std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, void*>*>, bool> std::__1::__hash_table<std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, std::__1::__unordered_map_hasher<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, std::__1::hash<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, std::__1::equal_to<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, true>, std::__1::__unordered_map_equal<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, std::__1::equal_to<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, std::__1::hash<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, true>, std::__1::allocator<std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>>>::__emplace_unique_key_args<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, std::__1::piecewise_construct_t const&, std::__1::tuple<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> const&>, std::__1::tuple<>>(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> const&, std::__1::piecewise_construct_t const&, std::__1::tuple<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> const&>&&, std::__1::tuple<>&&) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 9.0,
+          "percent": 0.7194244604316546
+        },
+        {
+          "name": "<deduplicated_symbol> (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 7.0,
+          "percent": 0.5595523581135092
+        },
+        {
+          "name": "strtoull_l (libsystem_c.dylib)",
+          "weight_ms": 7.0,
+          "percent": 0.5595523581135092
+        },
+        {
+          "name": "mach_absolute_time (libsystem_kernel.dylib)",
+          "weight_ms": 5.0,
+          "percent": 0.3996802557953637
+        },
+        {
+          "name": "std::__1::__itoa::__base_10_u32[abi:nqe220106](char*, unsigned int) (libc++.1.dylib)",
+          "weight_ms": 5.0,
+          "percent": 0.3996802557953637
+        },
+        {
+          "name": "std::__1::locale::id::__get() (libc++.1.dylib)",
+          "weight_ms": 5.0,
+          "percent": 0.3996802557953637
+        },
+        {
+          "name": "DYLD-STUB$$std::__1::to_string(unsigned long long) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 4.0,
+          "percent": 0.31974420463629094
+        },
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 4.0,
+          "percent": 0.31974420463629094
+        },
+        {
+          "name": "0x102fcd5d4 (Python3)",
+          "weight_ms": 3.0,
+          "percent": 0.23980815347721823
+        },
+        {
+          "name": "__psynch_cvwait (libsystem_kernel.dylib)",
+          "weight_ms": 3.0,
+          "percent": 0.23980815347721823
+        },
+        {
+          "name": "std::__1::ostreambuf_iterator<char, std::__1::char_traits<char>> std::__1::__pad_and_output[abi:nqe220106]<char, std::__1::char_traits<char>>(std::__1::ostreambuf_iterator<char, std::__1::char_traits<char>>, char const*, char const*, char const*, std::__1::ios_base&, char) (libc++.1.dylib)",
+          "weight_ms": 3.0,
+          "percent": 0.23980815347721823
+        },
+        {
+          "name": "AER::QV::QubitVector<float>::sample_measure(std::__1::vector<double, std::__1::allocator<double>> const&) const (.omp_outlined.897) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 2.0,
+          "percent": 0.15987210231814547
+        }
+      ],
+      "inclusive_frames": [
+        {
+          "name": "_pthread_start (libsystem_pthread.dylib)",
+          "weight_ms": 1244.0,
+          "percent": 99.4404476418865
+        },
+        {
+          "name": "thread_start (libsystem_pthread.dylib)",
+          "weight_ms": 1244.0,
+          "percent": 99.4404476418865
+        },
+        {
+          "name": "__kmp_invoke_task_func (libomp.dylib)",
+          "weight_ms": 1085.0,
+          "percent": 86.73061550759392
+        },
+        {
+          "name": "__kmp_invoke_microtask (libomp.dylib)",
+          "weight_ms": 1085.0,
+          "percent": 86.73061550759392
+        },
+        {
+          "name": "void AER::QV::apply_lambda<void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul>, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>>>(unsigned long, unsigned long, unsigned long, unsigned long long, void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) (.omp_outlined) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 719.0,
+          "percent": 57.4740207833733
+        },
+        {
+          "name": "void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)::operator()(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 709.0,
+          "percent": 56.67466027178257
+        },
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 628.0,
+          "percent": 50.19984012789768
+        },
+        {
+          "name": "0x102f99a18 (Python3)",
+          "weight_ms": 628.0,
+          "percent": 50.19984012789768
+        },
+        {
+          "name": "0x10307311c (Python3)",
+          "weight_ms": 628.0,
+          "percent": 50.19984012789768
+        },
+        {
+          "name": "0x102f9bbfc (Python3)",
+          "weight_ms": 627.0,
+          "percent": 50.11990407673861
+        },
+        {
+          "name": "0x103073620 (Python3)",
+          "weight_ms": 624.0,
+          "percent": 49.88009592326139
+        },
+        {
+          "name": "_PyFunction_Vectorcall (Python3)",
+          "weight_ms": 624.0,
+          "percent": 49.88009592326139
+        },
+        {
+          "name": "__kmp_launch_thread (libomp.dylib)",
+          "weight_ms": 623.0,
+          "percent": 49.80015987210232
+        },
+        {
+          "name": "__kmp_launch_worker(void*) (libomp.dylib)",
+          "weight_ms": 623.0,
+          "percent": 49.80015987210232
+        },
+        {
+          "name": "0x10310d8c4 (Python3)",
+          "weight_ms": 621.0,
+          "percent": 49.64028776978417
+        },
+        {
+          "name": "0x1030bcfa4 (Python3)",
+          "weight_ms": 621.0,
+          "percent": 49.64028776978417
+        },
+        {
+          "name": "_PyObject_MakeTpCall (Python3)",
+          "weight_ms": 597.0,
+          "percent": 47.721822541966425
+        },
+        {
+          "name": "0x102fdf0ac (Python3)",
+          "weight_ms": 596.0,
+          "percent": 47.64188649080735
+        },
+        {
+          "name": "pybind11::cpp_function::dispatcher(_object*, _object*, _object*) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 596.0,
+          "percent": 47.64188649080735
+        },
+        {
+          "name": "void bind_aer_controller<pybind11::module_>(pybind11::module_)::'lambda'(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&)::operator()(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 589.0,
+          "percent": 47.082334132693845
+        },
+        {
+          "name": "void pybind11::cpp_function::initialize<void bind_aer_controller<pybind11::module_>(pybind11::module_)::'lambda'(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&), pybind11::object, ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&, pybind11::name, pybind11::is_method, pybind11::sibling>(pybind11::module_&&, pybind11::object (*)(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&), pybind11::name const&, pybind11::is_method const&, pybind11::sibling const&)::'lambda'(pybind11::detail::function_call&)::operator()(pybind11::detail::function_call&) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 589.0,
+          "percent": 47.082334132693845
+        },
+        {
+          "name": "pybind11::module_ pybind11::detail::argument_loader<ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&>::call_impl<pybind11::object, void bind_aer_controller<pybind11::module_>(pybind11::module_)::'lambda'(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&)&, 0ul, 1ul, 2ul, 3ul, pybind11::detail::void_type>(void bind_aer_controller<pybind11::module_>(pybind11::module_)::'lambda'(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&)&, std::__1::integer_sequence<unsigned long, 0ul, 1ul, 2ul, 3ul>, pybind11::detail::void_type&&) && (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 589.0,
+          "percent": 47.082334132693845
+        },
+        {
+          "name": "void pybind11::cpp_function::initialize<void bind_aer_controller<pybind11::module_>(pybind11::module_)::'lambda'(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&), pybind11::object, ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&, pybind11::name, pybind11::is_method, pybind11::sibling>(pybind11::module_&&, pybind11::object (*)(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&), pybind11::name const&, pybind11::is_method const&, pybind11::sibling const&)::'lambda'(pybind11::detail::function_call&)::__invoke(pybind11::detail::function_call&) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 589.0,
+          "percent": 47.082334132693845
+        },
+        {
+          "name": "AER::Result AER::controller_execute<AER::Controller>(std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, AER::Noise::NoiseModel&, AER::Config&) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 573.0,
+          "percent": 45.803357314148684
+        },
+        {
+          "name": "AER::Controller::execute(std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, AER::Noise::NoiseModel&, AER::Config const&) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 572.0,
+          "percent": 45.72342126298961
+        }
+      ],
+      "leaf_modules": [
+        {
+          "name": "controller_wrappers.cpython-39-darwin.so",
+          "weight_ms": 1011.0,
+          "percent": 80.81534772182255
+        },
+        {
+          "name": "libomp.dylib",
+          "weight_ms": 78.0,
+          "percent": 6.235011990407674
+        },
+        {
+          "name": "libc++.1.dylib",
+          "weight_ms": 47.0,
+          "percent": 3.7569944044764187
+        },
+        {
+          "name": "Python3",
+          "weight_ms": 35.0,
+          "percent": 2.797761790567546
+        },
+        {
+          "name": "libsystem_malloc.dylib",
+          "weight_ms": 29.0,
+          "percent": 2.3181454836131095
+        },
+        {
+          "name": "libsystem_kernel.dylib",
+          "weight_ms": 22.0,
+          "percent": 1.7585931254996003
+        },
+        {
+          "name": "libsystem_platform.dylib",
+          "weight_ms": 16.0,
+          "percent": 1.2789768185451638
+        },
+        {
+          "name": "libsystem_c.dylib",
+          "weight_ms": 7.0,
+          "percent": 0.5595523581135092
+        },
+        {
+          "name": "unknown module",
+          "weight_ms": 2.0,
+          "percent": 0.15987210231814547
+        },
+        {
+          "name": "_accelerate.abi3.so",
+          "weight_ms": 2.0,
+          "percent": 0.15987210231814547
+        },
+        {
+          "name": "libsystem_pthread.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.07993605115907274
+        },
+        {
+          "name": "libc++abi.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.07993605115907274
+        }
+      ],
+      "stack_regions": [
+        {
+          "name": "Aer C++",
+          "weight_ms": 1115.0,
+          "percent": 89.12869704236611
+        },
+        {
+          "name": "Aer OpenMP runtime",
+          "weight_ms": 92.0,
+          "percent": 7.354116706634692
+        },
+        {
+          "name": "Python interpreter/native extensions",
+          "weight_ms": 44.0,
+          "percent": 3.5171862509992007
+        }
+      ],
+      "sampled_threads": [
+        {
+          "name": "Python (0x3cec9) (Python, pid: 43298)",
+          "weight_ms": 623.0,
+          "percent": 49.80015987210232
+        },
+        {
+          "name": "Python (0x3cc3d) (Python, pid: 43298)",
+          "weight_ms": 621.0,
+          "percent": 49.64028776978417
+        },
+        {
+          "name": "Main Thread (0x3cc3c) (Python, pid: 43298)",
+          "weight_ms": 7.0,
+          "percent": 0.5595523581135092
+        }
+      ],
+      "cores": [
+        {
+          "name": "CPU 6 (P Core)",
+          "weight_ms": 340.0,
+          "percent": 27.17825739408473
+        },
+        {
+          "name": "CPU 7 (P Core)",
+          "weight_ms": 318.0,
+          "percent": 25.41966426858513
+        },
+        {
+          "name": "CPU 9 (P Core)",
+          "weight_ms": 314.0,
+          "percent": 25.09992006394884
+        },
+        {
+          "name": "CPU 8 (P Core)",
+          "weight_ms": 278.0,
+          "percent": 22.22222222222222
+        },
+        {
+          "name": "CPU 0 (E Core)",
+          "weight_ms": 1.0,
+          "percent": 0.07993605115907274
+        }
+      ],
+      "thread_states": [
+        {
+          "name": "Running",
+          "weight_ms": 1251.0,
+          "percent": 100.0
+        }
+      ]
+    },
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 4,
+      "start_ns": 1797971677765482000,
+      "stop_ns": 1797971678418450000,
+      "calls": 229,
+      "wall_seconds": 0.6529713340000001,
+      "mean_seconds": 0.002851403205240175,
+      "parent_cpu_seconds": 2.5981349839999996,
+      "worker_cpu_seconds": 0.0,
+      "last_metadata": {
+        "num_bind_params": 1,
+        "runtime_parameter_bind": false,
+        "parallel_state_update": 4,
+        "parallel_shots": 1,
+        "sample_measure_time": 0.000600292,
+        "noise": "ideal",
+        "batched_shots_optimization": false,
+        "remapped_qubits": false,
+        "active_input_qubits": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "device": "CPU",
+        "time_taken": 0.003068334,
+        "measure_sampling": true,
+        "num_clbits": 16,
+        "max_memory_mb": 3200,
+        "input_qubit_map": [],
+        "num_qubits": 16,
+        "method": "statevector",
+        "required_memory_mb": 1,
+        "fusion": {
+          "enabled": true,
+          "threshold": 14,
+          "time_taken": 2.4083e-05,
+          "parallelization": 1,
+          "applied": true,
+          "max_fused_qubits": 5,
+          "cost_factor": 1.8,
+          "method": "unitary"
+        }
+      },
+      "trim_per_boundary_ms": 12.0,
+      "boundary_rows_excluded": 96,
+      "rows": 2494,
+      "rows_with_stack": 2494,
+      "weight_ms": 2494.0,
+      "exclusive_frames": [
+        {
+          "name": "void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)::operator()(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 1000.0,
+          "percent": 40.0962309542903
+        },
+        {
+          "name": "kmp_flag_64<false, true>::wait(kmp_info*, int, void*) (libomp.dylib)",
+          "weight_ms": 505.0,
+          "percent": 20.248596631916598
+        },
+        {
+          "name": "AER::QV::QubitVector<float>::sample_measure(std::__1::vector<double, std::__1::allocator<double>> const&) const (.omp_outlined.898) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 272.0,
+          "percent": 10.90617481956696
+        },
+        {
+          "name": "swtch_pri (libsystem_kernel.dylib)",
+          "weight_ms": 235.0,
+          "percent": 9.422614274258219
+        },
+        {
+          "name": "_xzm_free_main (libsystem_malloc.dylib)",
+          "weight_ms": 109.0,
+          "percent": 4.370489174017642
+        },
+        {
+          "name": "_xzm_xzone_malloc_tiny (libsystem_malloc.dylib)",
+          "weight_ms": 45.0,
+          "percent": 1.8043303929430634
+        },
+        {
+          "name": "void AER::QV::apply_lambda<void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul>, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>>>(unsigned long, unsigned long, unsigned long, unsigned long long, void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) (.omp_outlined) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 34.0,
+          "percent": 1.36327185244587
+        },
+        {
+          "name": "AER::SampleVector::map(AER::SampleVector const&, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>>) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 33.0,
+          "percent": 1.3231756214915797
+        },
+        {
+          "name": "void AER::CircuitExecutor::Executor<AER::Statevector::State<AER::QV::QubitVector<float>>>::measure_sampler<std::__1::__wrap_iter<AER::Operations::Op const*>>(std::__1::__wrap_iter<AER::Operations::Op const*>, std::__1::__wrap_iter<AER::Operations::Op const*>, unsigned long long, AER::Statevector::State<AER::QV::QubitVector<float>>&, AER::ExperimentResult&, AER::RngEngine&) const::'lambda'(long long)::operator()(long long) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 23.0,
+          "percent": 0.9222133119486768
+        },
+        {
+          "name": "mach_absolute_time (libsystem_kernel.dylib)",
+          "weight_ms": 22.0,
+          "percent": 0.8821170809943866
+        },
+        {
+          "name": "_platform_memmove (libsystem_platform.dylib)",
+          "weight_ms": 14.0,
+          "percent": 0.5613472333600642
+        },
+        {
+          "name": "AER::QV::QubitVector<float>::probability(unsigned long long) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 11.0,
+          "percent": 0.4410585404971933
+        },
+        {
+          "name": "std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>::__init_internal_buffer[abi:nqe220106](unsigned long) (libc++.1.dylib)",
+          "weight_ms": 10.0,
+          "percent": 0.40096230954290296
+        },
+        {
+          "name": "AER::DataMap<AER::AccumData, unsigned long long, 2ul>::combine(AER::DataMap<AER::AccumData, unsigned long long, 2ul>&&) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 10.0,
+          "percent": 0.40096230954290296
+        },
+        {
+          "name": "<deduplicated_symbol> (libsystem_malloc.dylib)",
+          "weight_ms": 9.0,
+          "percent": 0.3608660785886127
+        },
+        {
+          "name": "<deduplicated_symbol> (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 8.0,
+          "percent": 0.32076984763432237
+        },
+        {
+          "name": "0x102fcea8c (Python3)",
+          "weight_ms": 7.0,
+          "percent": 0.2806736166800321
+        },
+        {
+          "name": "std::__1::to_string(unsigned long long) (libc++.1.dylib)",
+          "weight_ms": 7.0,
+          "percent": 0.2806736166800321
+        },
+        {
+          "name": "strtoull_l (libsystem_c.dylib)",
+          "weight_ms": 6.0,
+          "percent": 0.24057738572574178
+        },
+        {
+          "name": "std::__1::pair<std::__1::__hash_iterator<std::__1::__hash_node<std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, void*>*>, bool> std::__1::__hash_table<std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, std::__1::__unordered_map_hasher<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, std::__1::hash<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, std::__1::equal_to<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, true>, std::__1::__unordered_map_equal<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, std::__1::equal_to<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, std::__1::hash<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, true>, std::__1::allocator<std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>>>::__emplace_unique_key_args<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, std::__1::piecewise_construct_t const&, std::__1::tuple<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> const&>, std::__1::tuple<>>(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> const&, std::__1::piecewise_construct_t const&, std::__1::tuple<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> const&>&&, std::__1::tuple<>&&) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 5.0,
+          "percent": 0.20048115477145148
+        },
+        {
+          "name": "0x1030a89f8 (Python3)",
+          "weight_ms": 4.0,
+          "percent": 0.16038492381716118
+        },
+        {
+          "name": "_free (libsystem_malloc.dylib)",
+          "weight_ms": 4.0,
+          "percent": 0.16038492381716118
+        },
+        {
+          "name": "std::__1::__murmur2_or_cityhash<unsigned long, 64ul>::operator()[abi:ne190102](void const*, unsigned long) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 4.0,
+          "percent": 0.16038492381716118
+        },
+        {
+          "name": "_platform_memset (libsystem_platform.dylib)",
+          "weight_ms": 4.0,
+          "percent": 0.16038492381716118
+        },
+        {
+          "name": "std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>>::__append(unsigned long, unsigned long long const&) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 3.0,
+          "percent": 0.12028869286287089
+        }
+      ],
+      "inclusive_frames": [
+        {
+          "name": "_pthread_start (libsystem_pthread.dylib)",
+          "weight_ms": 2490.0,
+          "percent": 99.83961507618284
+        },
+        {
+          "name": "thread_start (libsystem_pthread.dylib)",
+          "weight_ms": 2490.0,
+          "percent": 99.83961507618284
+        },
+        {
+          "name": "__kmp_invoke_task_func (libomp.dylib)",
+          "weight_ms": 1978.0,
+          "percent": 79.3103448275862
+        },
+        {
+          "name": "__kmp_invoke_microtask (libomp.dylib)",
+          "weight_ms": 1978.0,
+          "percent": 79.3103448275862
+        },
+        {
+          "name": "__kmp_launch_thread (libomp.dylib)",
+          "weight_ms": 1871.0,
+          "percent": 75.02004811547714
+        },
+        {
+          "name": "__kmp_launch_worker(void*) (libomp.dylib)",
+          "weight_ms": 1871.0,
+          "percent": 75.02004811547714
+        },
+        {
+          "name": "void AER::QV::apply_lambda<void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul>, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>>>(unsigned long, unsigned long, unsigned long, unsigned long long, void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) (.omp_outlined) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 1374.0,
+          "percent": 55.09222133119487
+        },
+        {
+          "name": "void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)::operator()(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 1000.0,
+          "percent": 40.0962309542903
+        },
+        {
+          "name": "kmp_flag_64<false, true>::wait(kmp_info*, int, void*) (libomp.dylib)",
+          "weight_ms": 751.0,
+          "percent": 30.112269446672013
+        },
+        {
+          "name": "__kmp_hyper_barrier_release(barrier_type, kmp_info*, int, int, int, void*) (libomp.dylib)",
+          "weight_ms": 628.0,
+          "percent": 25.180433039294307
+        },
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 623.0,
+          "percent": 24.979951884522855
+        },
+        {
+          "name": "0x103073620 (Python3)",
+          "weight_ms": 623.0,
+          "percent": 24.979951884522855
+        },
+        {
+          "name": "0x102f99a18 (Python3)",
+          "weight_ms": 623.0,
+          "percent": 24.979951884522855
+        },
+        {
+          "name": "0x10307311c (Python3)",
+          "weight_ms": 623.0,
+          "percent": 24.979951884522855
+        },
+        {
+          "name": "0x102f9bbfc (Python3)",
+          "weight_ms": 622.0,
+          "percent": 24.939855653568564
+        },
+        {
+          "name": "_PyFunction_Vectorcall (Python3)",
+          "weight_ms": 622.0,
+          "percent": 24.939855653568564
+        },
+        {
+          "name": "0x10310d8c4 (Python3)",
+          "weight_ms": 619.0,
+          "percent": 24.819566960705693
+        },
+        {
+          "name": "0x1030bcfa4 (Python3)",
+          "weight_ms": 619.0,
+          "percent": 24.819566960705693
+        },
+        {
+          "name": "_PyObject_MakeTpCall (Python3)",
+          "weight_ms": 586.0,
+          "percent": 23.496391339214114
+        },
+        {
+          "name": "0x102fdf0ac (Python3)",
+          "weight_ms": 585.0,
+          "percent": 23.456295108259823
+        },
+        {
+          "name": "pybind11::cpp_function::dispatcher(_object*, _object*, _object*) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 585.0,
+          "percent": 23.456295108259823
+        },
+        {
+          "name": "void pybind11::cpp_function::initialize<void bind_aer_controller<pybind11::module_>(pybind11::module_)::'lambda'(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&), pybind11::object, ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&, pybind11::name, pybind11::is_method, pybind11::sibling>(pybind11::module_&&, pybind11::object (*)(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&), pybind11::name const&, pybind11::is_method const&, pybind11::sibling const&)::'lambda'(pybind11::detail::function_call&)::operator()(pybind11::detail::function_call&) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 574.0,
+          "percent": 23.01523656776263
+        },
+        {
+          "name": "void pybind11::cpp_function::initialize<void bind_aer_controller<pybind11::module_>(pybind11::module_)::'lambda'(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&), pybind11::object, ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&, pybind11::name, pybind11::is_method, pybind11::sibling>(pybind11::module_&&, pybind11::object (*)(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&), pybind11::name const&, pybind11::is_method const&, pybind11::sibling const&)::'lambda'(pybind11::detail::function_call&)::__invoke(pybind11::detail::function_call&) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 574.0,
+          "percent": 23.01523656776263
+        },
+        {
+          "name": "void bind_aer_controller<pybind11::module_>(pybind11::module_)::'lambda'(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&)::operator()(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 573.0,
+          "percent": 22.97514033680834
+        },
+        {
+          "name": "pybind11::module_ pybind11::detail::argument_loader<ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&>::call_impl<pybind11::object, void bind_aer_controller<pybind11::module_>(pybind11::module_)::'lambda'(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&)&, 0ul, 1ul, 2ul, 3ul, pybind11::detail::void_type>(void bind_aer_controller<pybind11::module_>(pybind11::module_)::'lambda'(ControllerExecutor<AER::Controller>&, std::__1::vector<std::__1::shared_ptr<AER::Circuit>, std::__1::allocator<std::__1::shared_ptr<AER::Circuit>>>&, pybind11::object, AER::Config&)&, std::__1::integer_sequence<unsigned long, 0ul, 1ul, 2ul, 3ul>, pybind11::detail::void_type&&) && (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 573.0,
+          "percent": 22.97514033680834
+        }
+      ],
+      "leaf_modules": [
+        {
+          "name": "controller_wrappers.cpython-39-darwin.so",
+          "weight_ms": 1441.0,
+          "percent": 57.77866880513232
+        },
+        {
+          "name": "libomp.dylib",
+          "weight_ms": 507.0,
+          "percent": 20.32878909382518
+        },
+        {
+          "name": "libsystem_kernel.dylib",
+          "weight_ms": 265.0,
+          "percent": 10.625501202886928
+        },
+        {
+          "name": "libsystem_malloc.dylib",
+          "weight_ms": 170.0,
+          "percent": 6.8163592622293505
+        },
+        {
+          "name": "Python3",
+          "weight_ms": 44.0,
+          "percent": 1.7642341619887731
+        },
+        {
+          "name": "libc++.1.dylib",
+          "weight_ms": 28.0,
+          "percent": 1.1226944667201284
+        },
+        {
+          "name": "libsystem_platform.dylib",
+          "weight_ms": 20.0,
+          "percent": 0.8019246190858059
+        },
+        {
+          "name": "libsystem_c.dylib",
+          "weight_ms": 6.0,
+          "percent": 0.24057738572574178
+        },
+        {
+          "name": "unknown module",
+          "weight_ms": 5.0,
+          "percent": 0.20048115477145148
+        },
+        {
+          "name": "_accelerate.abi3.so",
+          "weight_ms": 4.0,
+          "percent": 0.16038492381716118
+        },
+        {
+          "name": "libsystem_notify.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.040096230954290296
+        },
+        {
+          "name": "libcorecrypto.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.040096230954290296
+        },
+        {
+          "name": "libc++abi.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.040096230954290296
+        },
+        {
+          "name": "libsystem_pthread.dylib",
+          "weight_ms": 1.0,
+          "percent": 0.040096230954290296
+        }
+      ],
+      "stack_regions": [
+        {
+          "name": "Aer C++",
+          "weight_ms": 1685.0,
+          "percent": 67.56214915797915
+        },
+        {
+          "name": "Aer OpenMP runtime",
+          "weight_ms": 753.0,
+          "percent": 30.192461908580594
+        },
+        {
+          "name": "Python interpreter/native extensions",
+          "weight_ms": 56.0,
+          "percent": 2.245388933440257
+        }
+      ],
+      "sampled_threads": [
+        {
+          "name": "Python (0x3cecb) (Python, pid: 43298)",
+          "weight_ms": 624.0,
+          "percent": 25.020048115477145
+        },
+        {
+          "name": "Python (0x3cec9) (Python, pid: 43298)",
+          "weight_ms": 624.0,
+          "percent": 25.020048115477145
+        },
+        {
+          "name": "Python (0x3cecc) (Python, pid: 43298)",
+          "weight_ms": 623.0,
+          "percent": 24.979951884522855
+        },
+        {
+          "name": "Python (0x3cc3d) (Python, pid: 43298)",
+          "weight_ms": 619.0,
+          "percent": 24.819566960705693
+        },
+        {
+          "name": "Main Thread (0x3cc3c) (Python, pid: 43298)",
+          "weight_ms": 4.0,
+          "percent": 0.16038492381716118
+        }
+      ],
+      "cores": [
+        {
+          "name": "CPU 8 (P Core)",
+          "weight_ms": 580.0,
+          "percent": 23.25581395348837
+        },
+        {
+          "name": "CPU 7 (P Core)",
+          "weight_ms": 567.0,
+          "percent": 22.734562951082598
+        },
+        {
+          "name": "CPU 6 (P Core)",
+          "weight_ms": 566.0,
+          "percent": 22.694466720128307
+        },
+        {
+          "name": "CPU 9 (P Core)",
+          "weight_ms": 565.0,
+          "percent": 22.654370489174017
+        },
+        {
+          "name": "CPU 0 (E Core)",
+          "weight_ms": 194.0,
+          "percent": 7.778668805132318
+        },
+        {
+          "name": "CPU 1 (E Core)",
+          "weight_ms": 18.0,
+          "percent": 0.7217321571772254
+        },
+        {
+          "name": "CPU 2 (E Core)",
+          "weight_ms": 4.0,
+          "percent": 0.16038492381716118
+        }
+      ],
+      "thread_states": [
+        {
+          "name": "Running",
+          "weight_ms": 2494.0,
+          "percent": 100.0
+        }
+      ]
+    },
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 8,
+      "start_ns": 1797971678450875000,
+      "stop_ns": 1797971679102571000,
+      "calls": 254,
+      "wall_seconds": 0.6516994169999997,
+      "mean_seconds": 0.0025657457362204712,
+      "parent_cpu_seconds": 5.174616864000001,
+      "worker_cpu_seconds": 0.0,
+      "last_metadata": {
+        "num_bind_params": 1,
+        "runtime_parameter_bind": false,
+        "parallel_state_update": 8,
+        "parallel_shots": 1,
+        "sample_measure_time": 0.000350625,
+        "noise": "ideal",
+        "batched_shots_optimization": false,
+        "remapped_qubits": false,
+        "active_input_qubits": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "device": "CPU",
+        "time_taken": 0.002262083,
+        "measure_sampling": true,
+        "num_clbits": 16,
+        "max_memory_mb": 3200,
+        "input_qubit_map": [],
+        "num_qubits": 16,
+        "method": "statevector",
+        "required_memory_mb": 1,
+        "fusion": {
+          "enabled": true,
+          "threshold": 14,
+          "time_taken": 2.3583e-05,
+          "parallelization": 1,
+          "applied": true,
+          "max_fused_qubits": 5,
+          "cost_factor": 1.8,
+          "method": "unitary"
+        }
+      },
+      "trim_per_boundary_ms": 12.0,
+      "boundary_rows_excluded": 190,
+      "rows": 4991,
+      "rows_with_stack": 4991,
+      "weight_ms": 4991.0,
+      "exclusive_frames": [
+        {
+          "name": "void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)::operator()(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 1738.0,
+          "percent": 34.822680825485875
+        },
+        {
+          "name": "kmp_flag_64<false, true>::wait(kmp_info*, int, void*) (libomp.dylib)",
+          "weight_ms": 1288.0,
+          "percent": 25.806451612903224
+        },
+        {
+          "name": "swtch_pri (libsystem_kernel.dylib)",
+          "weight_ms": 945.0,
+          "percent": 18.93408134642356
+        },
+        {
+          "name": "AER::QV::QubitVector<float>::sample_measure(std::__1::vector<double, std::__1::allocator<double>> const&) const (.omp_outlined.898) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 368.0,
+          "percent": 7.373271889400922
+        },
+        {
+          "name": "void AER::QV::apply_lambda<void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul>, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>>>(unsigned long, unsigned long, unsigned long, unsigned long long, void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) (.omp_outlined) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 120.0,
+          "percent": 2.4043277900220397
+        },
+        {
+          "name": "std::__1::__itoa::__base_10_u32[abi:nqe220106](char*, unsigned int) (libc++.1.dylib)",
+          "weight_ms": 49.0,
+          "percent": 0.9817671809256662
+        },
+        {
+          "name": "mach_absolute_time (libsystem_kernel.dylib)",
+          "weight_ms": 39.0,
+          "percent": 0.7814065317571629
+        },
+        {
+          "name": "AER::QV::QubitVector<float>::probability(unsigned long long) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 33.0,
+          "percent": 0.6611901422560609
+        },
+        {
+          "name": "_xzm_xzone_malloc_tiny (libsystem_malloc.dylib)",
+          "weight_ms": 32.0,
+          "percent": 0.6411540773392106
+        },
+        {
+          "name": "void AER::CircuitExecutor::Executor<AER::Statevector::State<AER::QV::QubitVector<float>>>::measure_sampler<std::__1::__wrap_iter<AER::Operations::Op const*>>(std::__1::__wrap_iter<AER::Operations::Op const*>, std::__1::__wrap_iter<AER::Operations::Op const*>, unsigned long long, AER::Statevector::State<AER::QV::QubitVector<float>>&, AER::ExperimentResult&, AER::RngEngine&) const::'lambda'(long long)::operator()(long long) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 30.0,
+          "percent": 0.6010819475055099
+        },
+        {
+          "name": "_xzm_free_main (libsystem_malloc.dylib)",
+          "weight_ms": 24.0,
+          "percent": 0.48086555800440794
+        },
+        {
+          "name": "std::__1::pair<std::__1::__hash_iterator<std::__1::__hash_node<std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, void*>*>, bool> std::__1::__hash_table<std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, std::__1::__unordered_map_hasher<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, std::__1::hash<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, std::__1::equal_to<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, true>, std::__1::__unordered_map_equal<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>, std::__1::equal_to<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, std::__1::hash<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>>, true>, std::__1::allocator<std::__1::__hash_value_type<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, AER::AccumData<unsigned long long>>>>::__emplace_unique_key_args<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>>, std::__1::piecewise_construct_t const&, std::__1::tuple<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> const&>, std::__1::tuple<>>(std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> const&, std::__1::piecewise_construct_t const&, std::__1::tuple<std::__1::basic_string<char, std::__1::char_traits<char>, std::__1::allocator<char>> const&>&&, std::__1::tuple<>&&) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 18.0,
+          "percent": 0.360649168503306
+        },
+        {
+          "name": "<deduplicated_symbol> (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 17.0,
+          "percent": 0.34061310358645563
+        },
+        {
+          "name": "AER::SampleVector::map(AER::SampleVector const&, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>>) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 15.0,
+          "percent": 0.30054097375275496
+        },
+        {
+          "name": "AER::DataMap<AER::AccumData, unsigned long long, 2ul>::combine(AER::DataMap<AER::AccumData, unsigned long long, 2ul>&&) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 14.0,
+          "percent": 0.2805049088359046
+        },
+        {
+          "name": "<deduplicated_symbol> (libsystem_malloc.dylib)",
+          "weight_ms": 14.0,
+          "percent": 0.2805049088359046
+        },
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 11.0,
+          "percent": 0.22039671408535363
+        },
+        {
+          "name": "__bzero (libsystem_platform.dylib)",
+          "weight_ms": 11.0,
+          "percent": 0.22039671408535363
+        },
+        {
+          "name": "std::__1::to_string(unsigned long long) (libc++.1.dylib)",
+          "weight_ms": 9.0,
+          "percent": 0.180324584251653
+        },
+        {
+          "name": "malloc_type_malloc (libsystem_malloc.dylib)",
+          "weight_ms": 8.0,
+          "percent": 0.16028851933480265
+        },
+        {
+          "name": "AER::QV::QubitVector<float>::sample_measure(std::__1::vector<double, std::__1::allocator<double>> const&) const (.omp_outlined.897) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 8.0,
+          "percent": 0.16028851933480265
+        },
+        {
+          "name": "std::__1::basic_stringbuf<char, std::__1::char_traits<char>, std::__1::allocator<char>>::str() const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 7.0,
+          "percent": 0.1402524544179523
+        },
+        {
+          "name": "_platform_memmove (libsystem_platform.dylib)",
+          "weight_ms": 7.0,
+          "percent": 0.1402524544179523
+        },
+        {
+          "name": "__kmp_hyper_barrier_gather(barrier_type, kmp_info*, int, int, void (*)(void*, void*), void*) (libomp.dylib)",
+          "weight_ms": 6.0,
+          "percent": 0.12021638950110199
+        },
+        {
+          "name": "strtoull_l (libsystem_c.dylib)",
+          "weight_ms": 6.0,
+          "percent": 0.12021638950110199
+        }
+      ],
+      "inclusive_frames": [
+        {
+          "name": "_pthread_start (libsystem_pthread.dylib)",
+          "weight_ms": 4988.0,
+          "percent": 99.93989180524945
+        },
+        {
+          "name": "thread_start (libsystem_pthread.dylib)",
+          "weight_ms": 4988.0,
+          "percent": 99.93989180524945
+        },
+        {
+          "name": "__kmp_launch_thread (libomp.dylib)",
+          "weight_ms": 4366.0,
+          "percent": 87.47745942696854
+        },
+        {
+          "name": "__kmp_launch_worker(void*) (libomp.dylib)",
+          "weight_ms": 4366.0,
+          "percent": 87.47745942696854
+        },
+        {
+          "name": "__kmp_invoke_task_func (libomp.dylib)",
+          "weight_ms": 3504.0,
+          "percent": 70.20637146864355
+        },
+        {
+          "name": "__kmp_invoke_microtask (libomp.dylib)",
+          "weight_ms": 3503.0,
+          "percent": 70.1863354037267
+        },
+        {
+          "name": "void AER::QV::apply_lambda<void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul>, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>>>(unsigned long, unsigned long, unsigned long, unsigned long long, void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)&, std::__1::array<unsigned long long, 2ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) (.omp_outlined) (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 2702.0,
+          "percent": 54.137447405329596
+        },
+        {
+          "name": "kmp_flag_64<false, true>::wait(kmp_info*, int, void*) (libomp.dylib)",
+          "weight_ms": 2263.0,
+          "percent": 45.3416149068323
+        },
+        {
+          "name": "__kmp_hyper_barrier_release(barrier_type, kmp_info*, int, int, int, void*) (libomp.dylib)",
+          "weight_ms": 1910.0,
+          "percent": 38.26888399118413
+        },
+        {
+          "name": "void AER::QV::Transformer<std::__1::complex<float>*, float>::apply_matrix_n<2ul>(std::__1::complex<float>*&, unsigned long, int, std::__1::vector<unsigned long long, std::__1::allocator<unsigned long long>> const&, std::__1::vector<std::__1::complex<double>, std::__1::allocator<std::__1::complex<double>>> const&) const::'lambda'(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&)::operator()(std::__1::array<unsigned long long, 4ul> const&, std::__1::vector<std::__1::complex<float>, std::__1::allocator<std::__1::complex<float>>> const&) const (controller_wrappers.cpython-39-darwin.so)",
+          "weight_ms": 1738.0,
+          "percent": 34.822680825485875
+        },
+        {
+          "name": "__kmp_fork_barrier(int, int) (libomp.dylib)",
+          "weight_ms": 1271.0,
+          "percent": 25.46583850931677
+        },
+        {
+          "name": "cthread_yield (libsystem_pthread.dylib)",
+          "weight_ms": 948.0,
+          "percent": 18.994189541174112
+        },
+        {
+          "name": "__kmp_barrier (libomp.dylib)",
+          "weight_ms": 948.0,
+          "percent": 18.994189541174112
+        },
+        {
+          "name": "__kmpc_barrier (libomp.dylib)",
+          "weight_ms": 948.0,
+          "percent": 18.994189541174112
+        },
+        {
+          "name": "swtch_pri (libsystem_kernel.dylib)",
+          "weight_ms": 945.0,
+          "percent": 18.93408134642356
+        },
+        {
+          "name": "_PyEval_EvalFrameDefault (Python3)",
+          "weight_ms": 625.0,
+          "percent": 12.522540573031456
+        },
+        {
+          "name": "0x102f99a18 (Python3)",
+          "weight_ms": 625.0,
+          "percent": 12.522540573031456
+        },
+        {
+          "name": "0x10307311c (Python3)",
+          "weight_ms": 625.0,
+          "percent": 12.522540573031456
+        },
+        {
+          "name": "0x102f9bbfc (Python3)",
+          "weight_ms": 624.0,
+          "percent": 12.502504508114606
+        },
+        {
+          "name": "0x103073620 (Python3)",
+          "weight_ms": 623.0,
+          "percent": 12.482468443197757
+        },
+        {
+          "name": "0x10310d8c4 (Python3)",
+          "weight_ms": 622.0,
+          "percent": 12.462432378280905
+        },
+        {
+          "name": "0x1030bcfa4 (Python3)",
+          "weight_ms": 622.0,
+          "percent": 12.462432378280905
+        },
+        {
+          "name": "_PyFunction_Vectorcall (Python3)",
+          "weight_ms": 622.0,
+          "percent": 12.462432378280905
+        },
+        {
+          "name": "0x102fdf0ac (Python3)",
+          "weight_ms": 584.0,
+          "percent": 11.701061911440593
+        },
+        {
+          "name": "_PyObject_MakeTpCall (Python3)",
+          "weight_ms": 584.0,
+          "percent": 11.701061911440593
+        }
+      ],
+      "leaf_modules": [
+        {
+          "name": "controller_wrappers.cpython-39-darwin.so",
+          "weight_ms": 2407.0,
+          "percent": 48.226808254858746
+        },
+        {
+          "name": "libomp.dylib",
+          "weight_ms": 1303.0,
+          "percent": 26.10699258665598
+        },
+        {
+          "name": "libsystem_kernel.dylib",
+          "weight_ms": 989.0,
+          "percent": 19.81566820276498
+        },
+        {
+          "name": "libc++.1.dylib",
+          "weight_ms": 94.0,
+          "percent": 1.883390102183931
+        },
+        {
+          "name": "libsystem_malloc.dylib",
+          "weight_ms": 88.0,
+          "percent": 1.763173712682829
+        },
+        {
+          "name": "Python3",
+          "weight_ms": 58.0,
+          "percent": 1.1620917651773193
+        },
+        {
+          "name": "libsystem_platform.dylib",
+          "weight_ms": 25.0,
+          "percent": 0.5009016229212583
+        },
+        {
+          "name": "libsystem_c.dylib",
+          "weight_ms": 8.0,
+          "percent": 0.16028851933480265
+        },
+        {
+          "name": "unknown module",
+          "weight_ms": 6.0,
+          "percent": 0.12021638950110199
+        },
+        {
+          "name": "_accelerate.abi3.so",
+          "weight_ms": 5.0,
+          "percent": 0.10018032458425165
+        },
+        {
+          "name": "libsystem_pthread.dylib",
+          "weight_ms": 3.0,
+          "percent": 0.06010819475055099
+        },
+        {
+          "name": "libc++abi.dylib",
+          "weight_ms": 2.0,
+          "percent": 0.04007212983370066
+        },
+        {
+          "name": "_datetime.cpython-39-darwin.so",
+          "weight_ms": 1.0,
+          "percent": 0.02003606491685033
+        },
+        {
+          "name": "_multiarray_umath.cpython-39-darwin.so",
+          "weight_ms": 1.0,
+          "percent": 0.02003606491685033
+        },
+        {
+          "name": "_queue.cpython-39-darwin.so",
+          "weight_ms": 1.0,
+          "percent": 0.02003606491685033
+        }
+      ],
+      "stack_regions": [
+        {
+          "name": "Aer C++",
+          "weight_ms": 2641.0,
+          "percent": 52.915247445401725
+        },
+        {
+          "name": "Aer OpenMP runtime",
+          "weight_ms": 2275.0,
+          "percent": 45.5820476858345
+        },
+        {
+          "name": "Python interpreter/native extensions",
+          "weight_ms": 73.0,
+          "percent": 1.4626327389300742
+        },
+        {
+          "name": "NumPy",
+          "weight_ms": 1.0,
+          "percent": 0.02003606491685033
+        },
+        {
+          "name": "System I/O",
+          "weight_ms": 1.0,
+          "percent": 0.02003606491685033
+        }
+      ],
+      "sampled_threads": [
+        {
+          "name": "Python (0x3ced0) (Python, pid: 43298)",
+          "weight_ms": 627.0,
+          "percent": 12.562612702865158
+        },
+        {
+          "name": "Python (0x3cecb) (Python, pid: 43298)",
+          "weight_ms": 626.0,
+          "percent": 12.542576637948306
+        },
+        {
+          "name": "Python (0x3cece) (Python, pid: 43298)",
+          "weight_ms": 626.0,
+          "percent": 12.542576637948306
+        },
+        {
+          "name": "Python (0x3cecd) (Python, pid: 43298)",
+          "weight_ms": 624.0,
+          "percent": 12.502504508114606
+        },
+        {
+          "name": "Python (0x3cecf) (Python, pid: 43298)",
+          "weight_ms": 623.0,
+          "percent": 12.482468443197757
+        },
+        {
+          "name": "Python (0x3cc3d) (Python, pid: 43298)",
+          "weight_ms": 622.0,
+          "percent": 12.462432378280905
+        },
+        {
+          "name": "Python (0x3cec9) (Python, pid: 43298)",
+          "weight_ms": 620.0,
+          "percent": 12.422360248447205
+        },
+        {
+          "name": "Python (0x3cecc) (Python, pid: 43298)",
+          "weight_ms": 620.0,
+          "percent": 12.422360248447205
+        },
+        {
+          "name": "Main Thread (0x3cc3c) (Python, pid: 43298)",
+          "weight_ms": 3.0,
+          "percent": 0.06010819475055099
+        }
+      ],
+      "cores": [
+        {
+          "name": "CPU 6 (P Core)",
+          "weight_ms": 627.0,
+          "percent": 12.562612702865158
+        },
+        {
+          "name": "CPU 8 (P Core)",
+          "weight_ms": 627.0,
+          "percent": 12.562612702865158
+        },
+        {
+          "name": "CPU 9 (P Core)",
+          "weight_ms": 627.0,
+          "percent": 12.562612702865158
+        },
+        {
+          "name": "CPU 7 (P Core)",
+          "weight_ms": 626.0,
+          "percent": 12.542576637948306
+        },
+        {
+          "name": "CPU 0 (E Core)",
+          "weight_ms": 574.0,
+          "percent": 11.50070126227209
+        },
+        {
+          "name": "CPU 1 (E Core)",
+          "weight_ms": 501.0,
+          "percent": 10.038068523342016
+        },
+        {
+          "name": "CPU 2 (E Core)",
+          "weight_ms": 483.0,
+          "percent": 9.67741935483871
+        },
+        {
+          "name": "CPU 3 (E Core)",
+          "weight_ms": 426.0,
+          "percent": 8.53536365457824
+        },
+        {
+          "name": "CPU 4 (E Core)",
+          "weight_ms": 363.0,
+          "percent": 7.27309156481667
+        },
+        {
+          "name": "CPU 5 (E Core)",
+          "weight_ms": 137.0,
+          "percent": 2.7449408936084954
+        }
+      ],
+      "thread_states": [
+        {
+          "name": "Running",
+          "weight_ms": 4991.0,
+          "percent": 100.0
+        }
+      ]
+    }
+  ]
+}

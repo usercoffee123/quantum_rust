@@ -307,3 +307,5 @@ The before/after Rust checks below used FP32, four threads, fusion, the native k
 | Five cross-tile ZZ terms | 17 | 0.61 ms | 0.80 ms | 0.76× |
 
 The earlier exploratory suite ran brickwork, random matching, ring QAOA, and diagonal parity at 8, 16, and 18 qubits. It used FP64, 20 warmed paired requests, and the same 1, 2, 4, and 8 thread sweep. Use that suite for a broader circuit mix and keep its results separate from the FP32 28-qubit comparison. [Exploratory circuits, runner, and results](benchmark-results/8-16-18q-thread-sweep.F4NAdVcd/REPORT.md)
+
+The [four-circuit 28-qubit follow-up](PRACTITIONER_CIRCUIT_BENCHMARK.md) uses the same FP32 terminal-shot protocol on an Ising quench, a variational ansatz, a random two-qubit circuit, and a repetition-code syndrome circuit.

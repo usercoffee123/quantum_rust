@@ -82,11 +82,13 @@ to describe a particular register layout.
 ### Supported circuit contract
 
 The native gate basis is H, X, Y, Z, S, T, RX, RY, RZ, CX, CZ, and unitary
-2×2 matrices. Identity and barriers have no state effect. Delays affect state
+2×2 and 4×4 matrices. Identity and barriers have no state effect. Delays affect state
 when a supported noise model supplies delay errors. The adapter uses Qiskit to
 decompose other gates and isometries into the selected basis. For an arbitrary
 unitary, the first operand is its least-significant matrix-index bit. The
-adapter validates the matrix and checks multi-qubit synthesis against it.
+adapter validates the matrix and checks any synthesis against it. Ideal circuits
+send two-qubit matrices directly. Inputs with gate-noise models keep the
+decomposition used to place noise rules.
 Synthesis cost grows with the width of the operator. Bind circuit parameters
 before direct adapter calls or pass `parameter_binds` to `RustBackend.run`.
 
@@ -212,10 +214,11 @@ comparisons, and profiling tools. The unified runner uses installed packages,
 while the historical runners require the historical Qiskit source checkout.
 
 Supported: zero-state initialization, H/X/Y/Z/S/T, RX/RY/RZ, CX/CZ, arbitrary finite
-2×2 matrices, full probabilities, and norm checks. Qubit zero is the least-significant
+2×2 and 4×4 matrices, full probabilities, and norm checks. Qubit zero is the least-significant
 amplitude-index bit. Gates update a contiguous buffer in place, using safe Rust.
-Matrices supplied to `Gate::U` must be unitary if norm preservation is desired;
-matrix finiteness is checked but unitarity is not.
+For `Gate::U2` the first target is the least-significant bit of the matrix's local
+basis. The low-level statevector checks finiteness. The program API also checks
+unitarity for custom matrices.
 
 The core uses configurable Rayon workers, CX compression, and gate fusion.
 The [versioned program API](#versioned-program-api) also supports measurements,
@@ -355,8 +358,11 @@ The fusion collector groups consecutive gates on at most two qubits, with a
 32-gate cap for the generic consecutive path. It can also defer independent
 rotations until a controlled gate uses their wires. It uses FP64 composition
 without removing global phase.
-One-qubit blocks need at least two gates; two-qubit blocks need at least four.
-Blocks without H/RX/RY/U keep their specialized permutation/diagonal paths.
+Generic one-qubit blocks need at least two gates, and generic two-qubit blocks
+need at least four. Native 4×4 matrices already use the dense two-qubit kernel.
+Fusion can merge consecutive matrices on the same pair across intervening
+matrices on disjoint qubits. Scalar blocks without mixing keep their specialized
+permutation and diagonal paths.
 Two Ry/Rz pairs can use a separable kernel, with a lane permutation if a CX
 follows. Independent two-wire groups within a CX run can use an exact
 in-place permutation. Long standalone diagonal runs can use one pass with
@@ -850,8 +856,8 @@ tableau currently runs shots serially and supports widths beyond the dense
 statevector index size.
 
 Set `"method":"matrix_product_state"` for an FP64 tensor chain. It
-supports the same sampling instructions as the tableau, plus arbitrary
-one-qubit unitaries. Two-qubit CX and CZ gates can address distant wires.
+supports the same sampling instructions as the tableau, plus arbitrary one- and
+two-qubit unitaries. Two-qubit gates can address distant wires.
 For ideal circuits, the chain is prepared once and sampled repeatedly.
 The bond dimensions grow with entanglement. Small local factorizations use
 the built-in Jacobi solver and larger factorizations use faer's thin SVD.

@@ -58,7 +58,15 @@ impl Operation {
     #[cfg(feature = "layout-experiment")]
     pub(crate) fn layout_plan(&self) -> serde_json::Value {
         use serde_json::json;
+        let pairs = |v: C| [v.re, v.im];
         match self {
+            Self::Gate(Gate::U2 {
+                targets: [a, b],
+                matrix,
+            }) => {
+                let matrix = reorder_pair_matrix(matrix, a > b);
+                json!({"kind":"dense", "wires":[a.min(b), a.max(b)], "coefficients":matrix.map(|r| r.map(pairs))})
+            }
             Self::Gate(gate) | Self::RzRun { folded: gate, .. } => {
                 json!({"kind":"gate", "gate":gate})
             }
@@ -75,7 +83,6 @@ impl Operation {
                 structured,
                 ..
             } => {
-                let pairs = |v: C| [v.re, v.im];
                 if let Some(s) = structured {
                     json!({"kind":"structured", "wires":wires, "rotations":s.rotations.map(|r| r.map(|v| v.re)),
                         "phases":s.phases.map(pairs), "exchange":s.exchange})
@@ -107,13 +114,13 @@ impl Operation {
                 wires: [low, high],
                 order,
             } => match order {
-                [2, 1, 3] => quads(data, *low, *high, parallel, |_, b, c, _| {
+                [2, 1, 3] => quads::<_, _, false>(data, *low, *high, parallel, |_, b, c, _| {
                     std::mem::swap(b, c)
                 }),
-                [2, 3, 1] => quads(data, *low, *high, parallel, |_, b, c, d| {
+                [2, 3, 1] => quads::<_, _, false>(data, *low, *high, parallel, |_, b, c, d| {
                     (*b, *c, *d) = (*c, *d, *b);
                 }),
-                [3, 1, 2] => quads(data, *low, *high, parallel, |_, b, c, d| {
+                [3, 1, 2] => quads::<_, _, false>(data, *low, *high, parallel, |_, b, c, d| {
                     (*b, *c, *d) = (*d, *b, *c);
                 }),
                 _ => unreachable!("identity and single CX use the cheaper plans"),
@@ -171,20 +178,37 @@ impl Operation {
                         _ => apply_structured::<A, 0>(data, wires, s, parallel),
                     }
                 } else {
-                    let m = matrix.map(|r| r.map(A::coefficient));
-                    quads(data, wires[0], wires[1], parallel, |a, b, c, d| {
-                        let x = [a.load(), b.load(), c.load(), d.load()];
-                        let y =
-                            m.map(|r| ((r[0] * x[0] + r[1] * x[1]) + r[2] * x[2]) + r[3] * x[3]);
-                        *a = A::store(y[0]);
-                        *b = A::store(y[1]);
-                        *c = A::store(y[2]);
-                        *d = A::store(y[3]);
-                    });
+                    apply_dense_pair(data, [wires[0], wires[1]], matrix, parallel);
                 }
             }
         }
     }
+}
+
+pub(crate) fn reorder_pair_matrix(matrix: &Matrix, swap: bool) -> Matrix {
+    if swap {
+        let order = [0, 2, 1, 3];
+        order.map(|r| order.map(|c| matrix[r][c]))
+    } else {
+        *matrix
+    }
+}
+
+pub(crate) fn apply_dense_pair<A: Amplitude>(
+    data: &mut [A],
+    [a, b]: [usize; 2],
+    matrix: &Matrix,
+    parallel: bool,
+) {
+    let m = reorder_pair_matrix(matrix, a > b).map(|r| r.map(A::coefficient));
+    quads::<_, _, true>(data, a.min(b), a.max(b), parallel, |a, b, c, d| {
+        let x = [a.load(), b.load(), c.load(), d.load()];
+        let y = m.map(|r| ((r[0] * x[0] + r[1] * x[1]) + r[2] * x[2]) + r[3] * x[3]);
+        *a = A::store(y[0]);
+        *b = A::store(y[1]);
+        *c = A::store(y[2]);
+        *d = A::store(y[3]);
+    });
 }
 
 fn apply_structured<A: Amplitude, const EXCHANGE: usize>(
@@ -197,7 +221,7 @@ fn apply_structured<A: Amplitude, const EXCHANGE: usize>(
     let ns0 = A::coefficient(-s.rotations[0][1]);
     let ns1 = A::coefficient(-s.rotations[1][1]);
     let phases = s.phases.map(A::coefficient);
-    quads(data, wires[0], wires[1], parallel, |a, b, c, d| {
+    quads::<_, _, false>(data, wires[0], wires[1], parallel, |a, b, c, d| {
         let (x, y, z, w) = (a.load(), b.load(), c.load(), d.load());
         let u = A::real_mix(c0, x, ns0, y);
         let v = A::real_mix(s0, x, c0, y);
@@ -215,7 +239,7 @@ fn apply_structured<A: Amplitude, const EXCHANGE: usize>(
     });
 }
 
-fn quads<A: Amplitude, F: Fn(&mut A, &mut A, &mut A, &mut A) + Sync + Send>(
+fn quads<A: Amplitude, F: Fn(&mut A, &mut A, &mut A, &mut A) + Sync + Send, const DENSE: bool>(
     data: &mut [A],
     low: usize,
     high: usize,
@@ -224,16 +248,35 @@ fn quads<A: Amplitude, F: Fn(&mut A, &mut A, &mut A, &mut A) + Sync + Send>(
 ) {
     let lo = 1 << low;
     let hi = 1 << high;
+    let compact_dense = DENSE
+        && A::PRECISION == Precision::F32
+        && parallel
+        && (16_384..=65_536).contains(&data.len());
+    let grain = if compact_dense {
+        // Leave a few work units per worker for uneven completion on mixed-speed cores.
+        let workers = rayon::current_num_threads().min(16).next_power_of_two();
+        (data.len() / (2 * workers)).clamp(4096, 8192)
+    } else {
+        8192
+    };
+    let half_grain = grain / 2;
+    // A striped unit visits two slices. A unit that splits all four lanes visits four.
+    let (stripe_threshold, lane_grain) = if compact_dense {
+        (half_grain, grain / 4)
+    } else {
+        (grain, half_grain)
+    };
+    let parallel = parallel && data.len() > grain;
     let block = |chunk: &mut [A]| {
         let (lower, upper) = chunk.split_at_mut(hi);
         let stripe = |(l, h): (&mut [A], &mut [A])| {
             let (a, b) = l.split_at_mut(lo);
             let (c, d) = h.split_at_mut(lo);
-            if parallel && lo > 4096 {
-                a.par_chunks_mut(4096)
-                    .zip(b.par_chunks_mut(4096))
-                    .zip(c.par_chunks_mut(4096))
-                    .zip(d.par_chunks_mut(4096))
+            if parallel && lo > lane_grain {
+                a.par_chunks_mut(lane_grain)
+                    .zip(b.par_chunks_mut(lane_grain))
+                    .zip(c.par_chunks_mut(lane_grain))
+                    .zip(d.par_chunks_mut(lane_grain))
                     .for_each(|(((a, b), c), d)| {
                         for (((a, b), c), d) in a.iter_mut().zip(b).zip(c).zip(d) {
                             f(a, b, c, d);
@@ -245,11 +288,11 @@ fn quads<A: Amplitude, F: Fn(&mut A, &mut A, &mut A, &mut A) + Sync + Send>(
                 }
             }
         };
-        if parallel && hi > 8192 {
+        if parallel && hi > stripe_threshold && hi > 2 * lo {
             lower
                 .par_chunks_mut(2 * lo)
                 .zip(upper.par_chunks_mut(2 * lo))
-                .with_min_len((4096 / (2 * lo)).max(1))
+                .with_min_len((half_grain / (2 * lo)).max(1))
                 .for_each(stripe);
         } else {
             lower
@@ -258,11 +301,11 @@ fn quads<A: Amplitude, F: Fn(&mut A, &mut A, &mut A, &mut A) + Sync + Send>(
                 .for_each(stripe);
         }
     };
-    if parallel && hi <= 4096 {
-        data.par_chunks_mut(8192).for_each(|chunk| {
+    if parallel && hi <= half_grain {
+        data.par_chunks_mut(grain).for_each(|chunk| {
             chunk.chunks_mut(2 * hi).for_each(&block);
         });
-    } else if parallel {
+    } else if parallel && data.len() > 2 * hi {
         data.par_chunks_mut(2 * hi).for_each(block);
     } else {
         data.chunks_mut(2 * hi).for_each(block);
@@ -373,7 +416,7 @@ fn collect_across_controls(
 pub(crate) fn is_mixing(gate: &Gate) -> bool {
     matches!(
         gate,
-        Gate::H { .. } | Gate::Rx { .. } | Gate::Ry { .. } | Gate::U { .. }
+        Gate::H { .. } | Gate::Rx { .. } | Gate::Ry { .. } | Gate::U { .. } | Gate::U2 { .. }
     )
 }
 
@@ -576,8 +619,12 @@ fn collect_cx_pairs(raw: Vec<Operation>, n: usize, stats: &mut CompilationStats)
     ops
 }
 
-pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) -> Vec<Operation> {
-    let mut raw = Vec::new();
+fn collect_parity(
+    gates: &[Gate],
+    n: usize,
+    stats: &mut CompilationStats,
+    raw: &mut Vec<Operation>,
+) {
     let mut start = 0;
     let mut end = 0;
     while end < gates.len() {
@@ -593,6 +640,48 @@ pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) ->
         }
     }
     raw.extend(wide_dependency_plan(&gates[start..], n, stats));
+}
+
+fn collect_matrix_pairs(
+    gates: &[Gate],
+    n: usize,
+    stats: &mut CompilationStats,
+    raw: &mut Vec<Operation>,
+) {
+    let mut latest: Vec<Option<usize>> = vec![None; n];
+    let mut groups: Vec<Vec<Gate>> = Vec::new();
+    for gate in gates {
+        let [a, b] = gate.pair().unwrap();
+        // A pair can reuse its previous group if every intervening gate is disjoint.
+        if let Some(index) = latest[a].filter(|&index| latest[b] == Some(index)) {
+            groups[index].push(gate.clone());
+        } else {
+            latest[a] = Some(groups.len());
+            latest[b] = latest[a];
+            groups.push(vec![gate.clone()]);
+        }
+    }
+    for mut group in groups {
+        if group.len() == 1 {
+            raw.push(Operation::Gate(group.pop().unwrap()));
+        } else {
+            let mut wires = group[0].wires();
+            wires.sort_unstable();
+            push_fused(group, wires, raw, stats);
+        }
+    }
+}
+
+pub(crate) fn collect(gates: &[Gate], n: usize, stats: &mut CompilationStats) -> Vec<Operation> {
+    let native_matrix = |gate: &Gate| matches!(gate, Gate::U2 { .. });
+    let mut raw = Vec::new();
+    for region in gates.chunk_by(|a, b| native_matrix(a) == native_matrix(b)) {
+        if native_matrix(&region[0]) {
+            collect_matrix_pairs(region, n, stats, &mut raw);
+        } else {
+            collect_parity(region, n, stats, &mut raw);
+        }
+    }
     let raw = collect_cx_pairs(raw, n, stats);
     // Fold only standalone operations, so dense fusion sees the original circuit.
     let mut raw = raw.into_iter().peekable();
@@ -698,6 +787,22 @@ pub(crate) fn compose<const D: usize>(gates: &[Gate], wires: &[usize]) -> [[C; D
         row[i] = C::new(1., 0.);
     }
     for g in gates {
+        if let Gate::U2 { targets, matrix } = g {
+            let [a, b] =
+                targets.map(|target| 1 << wires.iter().position(|&q| q == target).unwrap());
+            for row in (0..dim).filter(|row| row & (a | b) == 0) {
+                let rows = [row, row | a, row | b, row | a | b];
+                let input = rows.map(|index| m[index]);
+                for (index, coeff) in rows.into_iter().zip(matrix.iter()) {
+                    for col in 0..dim {
+                        m[index][col] = ((coeff[0] * input[0][col] + coeff[1] * input[1][col])
+                            + coeff[2] * input[2][col])
+                            + coeff[3] * input[3][col];
+                    }
+                }
+            }
+            continue;
+        }
         let target = wires.iter().position(|&q| q == g.target()).unwrap();
         let mask = 1 << target;
         let u = g.matrix();

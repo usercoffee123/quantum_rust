@@ -95,8 +95,8 @@ fn supports_stabilizer(body: &[Instruction], depth: usize, measured: &mut bool) 
 }
 
 // Estimate the tensor ranks for ideal terminal circuits along the same route the
-// MPS engine uses. A controlled gate can double a bond rank and a SWAP can
-// quadruple it, bounded in each case by the adjacent tensor dimensions.
+// MPS engine uses. A controlled gate can double a bond rank. SWAP and dense
+// pairs can quadruple it, bounded in each case by the adjacent tensor dimensions.
 fn mps_is_cheaper(program: &Program) -> Option<bool> {
     let shots = program.shots.filter(|&shots| shots != 0)?;
     let n = program.num_qubits;
@@ -138,13 +138,20 @@ fn mps_is_cheaper(program: &Program) -> Option<bool> {
         match instruction {
             Instruction::Gate { gate } if !measured => {
                 gates += 1;
-                mark(gate.target())?;
-                if let Gate::Cx { control, target } | Gate::Cz { control, target } = *gate {
-                    mark(control)?;
-                    if control == target {
+                if let Some([a, b]) = gate.pair() {
+                    mark(a)?;
+                    mark(b)?;
+                    if a == b {
                         return None;
                     }
-                    route.apply(control, target, cap)?;
+                    let factor = if matches!(gate, Gate::U2 { .. }) {
+                        4
+                    } else {
+                        2
+                    };
+                    route.apply(a, b, factor, cap)?;
+                } else {
+                    mark(gate.target())?;
                 }
             }
             Instruction::Measure { qubit, .. } => {
@@ -204,18 +211,18 @@ struct MpsRoute {
 }
 
 impl MpsRoute {
-    fn apply(&mut self, control: usize, target: usize, cap: usize) -> Option<()> {
-        let control = self.positions[control];
-        let target = self.positions[target];
-        let low = control.min(target);
-        let high = control.max(target);
+    fn apply(&mut self, a: usize, b: usize, factor: usize, cap: usize) -> Option<()> {
+        let a = self.positions[a];
+        let b = self.positions[b];
+        let low = a.min(b);
+        let high = a.max(b);
         for left in (low + 1..high).rev() {
             self.update_rank(left, 4, cap)?;
             self.order.swap(left, left + 1);
             self.positions[self.order[left]] = left;
             self.positions[self.order[left + 1]] = left + 1;
         }
-        self.update_rank(low, 2, cap)
+        self.update_rank(low, factor, cap)
     }
 
     fn update_rank(&mut self, left: usize, factor: usize, cap: usize) -> Option<()> {

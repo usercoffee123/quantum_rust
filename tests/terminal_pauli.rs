@@ -76,6 +76,31 @@ fn compact_and_streamed_pauli_sampling_preserve_correlations_and_shot_order() {
 }
 
 #[test]
+fn full_register_pauli_sampling_preserves_seeded_classical_words() {
+    let mut request = json!({
+        "schema_version":1,"num_qubits":3,"num_clbits":66,
+        "shots":129,"seed":31,"memory":true,"terminal_pauli_sampling":true,
+        "instructions":[
+            gate("h", 0),
+            channel(json!({"kind":"pauli","target":1,"x":1.0})),
+            measure(2,2),measure(1,1),measure(0,0),measure(1,1)
+        ]
+    });
+    let packed = execute(request.clone());
+    assert_eq!(packed["execution_mode"], "terminal_pauli_sampling");
+    request["readout_errors"] = json!([{"qubit":0,"p_1_given_0":0.0,"p_0_given_1":0.0}]);
+    let mapped = execute(request);
+    assert_eq!(packed["memory"], mapped["memory"]);
+    assert_eq!(packed["counts"], mapped["counts"]);
+    for shot in packed["memory"].as_array().unwrap() {
+        let bits = shot.as_str().unwrap();
+        assert_eq!(bits.len(), 66);
+        assert!(bits[..64].bytes().all(|bit| bit == b'0'));
+        assert_eq!(bits.as_bytes()[64], b'1');
+    }
+}
+
+#[test]
 fn basis_pauli_sampling_draws_each_noise_event_before_readout() {
     let mut request = json!({"schema_version":1,"num_qubits":3,"num_clbits":3,
     "shots":128,"seed":31,"memory":true,"terminal_pauli_sampling":true,

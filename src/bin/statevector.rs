@@ -199,7 +199,11 @@ impl Response {
     }
 }
 
-fn process(line: &str, pools: &mut CpuPools) -> Result<Response, Box<dyn std::error::Error>> {
+fn process(
+    line: &str,
+    pools: &mut CpuPools,
+    hex_counts: bool,
+) -> Result<Response, Box<dyn std::error::Error>> {
     // Do not buffer or reparse successful legacy gate requests.
     let r: Request = match serde_json::from_str(line) {
         Ok(r) => r,
@@ -215,7 +219,12 @@ fn process(line: &str, pools: &mut CpuPools) -> Result<Response, Box<dyn std::er
             if serde_json::from_str::<ProgramHeader>(line).is_ok_and(|h| h.schema_version) {
                 let program: qiskit_rust::program::Program = serde_json::from_str(line)?;
                 // Stream large versioned results directly without a JSON value tree.
-                return Ok(Response::Program(Box::new(program.run_with_pools(pools)?)));
+                let output = if hex_counts {
+                    program.run_with_hex_counts(pools)?
+                } else {
+                    program.run_with_pools(pools)?
+                };
+                return Ok(Response::Program(Box::new(output)));
             }
             return Err(legacy_error.into());
         }
@@ -240,6 +249,7 @@ struct PreparedRequest<'a> {
 fn write_request(
     line: &str,
     pools: &mut CpuPools,
+    hex_counts: bool,
     mut write: impl FnMut(Result<Response, Box<dyn std::error::Error>>) -> io::Result<()>,
 ) -> io::Result<()> {
     if line.contains("\"prepared_program\"")
@@ -277,10 +287,11 @@ fn write_request(
             },
         );
     }
-    write(process(line, pools))
+    write(process(line, pools, hex_counts))
 }
 
 fn main() {
+    let hex_counts = std::env::args_os().skip(1).any(|arg| arg == "--hex-counts");
     let mut failed = false;
     let mut pools = CpuPools::default();
     let mut out = BufWriter::new(io::stdout().lock());
@@ -298,13 +309,13 @@ fn main() {
         let result = match line {
             Ok(line) if line.trim_start().starts_with('[') => {
                 match serde_json::from_str::<Vec<&RawValue>>(&line) {
-                    Ok(batch) => batch
-                        .into_iter()
-                        .try_for_each(|item| write_request(item.get(), &mut pools, &mut write)),
+                    Ok(batch) => batch.into_iter().try_for_each(|item| {
+                        write_request(item.get(), &mut pools, hex_counts, &mut write)
+                    }),
                     Err(e) => write(Err(e.into())),
                 }
             }
-            Ok(line) => write_request(&line, &mut pools, &mut write),
+            Ok(line) => write_request(&line, &mut pools, hex_counts, &mut write),
             Err(e) => write(Err(e.into())),
         };
         if result.and_then(|_| out.flush()).is_err() {

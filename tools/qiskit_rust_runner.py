@@ -1,9 +1,11 @@
 """Reuse one Rust worker for Qiskit circuits or native simulator programs."""
 
+from base64 import b64encode
 from functools import partial
 from importlib.metadata import PackageNotFoundError, distribution
 import os
 from pathlib import Path
+from struct import pack_into
 
 if __package__:
     from .rust_jsonl import RustRequestError, RustSession, RustWorkerError
@@ -34,16 +36,19 @@ DEFAULT_BINARY = _default_binary()
 class RustRunner:
     """A context-managed worker for serial, independent simulations."""
 
-    def __init__(self, *, binary=DEFAULT_BINARY):
+    def __init__(self, *, binary=DEFAULT_BINARY, hex_counts=False):
         self.binary = binary
+        self._args = ("--hex-counts",) if hex_counts else ()
         self._session = None
         self._binary_statevectors = None
+        self._packed_unitary2 = None
 
     def __enter__(self):
         if self._session is not None:
             raise RustWorkerError("RustRunner is already active")
-        self._session = RustSession(self.binary)
+        self._session = RustSession(self.binary, *self._args)
         self._binary_statevectors = None
+        self._packed_unitary2 = None
         return self
 
     def __exit__(self, *exc):
@@ -75,6 +80,22 @@ class RustRunner:
             else:
                 self._binary_statevectors = True
         return self._binary_statevectors
+
+    def supports_packed_unitary2(self):
+        if self._packed_unitary2 is None:
+            identity = bytearray(256)
+            for index in range(4):
+                pack_into("<d", identity, index * 80, 1.0)
+            gate = {"gate": "unitary2", "targets": [0, 1],
+                    "matrix": b64encode(identity).decode("ascii")}
+            try:
+                self.run_program({"schema_version": 1, "num_qubits": 2,
+                                  "instructions": [{"op": "gate", "gate": gate}]})
+            except RustRequestError:
+                self._packed_unitary2 = False
+            else:
+                self._packed_unitary2 = True
+        return self._packed_unitary2
 
     def simulate(self, circuit, *, gate_errors=None, **options):
         """Lower a bound Qiskit circuit and run it through the open worker."""

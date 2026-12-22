@@ -425,8 +425,20 @@ impl ShotResults {
     }
 
     pub fn finish(self) -> (BTreeMap<String, u64>, Option<ShotMemory>) {
+        self.finish_with_count_format(false)
+    }
+
+    pub fn finish_with_count_format(
+        self,
+        hex_counts: bool,
+    ) -> (BTreeMap<String, u64>, Option<ShotMemory>) {
         let width = self.width;
-        let counts = if width <= 64 {
+        let counts = if width <= 64 && hex_counts {
+            self.values
+                .into_iter()
+                .map(|(bits, count)| (format!("{bits:#x}"), count))
+                .collect()
+        } else if width <= 64 {
             self.values
                 .into_iter()
                 .map(|(bits, count)| (format_word(width, bits, &[]), count))
@@ -476,18 +488,26 @@ impl TerminalSampling<'_> {
         let mut measured = self.measured_qubits();
         let width = measured.count_ones() as usize;
         if self.uses_cdf(width) {
+            let full_register = 1 << width == state.data.len();
             let mut qubits = Vec::with_capacity(width);
             while measured != 0 {
                 qubits.push(measured.trailing_zeros() as usize);
                 measured &= measured - 1;
             }
-            let mut cdf = vec![0.; 1 << width];
-            if cdf.len() == state.data.len() {
-                // In full-register measurement, each CDF bin is already in basis order.
-                for (bin, &amplitude) in cdf.iter_mut().zip(&state.data) {
-                    *bin = amplitude.as_complex64().norm_sqr();
-                }
+            let mut total = Sum::default();
+            let mut previous: f64 = 0.;
+            let cdf: Vec<f64> = if full_register {
+                // Each amplitude contributes one CDF bin in basis order.
+                state
+                    .data
+                    .iter()
+                    .map(|&amplitude| {
+                        previous = previous.max(total.add(amplitude.as_complex64().norm_sqr()));
+                        previous
+                    })
+                    .collect()
             } else {
+                let mut cdf = vec![0.; 1 << width];
                 for (i, &amplitude) in state.data.iter().enumerate() {
                     let compact = qubits
                         .iter()
@@ -495,32 +515,42 @@ impl TerminalSampling<'_> {
                         .fold(0usize, |key, (pos, &q)| key | ((i >> q) & 1) << pos);
                     cdf[compact] += amplitude.as_complex64().norm_sqr();
                 }
-            }
-            let mut total = Sum::default();
-            let mut previous: f64 = 0.;
-            for bin in &mut cdf {
-                previous = previous.max(total.add(*bin));
-                *bin = previous;
-            }
+                for bin in &mut cdf {
+                    previous = previous.max(total.add(*bin));
+                    *bin = previous;
+                }
+                cdf
+            };
             let norm = valid_norm(previous)?;
             let last = cdf.partition_point(|&p| p < norm);
-            let mappings: Vec<_> = self
-                .instructions
-                .iter()
-                .map(|&(q, c)| (q, qubits.binary_search(&q).unwrap(), c))
-                .collect();
+            let direct = full_register
+                && self.readout_groups.is_empty()
+                && self
+                    .instructions
+                    .iter()
+                    .all(|&(q, c)| q == c && self.readout[q].is_none());
+            let mappings = (!direct).then(|| {
+                self.instructions
+                    .iter()
+                    .map(|&(q, c)| (q, qubits.binary_search(&q).unwrap(), c))
+                    .collect::<Vec<_>>()
+            });
             for shot in 0..self.shots {
                 let mut rng = Rng::for_shot(self.seed, shot);
                 let flips = draw_flips(&mut rng);
                 let threshold = rng.uniform() * norm;
                 let sample = cdf.partition_point(|&p| p <= threshold).min(last);
                 let mut word = ClassicalWord::default();
-                for &(q, pos, c) in &mappings {
-                    let bit = ((sample >> pos) ^ (flips >> q)) & 1 != 0;
-                    let value = report_bit(self.readout, q, bit, &mut rng);
-                    word.write(c, value);
+                if let Some(mappings) = &mappings {
+                    for &(q, pos, c) in mappings {
+                        let bit = ((sample >> pos) ^ (flips >> q)) & 1 != 0;
+                        let value = report_bit(self.readout, q, bit, &mut rng);
+                        word.write(c, value);
+                    }
+                    ReadoutGroup::apply(self.readout_groups, &mut word, &mut rng);
+                } else {
+                    word.low = ((sample ^ flips) & (cdf.len() - 1)) as u64;
                 }
-                ReadoutGroup::apply(self.readout_groups, &mut word, &mut rng);
                 results.record(shot, &word, budget)?;
             }
             return Ok(());

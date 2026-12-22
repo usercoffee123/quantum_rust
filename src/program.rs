@@ -287,6 +287,7 @@ struct Plan<'a> {
     has_loop: bool,
     max_loop_iterations: usize,
     counts: bool,
+    hex_counts: bool,
     readout: Vec<Option<ReadoutError>>,
     readout_groups: Vec<ReadoutGroup>,
     estimates: Vec<(&'a str, Observable)>,
@@ -546,16 +547,8 @@ impl<'a> PlanCompiler<'a> {
 }
 
 fn physical(gate: &Gate) -> Result<(), SimError> {
-    if let Gate::U { matrix: m, .. } = gate {
-        for a in 0..2 {
-            for b in 0..2 {
-                let dot = m[0][a].conj() * m[0][b] + m[1][a].conj() * m[1][b];
-                let diff = dot - f64::from(a == b);
-                if !diff.norm().is_finite() || diff.norm() > NORM_TOLERANCE {
-                    return Err(error("program gates must be unitary"));
-                }
-            }
-        }
+    if !gate.is_unitary(NORM_TOLERANCE) {
+        return Err(error("program gates must be unitary"));
     }
     Ok(())
 }
@@ -618,6 +611,19 @@ impl Program {
     }
 
     pub fn run_with_pools(&self, pools: &mut CpuPools) -> Result<ProgramOutput, SimError> {
+        self.run_with_count_format(pools, false)
+    }
+
+    /// Run with hexadecimal count keys for statevector classical registers up to 64 bits.
+    pub fn run_with_hex_counts(&self, pools: &mut CpuPools) -> Result<ProgramOutput, SimError> {
+        self.run_with_count_format(pools, true)
+    }
+
+    fn run_with_count_format(
+        &self,
+        pools: &mut CpuPools,
+        hex_counts: bool,
+    ) -> Result<ProgramOutput, SimError> {
         let start = Instant::now();
         let method = dispatch::select(self);
         let mut output = if method != SimulationMethod::Statevector {
@@ -633,11 +639,11 @@ impl Program {
             .compact_terminal()
             .or_else(|| self.compact_samples_under_pressure())
         {
-            let mut output = compact.run_full(start, pools)?;
+            let mut output = compact.run_full(start, pools, hex_counts)?;
             output.num_qubits = self.num_qubits;
             output
         } else {
-            self.run_full(start, pools)?
+            self.run_full(start, pools, hex_counts)?
         };
         if self.method == SimulationMethod::Automatic {
             output.selected_method = Some(method);
@@ -645,8 +651,14 @@ impl Program {
         Ok(output)
     }
 
-    fn run_full(&self, start: Instant, pools: &mut CpuPools) -> Result<ProgramOutput, SimError> {
-        let plan = self.plan(SimulationMethod::Statevector)?;
+    fn run_full(
+        &self,
+        start: Instant,
+        pools: &mut CpuPools,
+        hex_counts: bool,
+    ) -> Result<ProgramOutput, SimError> {
+        let mut plan = self.plan(SimulationMethod::Statevector)?;
+        plan.hex_counts = hex_counts;
         let compilation_seconds = start.elapsed().as_secs_f64();
         self.run_plan(
             &plan,
@@ -809,6 +821,7 @@ impl Program {
             has_loop: compiler.has_loop,
             max_loop_iterations: self.max_loop_iterations,
             counts,
+            hex_counts: false,
             readout,
             readout_groups,
             estimates,
@@ -1031,7 +1044,7 @@ impl Program {
                 result.query.evaluate(&state, &mut budget)?,
             );
         }
-        let (counts, memory) = shot_results.finish();
+        let (counts, memory) = shot_results.finish_with_count_format(plan.hex_counts);
         Ok(ProgramOutput {
             schema_version: PROGRAM_SCHEMA_VERSION,
             num_qubits: self.num_qubits,

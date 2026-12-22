@@ -18,13 +18,13 @@ from qiskit.result import Result
 from qiskit.transpiler import Target
 
 if __package__:
-    from .qiskit_rust_adapter import BASIS, CLIFFORD_BASIS, to_program
+    from .qiskit_rust_adapter import BASIS, CLIFFORD_BASIS, encode_unitary_pairs, to_program
     from .qiskit_rust_runner import DEFAULT_BINARY, RustRequestError, RustRunner
     from .qiskit_rust_saves import add_save_instructions, pack_statevector_saves, saved_data
     from .qiskit_rust_options import DEFAULT_SHOTS, normalize_options, statevector_capacity, target_width
     from .qiskit_rust_parameters import binding_rows, omit_unused_shots, prepared_request
 else:
-    from qiskit_rust_adapter import BASIS, CLIFFORD_BASIS, to_program
+    from qiskit_rust_adapter import BASIS, CLIFFORD_BASIS, encode_unitary_pairs, to_program
     from qiskit_rust_runner import DEFAULT_BINARY, RustRequestError, RustRunner
     from qiskit_rust_saves import add_save_instructions, pack_statevector_saves, saved_data
     from qiskit_rust_options import DEFAULT_SHOTS, normalize_options, statevector_capacity, target_width
@@ -126,7 +126,7 @@ class RustBackend(BackendV2):
         if width is None:
             width = target_width(method, self.options.precision, self.options.backend_options)
         clifford = method == "stabilizer"
-        names = {*CLIFFORD_BASIS, "id"} if clifford else {*BASIS, "id"}
+        names = {*CLIFFORD_BASIS, "id"} if clifford else {*BASIS, "id", "unitary"}
         noise_model = self.options.noise_model
         if noise_model is not None:
             from qiskit_aer.noise import NoiseModel
@@ -166,7 +166,7 @@ class RustBackend(BackendV2):
     def __enter__(self):
         if self._runner is not None:
             raise RuntimeError("RustBackend is already active")
-        self._runner = RustRunner(binary=self._binary).__enter__()
+        self._runner = RustRunner(binary=self._binary, hex_counts=True).__enter__()
         self._runner_lock = Lock()
         return self
 
@@ -176,10 +176,12 @@ class RustBackend(BackendV2):
             self._runner_lock = None
             return runner.__exit__(*exc)
 
-    def _execute(self, programs, extra_responses=0, packed_saves=()):
+    def _execute(self, programs, extra_responses=0, packed_saves=(), unitary_pairs=()):
         response_count = {"response_count": len(programs) + extra_responses} if extra_responses else {}
 
         def execute(runner):
+            if unitary_pairs:
+                encode_unitary_pairs(unitary_pairs, runner.supports_packed_unitary2())
             if packed_saves and runner.supports_binary_statevectors():
                 for query in packed_saves:
                     query["kind"] = "binary_statevector"
@@ -192,7 +194,7 @@ class RustBackend(BackendV2):
             with lock:
                 if lock is self._runner_lock:
                     return execute(self._runner)
-        with RustRunner(binary=self._binary) as runner:
+        with RustRunner(binary=self._binary, hex_counts=True) as runner:
             return execute(runner)
 
     def run(self, run_input, parameter_binds=None, **run_options):
@@ -234,7 +236,7 @@ class RustBackend(BackendV2):
         if not 0 <= seed < 1 << 64:
             raise ValueError("seed_simulator must be an unsigned 64-bit integer")
 
-        programs, experiments = [], []
+        programs, experiments, unitary_pairs = [], [], []
         for circuit, rows in zip(circuits, binding_rows(circuits, parameter_binds)):
             num_rows = len(rows) if rows is not None else 1
             # Aer advances the seed for each experiment, including ordinary circuit batches.
@@ -250,12 +252,12 @@ class RustBackend(BackendV2):
                 continue
             bound = (circuit,) if rows is None else (circuit.assign_parameters(row) for row in rows)
             for operation_circuit, job_seed in zip(bound, seeds):
-                program = to_program(operation_circuit, **dict(options, seed=job_seed))
+                program = to_program(operation_circuit, seed=job_seed, _deferred_pairs=unitary_pairs, **options)
                 omit_unused_shots(program)
                 programs.append(program)
                 experiments.append((operation_circuit, job_seed))
         packed_saves = [query for program in programs for query in pack_statevector_saves(program)]
-        outputs = self._execute(programs, len(experiments) - len(programs), packed_saves)
+        outputs = self._execute(programs, len(experiments) - len(programs), packed_saves, unitary_pairs)
 
         results = [
             _experiment(circuit, output, options, job_seed, zero_threshold)
@@ -299,7 +301,10 @@ def _experiment(circuit, output, options, seed, zero_threshold):
     data, save_types, save_subtypes = saved_data(circuit, output, zero_threshold)
     data.update((name, estimate["mean"]) for name, estimate in estimates.items())
     if "counts" in output:
-        data["counts"] = {hex(int(word, 2)): count for word, count in output["counts"].items()}
+        counts = output["counts"]
+        data["counts"] = counts if next(iter(counts), "").startswith("0x") else {
+            hex(int(word, 2)): count for word, count in counts.items()
+        }
     if "memory" in output:
         data["memory"] = [hex(int(word, 2)) for word in output["memory"]]
     metadata.update({

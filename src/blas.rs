@@ -118,11 +118,8 @@ fn native(n: usize, gates: &[Gate]) -> Vec<Operation> {
 }
 
 fn support(gate: &Gate) -> usize {
-    let target = 1 << gate.target();
-    match *gate {
-        Gate::Cx { control, .. } | Gate::Cz { control, .. } => target | (1 << control),
-        _ => target,
-    }
+    gate.pair()
+        .map_or_else(|| 1 << gate.target(), |[a, b]| (1 << a) | (1 << b))
 }
 
 fn candidate(n: usize, gates: &[Gate]) -> Option<(usize, DenseGate)> {
@@ -136,7 +133,7 @@ fn candidate(n: usize, gates: &[Gate]) -> Option<(usize, DenseGate)> {
         let union = wires | mask;
         if union >= 1 << LOW_WIRES
             || union >> union.trailing_zeros() >= DIM
-            || matches!(gate, Gate::U { .. })
+            || matches!(gate, Gate::U { .. } | Gate::U2 { .. })
         {
             break;
         }

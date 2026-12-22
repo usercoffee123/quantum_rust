@@ -72,7 +72,58 @@ pub enum Gate {
         target: usize,
         matrix: [[Complex64; 2]; 2],
     },
+    /// Dense two-qubit matrix with `targets[0]` as the local least significant bit.
+    #[serde(rename = "unitary2")]
+    U2 {
+        targets: [usize; 2],
+        #[serde(deserialize_with = "deserialize_pair_matrix")]
+        matrix: Box<[[Complex64; 4]; 4]>,
+    },
 }
+
+fn deserialize_pair_matrix<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Box<[[Complex64; 4]; 4]>, D::Error> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use serde::de::{Error, SeqAccess, Visitor, value::SeqAccessDeserializer};
+
+    struct MatrixVisitor;
+
+    impl<'de> Visitor<'de> for MatrixVisitor {
+        type Value = Box<[[Complex64; 4]; 4]>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("a 4-by-4 complex matrix or its base64 little-endian encoding")
+        }
+
+        fn visit_seq<S: SeqAccess<'de>>(self, seq: S) -> Result<Self::Value, S::Error> {
+            Deserialize::deserialize(SeqAccessDeserializer::new(seq))
+        }
+
+        fn visit_str<E: Error>(self, encoded: &str) -> Result<Self::Value, E> {
+            const BYTES: usize = 4 * 4 * 2 * size_of::<f64>();
+            let mut bytes = [0; BYTES];
+            if STANDARD.decode_slice(encoded, &mut bytes) != Ok(BYTES) {
+                return Err(E::custom("invalid packed two-qubit matrix"));
+            }
+            let mut values = bytes.chunks_exact(8).map(|value| {
+                f64::from_le_bytes(
+                    value
+                        .try_into()
+                        .expect("eight bytes per coefficient component"),
+                )
+            });
+            Ok(Box::new(std::array::from_fn(|_| {
+                std::array::from_fn(|_| {
+                    Complex64::new(values.next().unwrap(), values.next().unwrap())
+                })
+            })))
+        }
+    }
+
+    deserializer.deserialize_any(MatrixVisitor)
+}
+
 impl Gate {
     pub(crate) fn target(&self) -> usize {
         match *self {
@@ -88,13 +139,19 @@ impl Gate {
             | Self::Cx { target, .. }
             | Self::Cz { target, .. }
             | Self::U { target, .. } => target,
+            Self::U2 { targets, .. } => targets[0],
+        }
+    }
+    pub(crate) fn pair(&self) -> Option<[usize; 2]> {
+        match *self {
+            Self::Cx { control, target } | Self::Cz { control, target } => Some([control, target]),
+            Self::U2 { targets, .. } => Some(targets),
+            _ => None,
         }
     }
     pub(crate) fn wires(&self) -> Vec<usize> {
-        match *self {
-            Self::Cx { control, target } | Self::Cz { control, target } => vec![target, control],
-            _ => vec![self.target()],
-        }
+        self.pair()
+            .map_or_else(|| vec![self.target()], |wires| wires.to_vec())
     }
     pub(crate) fn validate(&self, n: usize) -> Result<(), SimError> {
         if self.target() >= n {
@@ -106,6 +163,11 @@ impl Gate {
             {
                 return Err(error("invalid control qubit"));
             }
+            Self::U2 {
+                targets: [a, b], ..
+            } if b >= n || a == b => {
+                return Err(error("invalid two-qubit matrix targets"));
+            }
             Self::Rx { theta, .. } | Self::Ry { theta, .. } | Self::Rz { theta, .. }
                 if !theta.is_finite() =>
             {
@@ -113,15 +175,31 @@ impl Gate {
             }
             _ => {}
         }
-        if self
-            .matrix()
-            .iter()
-            .flatten()
-            .any(|z| !z.re.is_finite() || !z.im.is_finite())
-        {
+        if !self.coefficients_all(circuit::finite) {
             return Err(error("matrix must be finite"));
         }
         Ok(())
+    }
+    fn coefficients_all(&self, predicate: impl FnMut(Complex64) -> bool) -> bool {
+        match self {
+            Self::U2 { matrix, .. } => matrix.iter().flatten().copied().all(predicate),
+            _ => self.matrix().into_iter().flatten().all(predicate),
+        }
+    }
+    pub(crate) fn is_unitary(&self, tolerance: f64) -> bool {
+        fn check<const D: usize>(m: &[[Complex64; D]; D], tolerance: f64) -> bool {
+            (0..D).all(|a| {
+                (a..D).all(|b| {
+                    let dot: Complex64 = m.iter().map(|row| row[a].conj() * row[b]).sum();
+                    (dot - f64::from(a == b)).norm() <= tolerance
+                })
+            })
+        }
+        match self {
+            Self::U { matrix, .. } => check(matrix, tolerance),
+            Self::U2 { matrix, .. } => check(matrix, tolerance),
+            _ => true,
+        }
     }
     pub(crate) fn matrix(&self) -> [[Complex64; 2]; 2] {
         let z = Complex64::new(0., 0.);
@@ -159,6 +237,7 @@ impl Gate {
                 [z, Complex64::from_polar(1., theta / 2.)],
             ],
             Self::U { matrix, .. } => matrix,
+            Self::U2 { .. } => unreachable!("two-qubit matrices use the pair kernel"),
         }
     }
 }
@@ -249,11 +328,7 @@ impl<A: Amplitude> TypedStateVector<A> {
 pub(crate) fn validate<A: Amplitude>(n: usize, gates: &[Gate]) -> Result<(), SimError> {
     for g in gates {
         g.validate(n)?;
-        if g.matrix()
-            .iter()
-            .flatten()
-            .any(|z| !A::coefficient_finite(*z))
-        {
+        if !g.coefficients_all(A::coefficient_finite) {
             return Err(error("coefficient overflows compute precision"));
         }
     }

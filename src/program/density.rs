@@ -444,6 +444,10 @@ fn gate_matrix(gate: &Gate) -> ([usize; 2], Matrix) {
             }
             [control, target]
         }
+        Gate::U2 {
+            targets,
+            matrix: ref coefficients,
+        } => return (targets, **coefficients),
         _ => {
             for (row, values) in matrix.iter_mut().zip(gate.matrix()) {
                 row[..2].copy_from_slice(&values);

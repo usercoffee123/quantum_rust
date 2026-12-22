@@ -1,0 +1,1325 @@
+{
+  "engine": "aer",
+  "pid": 43316,
+  "worker_pid": null,
+  "mode": "python",
+  "windows": [
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 2,
+      "start_ns": 1797971686845036000,
+      "stop_ns": 1797971687267517000,
+      "calls": 126,
+      "wall_seconds": 0.422482666,
+      "mean_seconds": 0.0033530370317460317,
+      "parent_cpu_seconds": 0.844877776,
+      "worker_cpu_seconds": 0.0,
+      "last_metadata": {
+        "num_bind_params": 1,
+        "runtime_parameter_bind": false,
+        "parallel_state_update": 2,
+        "parallel_shots": 1,
+        "sample_measure_time": 0.000782208,
+        "noise": "ideal",
+        "batched_shots_optimization": false,
+        "remapped_qubits": false,
+        "active_input_qubits": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "device": "CPU",
+        "time_taken": 0.003081792,
+        "measure_sampling": true,
+        "num_clbits": 16,
+        "max_memory_mb": 3200,
+        "input_qubit_map": [],
+        "num_qubits": 16,
+        "method": "statevector",
+        "required_memory_mb": 1,
+        "fusion": {
+          "enabled": true,
+          "threshold": 14,
+          "time_taken": 2.2083e-05,
+          "parallelization": 1,
+          "applied": true,
+          "max_fused_qubits": 5,
+          "cost_factor": 1.8,
+          "method": "unitary"
+        }
+      },
+      "python_functions": [
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/capture_batches.py",
+          "line": 98,
+          "function": "submit",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 0.000189738,
+          "inclusive_seconds": 0.42129632300000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/utils.py",
+          "line": 34,
+          "function": "_wrapper",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 4.9921000000000005e-05,
+          "inclusive_seconds": 0.41912042200000005
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/aerjob.py",
+          "line": 78,
+          "function": "result",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 4.2463e-05,
+          "inclusive_seconds": 0.41907050100000004
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/_base.py",
+          "line": 417,
+          "function": "result",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 0.00019734,
+          "inclusive_seconds": 0.41902803800000005
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 280,
+          "function": "wait",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 0.00018071000000000002,
+          "inclusive_seconds": 0.41872575
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'acquire' of '_thread.lock' objects>",
+          "calls": 252,
+          "primitive_calls": 252,
+          "self_seconds": 0.418460948,
+          "inclusive_seconds": 0.418460948
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/backends/aerbackend.py",
+          "line": 146,
+          "function": "run",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 9.6329e-05,
+          "inclusive_seconds": 0.001986163
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/backends/aerbackend.py",
+          "line": 187,
+          "function": "_run_circuits",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 0.000158667,
+          "inclusive_seconds": 0.0018836220000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/aerjob.py",
+          "line": 64,
+          "function": "submit",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 5.6751000000000006e-05,
+          "inclusive_seconds": 0.0008084580000000001
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/thread.py",
+          "line": 155,
+          "function": "submit",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 0.00018116,
+          "inclusive_seconds": 0.000751707
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 713,
+          "function": "uuid4",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 7.766500000000001e-05,
+          "inclusive_seconds": 0.000678423
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method posix.urandom>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 0.000364337,
+          "inclusive_seconds": 0.000364337
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 138,
+          "function": "__init__",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 0.00019870600000000002,
+          "inclusive_seconds": 0.000236421
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/_base.py",
+          "line": 317,
+          "function": "__init__",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 0.000103498,
+          "inclusive_seconds": 0.00022936900000000002
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/thread.py",
+          "line": 174,
+          "function": "_adjust_thread_count",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 4.0495000000000004e-05,
+          "inclusive_seconds": 0.000192589
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 404,
+          "function": "acquire",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 8.3812e-05,
+          "inclusive_seconds": 0.000152094
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 228,
+          "function": "__init__",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 9.408200000000001e-05,
+          "inclusive_seconds": 0.000125871
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/aerjob.py",
+          "line": 29,
+          "function": "__init__",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 9.103400000000001e-05,
+          "inclusive_seconds": 0.000125701
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 279,
+          "function": "__str__",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 0.000112373,
+          "inclusive_seconds": 0.000112373
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'put' of '_queue.SimpleQueue' objects>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 0.000104499,
+          "inclusive_seconds": 0.000104499
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 259,
+          "function": "__exit__",
+          "calls": 252,
+          "primitive_calls": 252,
+          "self_seconds": 5.6997e-05,
+          "inclusive_seconds": 7.3287e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 256,
+          "function": "__enter__",
+          "calls": 252,
+          "primitive_calls": 252,
+          "self_seconds": 4.9349000000000005e-05,
+          "inclusive_seconds": 7.0857e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '_acquire_restore' of '_thread.RLock' objects>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 3.6376000000000005e-05,
+          "inclusive_seconds": 3.6376000000000005e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/job.py",
+          "line": 55,
+          "function": "__init__",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 3.4667000000000005e-05,
+          "inclusive_seconds": 3.4667000000000005e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 82,
+          "function": "RLock",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 3.1789000000000003e-05,
+          "inclusive_seconds": 3.1789000000000003e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/_base.py",
+          "line": 387,
+          "function": "__get_result",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 2.9086000000000002e-05,
+          "inclusive_seconds": 2.9086000000000002e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__exit__' of '_thread.lock' objects>",
+          "calls": 378,
+          "primitive_calls": 378,
+          "self_seconds": 2.7997000000000003e-05,
+          "inclusive_seconds": 2.7997000000000003e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/thread.py",
+          "line": 41,
+          "function": "__init__",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 2.3677e-05,
+          "inclusive_seconds": 2.3677e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '_release_save' of '_thread.RLock' objects>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 1.8964e-05,
+          "inclusive_seconds": 1.8964e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method from_bytes>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 1.5498e-05,
+          "inclusive_seconds": 1.5498e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _thread.allocate_lock>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 1.4623e-05,
+          "inclusive_seconds": 1.4623e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__enter__' of '_thread.RLock' objects>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 1.113e-05,
+          "inclusive_seconds": 1.113e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.isinstance>",
+          "calls": 252,
+          "primitive_calls": 252,
+          "self_seconds": 1.096e-05,
+          "inclusive_seconds": 1.096e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'count' of 'list' objects>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 1.0718000000000001e-05,
+          "inclusive_seconds": 1.0718000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__enter__' of '_thread.lock' objects>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 1.0378000000000001e-05,
+          "inclusive_seconds": 1.0378000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__exit__' of '_thread.RLock' objects>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 8.706000000000001e-06,
+          "inclusive_seconds": 8.706000000000001e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.perf_counter>",
+          "calls": 129,
+          "primitive_calls": 129,
+          "self_seconds": 8.088000000000001e-06,
+          "inclusive_seconds": 8.088000000000001e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'collections.deque' objects>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 7.921000000000001e-06,
+          "inclusive_seconds": 7.921000000000001e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.len>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 6.751e-06,
+          "inclusive_seconds": 6.751e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '_is_owned' of '_thread.RLock' objects>",
+          "calls": 126,
+          "primitive_calls": 126,
+          "self_seconds": 6.2080000000000005e-06,
+          "inclusive_seconds": 6.2080000000000005e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'disable' of '_lsprof.Profiler' objects>",
+          "calls": 1,
+          "primitive_calls": 1,
+          "self_seconds": 2.92e-07,
+          "inclusive_seconds": 2.92e-07
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.time_ns>",
+          "calls": 2,
+          "primitive_calls": 2,
+          "self_seconds": 2.92e-07,
+          "inclusive_seconds": 2.92e-07
+        }
+      ]
+    },
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 4,
+      "start_ns": 1797971687299713000,
+      "stop_ns": 1797971687719828000,
+      "calls": 180,
+      "wall_seconds": 0.4201167910000001,
+      "mean_seconds": 0.0023339821722222227,
+      "parent_cpu_seconds": 1.675321648,
+      "worker_cpu_seconds": 0.0,
+      "last_metadata": {
+        "num_bind_params": 1,
+        "runtime_parameter_bind": false,
+        "parallel_state_update": 4,
+        "parallel_shots": 1,
+        "sample_measure_time": 0.000394958,
+        "noise": "ideal",
+        "batched_shots_optimization": false,
+        "remapped_qubits": false,
+        "active_input_qubits": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "device": "CPU",
+        "time_taken": 0.001921667,
+        "measure_sampling": true,
+        "num_clbits": 16,
+        "max_memory_mb": 3200,
+        "input_qubit_map": [],
+        "num_qubits": 16,
+        "method": "statevector",
+        "required_memory_mb": 1,
+        "fusion": {
+          "enabled": true,
+          "threshold": 14,
+          "time_taken": 2.3125e-05,
+          "parallelization": 1,
+          "applied": true,
+          "max_fused_qubits": 5,
+          "cost_factor": 1.8,
+          "method": "unitary"
+        }
+      },
+      "python_functions": [
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/capture_batches.py",
+          "line": 98,
+          "function": "submit",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.000227049,
+          "inclusive_seconds": 0.418557255
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/utils.py",
+          "line": 34,
+          "function": "_wrapper",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 6.0282e-05,
+          "inclusive_seconds": 0.415501124
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/aerjob.py",
+          "line": 78,
+          "function": "result",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 5.2001000000000006e-05,
+          "inclusive_seconds": 0.41544084200000003
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/_base.py",
+          "line": 417,
+          "function": "result",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.000223958,
+          "inclusive_seconds": 0.415388841
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 280,
+          "function": "wait",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.000197421,
+          "inclusive_seconds": 0.41504220900000005
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'acquire' of '_thread.lock' objects>",
+          "calls": 360,
+          "primitive_calls": 360,
+          "self_seconds": 0.414749829,
+          "inclusive_seconds": 0.414749829
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/backends/aerbackend.py",
+          "line": 146,
+          "function": "run",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.00012143800000000001,
+          "inclusive_seconds": 0.002829082
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/backends/aerbackend.py",
+          "line": 187,
+          "function": "_run_circuits",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.00021928500000000003,
+          "inclusive_seconds": 0.0026992550000000002
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/aerjob.py",
+          "line": 64,
+          "function": "submit",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 7.8472e-05,
+          "inclusive_seconds": 0.0012962170000000001
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/thread.py",
+          "line": 155,
+          "function": "submit",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.000254451,
+          "inclusive_seconds": 0.0012177450000000001
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 713,
+          "function": "uuid4",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.000100455,
+          "inclusive_seconds": 0.000846962
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method posix.urandom>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.00042000200000000005,
+          "inclusive_seconds": 0.00042000200000000005
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'put' of '_queue.SimpleQueue' objects>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.000383704,
+          "inclusive_seconds": 0.000383704
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 138,
+          "function": "__init__",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.000277498,
+          "inclusive_seconds": 0.00032650500000000005
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/_base.py",
+          "line": 317,
+          "function": "__init__",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 9.6414e-05,
+          "inclusive_seconds": 0.000278994
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/thread.py",
+          "line": 174,
+          "function": "_adjust_thread_count",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 4.9334000000000006e-05,
+          "inclusive_seconds": 0.000241334
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 404,
+          "function": "acquire",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.00010416200000000001,
+          "inclusive_seconds": 0.000192
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 228,
+          "function": "__init__",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.000138328,
+          "inclusive_seconds": 0.00018258
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/aerjob.py",
+          "line": 29,
+          "function": "__init__",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.00012929600000000002,
+          "inclusive_seconds": 0.00017650400000000002
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 279,
+          "function": "__str__",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 0.000160287,
+          "inclusive_seconds": 0.000160287
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 256,
+          "function": "__enter__",
+          "calls": 360,
+          "primitive_calls": 360,
+          "self_seconds": 6.2173e-05,
+          "inclusive_seconds": 9.0795e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 259,
+          "function": "__exit__",
+          "calls": 360,
+          "primitive_calls": 360,
+          "self_seconds": 6.5547e-05,
+          "inclusive_seconds": 8.4926e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/job.py",
+          "line": 55,
+          "function": "__init__",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 4.7208000000000006e-05,
+          "inclusive_seconds": 4.7208000000000006e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 82,
+          "function": "RLock",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 4.4252e-05,
+          "inclusive_seconds": 4.4252e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '_acquire_restore' of '_thread.RLock' objects>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 3.6373000000000006e-05,
+          "inclusive_seconds": 3.6373000000000006e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__exit__' of '_thread.lock' objects>",
+          "calls": 540,
+          "primitive_calls": 540,
+          "self_seconds": 3.5012e-05,
+          "inclusive_seconds": 3.5012e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/_base.py",
+          "line": 387,
+          "function": "__get_result",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 3.4791e-05,
+          "inclusive_seconds": 3.4791e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/thread.py",
+          "line": 41,
+          "function": "__init__",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 3.3925000000000005e-05,
+          "inclusive_seconds": 3.3925000000000005e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '_release_save' of '_thread.RLock' objects>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 2.1542e-05,
+          "inclusive_seconds": 2.1542e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method from_bytes>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 2.0879e-05,
+          "inclusive_seconds": 2.0879e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _thread.allocate_lock>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 1.7796e-05,
+          "inclusive_seconds": 1.7796e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.isinstance>",
+          "calls": 360,
+          "primitive_calls": 360,
+          "self_seconds": 1.4975000000000001e-05,
+          "inclusive_seconds": 1.4975000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__enter__' of '_thread.RLock' objects>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 1.4879000000000001e-05,
+          "inclusive_seconds": 1.4879000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__enter__' of '_thread.lock' objects>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 1.3743e-05,
+          "inclusive_seconds": 1.3743e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'count' of 'list' objects>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 1.3293000000000001e-05,
+          "inclusive_seconds": 1.3293000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'collections.deque' objects>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 1.008e-05,
+          "inclusive_seconds": 1.008e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.perf_counter>",
+          "calls": 183,
+          "primitive_calls": 183,
+          "self_seconds": 9.873e-06,
+          "inclusive_seconds": 9.873e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__exit__' of '_thread.RLock' objects>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 9.704e-06,
+          "inclusive_seconds": 9.704e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '_is_owned' of '_thread.RLock' objects>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 9.168000000000001e-06,
+          "inclusive_seconds": 9.168000000000001e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.len>",
+          "calls": 180,
+          "primitive_calls": 180,
+          "self_seconds": 8.249e-06,
+          "inclusive_seconds": 8.249e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.time_ns>",
+          "calls": 2,
+          "primitive_calls": 2,
+          "self_seconds": 2.92e-07,
+          "inclusive_seconds": 2.92e-07
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'disable' of '_lsprof.Profiler' objects>",
+          "calls": 1,
+          "primitive_calls": 1,
+          "self_seconds": 2.08e-07,
+          "inclusive_seconds": 2.08e-07
+        }
+      ]
+    },
+    {
+      "case": "random-unitaries",
+      "qubits": 16,
+      "threads": 8,
+      "start_ns": 1797971687752276000,
+      "stop_ns": 1797971688172972000,
+      "calls": 150,
+      "wall_seconds": 0.4206979580000001,
+      "mean_seconds": 0.002804653053333334,
+      "parent_cpu_seconds": 3.1593727999999994,
+      "worker_cpu_seconds": 0.0,
+      "last_metadata": {
+        "num_bind_params": 1,
+        "runtime_parameter_bind": false,
+        "parallel_state_update": 8,
+        "parallel_shots": 1,
+        "sample_measure_time": 0.000346958,
+        "noise": "ideal",
+        "batched_shots_optimization": false,
+        "remapped_qubits": false,
+        "active_input_qubits": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "device": "CPU",
+        "time_taken": 0.002111667,
+        "measure_sampling": true,
+        "num_clbits": 16,
+        "max_memory_mb": 3200,
+        "input_qubit_map": [],
+        "num_qubits": 16,
+        "method": "statevector",
+        "required_memory_mb": 1,
+        "fusion": {
+          "enabled": true,
+          "threshold": 14,
+          "time_taken": 2.3791e-05,
+          "parallelization": 1,
+          "applied": true,
+          "max_fused_qubits": 5,
+          "cost_factor": 1.8,
+          "method": "unitary"
+        }
+      },
+      "python_functions": [
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/benchmark-results/random-unitaries-16q-2026-12-22/capture_batches.py",
+          "line": 98,
+          "function": "submit",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.00024104900000000002,
+          "inclusive_seconds": 0.41909429400000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/utils.py",
+          "line": 34,
+          "function": "_wrapper",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 6.4758e-05,
+          "inclusive_seconds": 0.41633933300000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/aerjob.py",
+          "line": 78,
+          "function": "result",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 5.1366e-05,
+          "inclusive_seconds": 0.41627457500000004
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/_base.py",
+          "line": 417,
+          "function": "result",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.000230158,
+          "inclusive_seconds": 0.41622320900000004
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 280,
+          "function": "wait",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.00022885800000000002,
+          "inclusive_seconds": 0.41585892300000005
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'acquire' of '_thread.lock' objects>",
+          "calls": 300,
+          "primitive_calls": 300,
+          "self_seconds": 0.415533466,
+          "inclusive_seconds": 0.415533466
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/backends/aerbackend.py",
+          "line": 146,
+          "function": "run",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.000115032,
+          "inclusive_seconds": 0.002513912
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/backends/aerbackend.py",
+          "line": 187,
+          "function": "_run_circuits",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.00020146200000000002,
+          "inclusive_seconds": 0.0023918750000000003
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/aerjob.py",
+          "line": 64,
+          "function": "submit",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 7.450000000000001e-05,
+          "inclusive_seconds": 0.0010584210000000001
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/thread.py",
+          "line": 155,
+          "function": "submit",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.00023558700000000002,
+          "inclusive_seconds": 0.000983921
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 713,
+          "function": "uuid4",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 9.7329e-05,
+          "inclusive_seconds": 0.000814871
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method posix.urandom>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.00040858500000000005,
+          "inclusive_seconds": 0.00040858500000000005
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 138,
+          "function": "__init__",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.00026164300000000004,
+          "inclusive_seconds": 0.000308957
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/_base.py",
+          "line": 317,
+          "function": "__init__",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 8.7502e-05,
+          "inclusive_seconds": 0.000259836
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/thread.py",
+          "line": 174,
+          "function": "_adjust_thread_count",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 4.6660000000000004e-05,
+          "inclusive_seconds": 0.00023178800000000002
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'put' of '_queue.SimpleQueue' objects>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.000201002,
+          "inclusive_seconds": 0.000201002
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 404,
+          "function": "acquire",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 9.592400000000001e-05,
+          "inclusive_seconds": 0.000185128
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 228,
+          "function": "__init__",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.00013004300000000002,
+          "inclusive_seconds": 0.000172334
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit_aer/jobs/aerjob.py",
+          "line": 29,
+          "function": "__init__",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.00012128,
+          "inclusive_seconds": 0.00016778800000000001
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/uuid.py",
+          "line": 279,
+          "function": "__str__",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 0.000149333,
+          "inclusive_seconds": 0.000149333
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 259,
+          "function": "__exit__",
+          "calls": 300,
+          "primitive_calls": 300,
+          "self_seconds": 7.5064e-05,
+          "inclusive_seconds": 9.483500000000001e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 256,
+          "function": "__enter__",
+          "calls": 300,
+          "primitive_calls": 300,
+          "self_seconds": 6.1825e-05,
+          "inclusive_seconds": 8.9283e-05
+        },
+        {
+          "file": "/Users/computer/Documents/qiskit_rust/.venv-rebuild/lib/python3.9/site-packages/qiskit/providers/job.py",
+          "line": 55,
+          "function": "__init__",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 4.6508e-05,
+          "inclusive_seconds": 4.6508e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '_acquire_restore' of '_thread.RLock' objects>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 4.4254e-05,
+          "inclusive_seconds": 4.4254e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/threading.py",
+          "line": 82,
+          "function": "RLock",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 4.2291000000000006e-05,
+          "inclusive_seconds": 4.2291000000000006e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/_base.py",
+          "line": 387,
+          "function": "__get_result",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 3.9214e-05,
+          "inclusive_seconds": 3.9214e-05
+        },
+        {
+          "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/concurrent/futures/thread.py",
+          "line": 41,
+          "function": "__init__",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 3.4542e-05,
+          "inclusive_seconds": 3.4542e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__exit__' of '_thread.lock' objects>",
+          "calls": 450,
+          "primitive_calls": 450,
+          "self_seconds": 3.0508000000000003e-05,
+          "inclusive_seconds": 3.0508000000000003e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method from_bytes>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 2.0292e-05,
+          "inclusive_seconds": 2.0292e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '_release_save' of '_thread.RLock' objects>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 2.0078e-05,
+          "inclusive_seconds": 2.0078e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method _thread.allocate_lock>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 1.6258000000000003e-05,
+          "inclusive_seconds": 1.6258000000000003e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__enter__' of '_thread.lock' objects>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 1.4920000000000001e-05,
+          "inclusive_seconds": 1.4920000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'count' of 'list' objects>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 1.4243e-05,
+          "inclusive_seconds": 1.4243e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__enter__' of '_thread.RLock' objects>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 1.2538000000000001e-05,
+          "inclusive_seconds": 1.2538000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.isinstance>",
+          "calls": 300,
+          "primitive_calls": 300,
+          "self_seconds": 1.2162000000000001e-05,
+          "inclusive_seconds": 1.2162000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '__exit__' of '_thread.RLock' objects>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 1.0429000000000001e-05,
+          "inclusive_seconds": 1.0429000000000001e-05
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.perf_counter>",
+          "calls": 153,
+          "primitive_calls": 153,
+          "self_seconds": 9.58e-06,
+          "inclusive_seconds": 9.58e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'append' of 'collections.deque' objects>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 8.587000000000001e-06,
+          "inclusive_seconds": 8.587000000000001e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method builtins.len>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 7.622000000000001e-06,
+          "inclusive_seconds": 7.622000000000001e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method '_is_owned' of '_thread.RLock' objects>",
+          "calls": 150,
+          "primitive_calls": 150,
+          "self_seconds": 7.422e-06,
+          "inclusive_seconds": 7.422e-06
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<built-in method time.time_ns>",
+          "calls": 2,
+          "primitive_calls": 2,
+          "self_seconds": 3.75e-07,
+          "inclusive_seconds": 3.75e-07
+        },
+        {
+          "file": "~",
+          "line": 0,
+          "function": "<method 'disable' of '_lsprof.Profiler' objects>",
+          "calls": 1,
+          "primitive_calls": 1,
+          "self_seconds": 2.5000000000000004e-07,
+          "inclusive_seconds": 2.5000000000000004e-07
+        }
+      ]
+    }
+  ]
+}
