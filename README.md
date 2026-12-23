@@ -29,8 +29,8 @@ returns Qiskit job and result objects. A context-managed backend reuses its
 worker across jobs. Ideal sweeps reuse lowering and prepare the Rust plan
 once when the circuit's parameterized gates can be expressed as symbolic
 rotations, including gates such as `RZZ`. Use ordinary Aer save instructions
-to get statevectors, amplitudes, probabilities, density matrices, and Pauli
-expectations from compatible methods. The dictionary forms of statevector
+to get statevectors, amplitudes, probabilities, reduced density snapshots, and
+Pauli expectations. The dictionary forms of statevector
 and probability saves honor `zero_threshold`. Compatible workers transfer full
 statevector saves as binary complex doubles, counted against `result_limit_bytes`.
 
@@ -67,17 +67,11 @@ with RustBackend() as backend:
     print(estimate.data.evs)
 ```
 
-The default `method="automatic"` selects stabilizer for eligible Clifford
-sampling and can select MPS for low-bond terminal circuits, including routed
-circuits whose dense state exceeds the memory budget. Statevector execution
-can return both amplitudes and reduced density matrices from a pure state.
-Automatic selection uses density-matrix execution for ensemble density saves
-from supported noisy or reset circuits and can reuse states across shots in
-suitable dynamic circuits. The result metadata reports the selected method and
-execution mode. Use an explicit method to reproduce a run with the same
-simulator and seed. `backend.max_statevector_qubits` reports the fully active
-dense capacity at the configured precision and memory budget. Pass `num_qubits`
-to describe a particular register layout.
+The simulator runs statevectors. You can omit `method` or pass
+`method="statevector"`. Result metadata reports the execution mode, including
+terminal sampling and noisy trajectories. `backend.max_statevector_qubits`
+reports the fully active capacity at the configured precision and memory budget.
+Pass `num_qubits` to describe a particular register layout.
 
 ### Supported circuit contract
 
@@ -92,21 +86,12 @@ decomposition used to place noise rules.
 Synthesis cost grows with the width of the operator. Bind circuit parameters
 before direct adapter calls or pass `parameter_binds` to `RustBackend.run`.
 
-| Capability | Statevector | Density matrix | Stabilizer | Matrix product state |
-| --- | --- | --- | --- | --- |
-| Native gates | Full basis | Full basis | H, X, Y, Z, S, CX, CZ | Full basis |
-| State preparation | Basis or amplitudes | Basis or amplitudes | Zero or basis | Zero or basis |
-| Measurement, counts and memory | Terminal and mid-circuit | Terminal | Terminal and mid-circuit | Terminal and mid-circuit |
-| Reset and classical feedback | Both | Reset | Both | Both |
-| Quantum noise | Pauli and one- or two-qubit Kraus trajectories, FP32 or FP64 | Exact Pauli and one- or two-qubit Kraus channels | Pauli trajectories | Pauli trajectories |
-| Saves | Statevector, amplitudes, squared amplitudes, probabilities, pure-state density matrices, Pauli expectations | Density matrix, squared amplitudes, probabilities, Pauli expectations | Pauli expectations | Pauli expectations |
+State preparation accepts basis states or amplitudes. Measurements can occur
+at the end of a circuit or during execution. Noisy statevector trajectories
+support Pauli and one- or two-qubit Kraus channels in FP32 and FP64. Reduced
+density snapshots trace out qubits from the statevector at the save point.
 
-Density matrix and MPS use FP64. MPS discards singular values near FP64
-roundoff and accepts `matrix_product_state_max_bond_dimension` and
-`matrix_product_state_truncation_threshold` for additional truncation. The
-result reports `max_bond_dimension` and `mps_discarded_weight` for MPS.
-
-The dynamic methods accept nested `if_else`, `switch_case`, static `for_loop`,
+Dynamic circuits accept nested `if_else`, `switch_case`, static `for_loop`,
 and bounded `while_loop`. Conditions can use measured bits and register views.
 Expressions support Boolean operations, unsigned arithmetic, comparisons, bit
 operations, shifts, and casts through 64 bits. Wider registers support equality,
@@ -702,8 +687,8 @@ with RustBackend(method="statevector", threads=4, blas_backend="rust_blas") as b
 Keep the default `auto` for ordinary use. Dense FP32 and FP64 statevector
 blocks can use BLAS with fusion enabled. The selector looks for connected
 blocks on four consecutive wires among the lowest eight in a statevector of
-at least 20 qubits. Sparse and diagonal gates, FP16, and other simulation
-methods use their specialized kernels. Rayon schedules tiles and gives each
+at least 20 qubits. Sparse and diagonal gates and FP16 use specialized
+kernels. Rayon schedules tiles and gives each
 matrix multiply one BLAS thread.
 
 Use `blas_backend` in either JSON request format or `--blas-backend` in the
@@ -718,7 +703,7 @@ Versioned requests and `RustBackend` result metadata expose `blas_backend` and
 
 The original `gates` requests still work. To use classical bits, shots,
 noise, or labeled results, send `schema_version: 1` with ordered
-`instructions`.
+`instructions`. The optional `method` field accepts `"statevector"`.
 
 ```json
 {
@@ -821,7 +806,7 @@ declared width as `num_qubits` and the actual allocation as `state_bytes`.
   uses the same fields to take an intermediate snapshot. Queries include
   `statevector`, `amplitudes` with `indices`, `norm_squared`,
   `amplitudes_squared` with `indices`, `probabilities` with ordered `qubits`,
-  and `expectation` with Pauli
+  `density_matrix` with optional ordered `qubits`, and `expectation` with Pauli
   `terms`. For example, `{"kind":"expectation","terms":[{"pauli":"ZI","weight":2}]}`
   asks for twice the Z expectation on qubit one of a two-qubit register.
   The first requested qubit is the low output bit for subset probabilities.
@@ -848,24 +833,6 @@ measurement. Fusion and CX compression are on by default for this API, with
 no fusion across measurement, reset, classical control, noise, or snapshot
 boundaries. Positioned estimates and in-circuit initialization also mark
 execution boundaries.
-
-Set `"method":"stabilizer"` to request the packed Clifford tableau. This
-method supports H, X, Y, Z, S, CX, and CZ, Pauli channels, measurement, reset,
-basis initialization, classical feedback, and classical shot outputs. The
-tableau currently runs shots serially and supports widths beyond the dense
-statevector index size.
-
-Set `"method":"matrix_product_state"` for an FP64 tensor chain. It
-supports the same sampling instructions as the tableau, plus arbitrary one- and
-two-qubit unitaries. Two-qubit gates can address distant wires.
-For ideal circuits, the chain is prepared once and sampled repeatedly.
-The bond dimensions grow with entanglement. Small local factorizations use
-the built-in Jacobi solver and larger factorizations use faer's thin SVD.
-The method discards singular
-values at the scale of FP64 roundoff, and honors the configured state and
-workspace budgets. It accepts a zero or basis initial state and returns
-counts and optional shot memory. The response reports the sampled chain's
-`max_bond_dimension`.
 
 Multi-shot trajectories can reuse a checkpoint of the leading gate block.
 Rust does this when there are at least four shots, at least four gates left in
@@ -931,10 +898,7 @@ strings the same way it groups counts.
 Both functions accept `estimates=[{"label": "z", "terms": [{"pauli": "Z"}]}]`
 for a one-qubit circuit.
 Qiskit Aer unconditional average Pauli save instructions lower to
-positioned estimates. Use `method="stabilizer"` or
-`method="matrix_product_state"` to select those methods. Both names also
-work with the adapter CLI’s `--method` option. Pass explicit joint readout tables through
-`correlated_readout`.
+positioned estimates. Pass explicit joint readout tables through `correlated_readout`.
 Pass trajectory options through `backend_options`.
 Adapter gate-noise rules name the lowered gates and insert channels before
 Rust optimization, including in conditional branches. Use `noise_model=...`
@@ -959,9 +923,6 @@ containing either a result or a `RustRequestError` for each item. The JSONL
 worker accepts an array and emits one response line per item. The one-shot `simulate` function is
 still available. Rust callers can also deserialize `qiskit_rust::program::Program`
 and call `run()` directly.
-The adapter uses Qiskit’s QASM parser and exposes the simulation methods as
-an explicit method option. Exact density-matrix evolution remains separate
-from the statevector trajectory API.
 
 A [350-layer highly entangled workload](FOUR_MINUTE_CIRCUIT.md) measured 4 min 5 sec in Rust at 25 qubits, FP64, four threads.
 

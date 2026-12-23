@@ -2,7 +2,7 @@ use qiskit_rust::program::Program;
 use serde_json::json;
 
 #[test]
-fn wide_stabilizer_and_dense_paths_preserve_memory_and_feedback() {
+fn statevector_paths_preserve_wide_classical_memory_and_feedback() {
     let mut request = json!({
         "schema_version": 1, "num_qubits": 3, "num_clbits": 137,
         "shots": 16, "memory": true, "threads": 2,
@@ -18,12 +18,7 @@ fn wide_stabilizer_and_dense_paths_preserve_memory_and_feedback() {
         .rev()
         .map(|i| if [0, 65, 128].contains(&i) { '1' } else { '0' })
         .collect();
-    for (method, branching) in [
-        ("stabilizer", false),
-        ("statevector", false),
-        ("statevector", true),
-    ] {
-        request["method"] = json!(method);
+    for branching in [false, true] {
         request["shot_branching"] = json!(branching);
         let program: Program = serde_json::from_value(request.clone()).unwrap();
         let result = program.run().unwrap();

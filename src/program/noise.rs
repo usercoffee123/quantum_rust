@@ -196,10 +196,6 @@ impl Channel {
         }
     }
 
-    pub(super) fn sample_paulis(&self, rng: &mut Rng) -> [Option<Gate>; 2] {
-        self.pauli_outcome_gates(self.sample_pauli_outcome(rng))
-    }
-
     pub(super) fn sample_pauli_outcome(&self, rng: &mut Rng) -> usize {
         match *self {
             Self::Pauli { x, y, z, .. } => pauli_id(draw_pauli(x, y, z, rng)).unwrap() as usize,

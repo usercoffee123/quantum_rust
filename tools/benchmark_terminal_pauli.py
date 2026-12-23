@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay terminal Pauli noise against Rust trajectories and both Aer methods."""
+"""Compare Rust terminal Pauli sampling with Rust and Aer statevector trajectories."""
 
 import argparse
 from collections import Counter
@@ -16,11 +16,11 @@ from benchmark_saved_26q import THREAD_ENV
 from compare_runtimes import ROOT, RustSession, atomic_json
 
 
-def simulator(threads, precision, noise, method):
+def simulator(threads, precision, noise):
     from qiskit_aer import AerSimulator
 
     return AerSimulator(
-        method=method, device="CPU", enable_truncation=False,
+        method="statevector", device="CPU", enable_truncation=False,
         precision={"f64": "double", "f32": "single"}[precision],
         max_parallel_threads=threads, max_parallel_experiments=1,
         max_parallel_shots=threads, noise_model=noise,
@@ -86,11 +86,8 @@ def main():
         current = stack.enter_context(RustSession(binary))
         previous = stack.enter_context(RustSession(baseline)) if baseline else None
         for workers in threads:
-            aer_engines = {
-                "aer_statevector": simulator(workers, args.precision, noise, "statevector"),
-                "aer_automatic": simulator(workers, args.precision, noise, "automatic"),
-            }
-            samples = {name: [] for name in ("rust_trajectory", "rust_shared", *aer_engines)}
+            aer = simulator(workers, args.precision, noise)
+            samples = {name: [] for name in ("rust_trajectory", "rust_shared", "aer_statevector")}
             if previous:
                 samples["rust_baseline"] = []
             engines = list(samples)
@@ -99,8 +96,8 @@ def main():
                 seed = args.seed + round_index
                 seen = {}
                 for name in engines[offset:] + engines[:offset]:
-                    if name in aer_engines:
-                        output, elapsed, metadata = aer_run(aer_engines[name], circuit, args.shots, seed, args.memory)
+                    if name == "aer_statevector":
+                        output, elapsed, metadata = aer_run(aer, circuit, args.shots, seed, args.memory)
                         if metadata["parallel_shots"] * metadata["parallel_state_update"] > workers:
                             raise RuntimeError(f"Aer exceeded its requested thread budget: {metadata}")
                     else:

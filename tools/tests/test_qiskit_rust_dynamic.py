@@ -52,7 +52,7 @@ class DynamicCircuitTests(unittest.TestCase):
             circuit.x(1)
         circuit.measure(1, 70)
         with RustBackend(num_qubits=2) as backend:
-            result = backend.run(circuit, method="stabilizer", shots=7, memory=True).result()
+            result = backend.run(circuit, shots=7, memory=True).result()
         self.assertEqual(result.get_counts(), {"11" + "0" * 69: 7})
         self.assertEqual(result.get_memory(), ["11" + "0" * 69] * 7)
 
@@ -85,13 +85,9 @@ class DynamicCircuitTests(unittest.TestCase):
             expected_counts.append({hex(word): 5})
 
         with RustBackend() as backend:
-            for method, options in (
-                ("statevector", {}), ("statevector", {"shot_branching": True}),
-                ("stabilizer", {}), ("matrix_product_state", {}), ("automatic", {}),
-            ):
-                with self.subTest(method=method, options=options):
-                    result = backend.run(circuits, method=method,
-                                         shots=5, backend_options=options).result()
+            for branching in (False, True):
+                with self.subTest(shot_branching=branching):
+                    result = backend.run(circuits, shots=5, shot_branching=branching).result()
                     self.assertTrue(result.success, result.to_dict())
                     self.assertEqual([result.data(i)["counts"] for i in range(2)], expected_counts)
 
@@ -225,10 +221,8 @@ class DynamicCircuitTests(unittest.TestCase):
 
         expected = AerSimulator(max_parallel_threads=1).run(circuit, shots=6, memory=True).result()
         self.assertEqual(expected.get_counts(), {"10": 6})
-        for method in ("statevector", "stabilizer", "matrix_product_state", "automatic"):
-            with self.subTest(method=method), RustBackend(method=method) as backend:
-                compiled = transpile(circuit, backend, optimization_level=0)
-                result = backend.run(compiled, shots=6, memory=True,
-                                     backend_options={"max_loop_iterations": 1}).result()
-                self.assertTrue(result.success, result.to_dict())
-                self.assertEqual(result.get_memory(), expected.get_memory())
+        with RustBackend() as backend:
+            compiled = transpile(circuit, backend, optimization_level=0)
+            result = backend.run(compiled, shots=6, memory=True, max_loop_iterations=1).result()
+        self.assertTrue(result.success, result.to_dict())
+        self.assertEqual(result.get_memory(), expected.get_memory())

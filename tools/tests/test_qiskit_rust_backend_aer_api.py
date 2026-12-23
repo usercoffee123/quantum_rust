@@ -76,22 +76,21 @@ class AerFacingTests(unittest.TestCase):
         circuit.save_amplitudes_squared(probes, label="after")
         circuit.measure_all(add_bits=False)
 
-        for method in ("statevector", "density_matrix", "automatic"):
-            with self.subTest(method=method), RustBackend(method=method) as backend:
-                expected = AerSimulator(method=method, max_parallel_threads=1).run(
-                    circuit, shots=5, zero_threshold=0.5,
-                ).result()
-                actual = backend.run(
-                    transpile(circuit, backend, optimization_level=0), shots=5, zero_threshold=0.5,
-                ).result()
-                self.assertTrue(actual.success, actual.status)
-                for label in ("before", "after"):
-                    values = actual.data()[label]
-                    self.assertIsInstance(values, np.ndarray)
-                    self.assertEqual(values.dtype, np.float64)
-                    np.testing.assert_allclose(values, expected.data()[label], atol=1e-14)
-                for key in ("result_types", "result_subtypes"):
-                    self.assertEqual(actual.results[0].metadata[key], expected.results[0].metadata[key])
+        expected = AerSimulator(method="statevector", max_parallel_threads=1).run(
+            circuit, shots=5, zero_threshold=0.5,
+        ).result()
+        with RustBackend() as backend:
+            actual = backend.run(
+                transpile(circuit, backend, optimization_level=0), shots=5, zero_threshold=0.5,
+            ).result()
+        self.assertTrue(actual.success, actual.status)
+        for label in ("before", "after"):
+            values = actual.data()[label]
+            self.assertIsInstance(values, np.ndarray)
+            self.assertEqual(values.dtype, np.float64)
+            np.testing.assert_allclose(values, expected.data()[label], atol=1e-14)
+        for key in ("result_types", "result_subtypes"):
+            self.assertEqual(actual.results[0].metadata[key], expected.results[0].metadata[key])
 
     def test_duplicate_snapshot_label_fails_only_its_experiment(self):
         valid = QuantumCircuit(2)
@@ -106,22 +105,6 @@ class AerFacingTests(unittest.TestCase):
         self.assertIn("labels must be nonempty and unique", result.results[0].status)
         self.assertTrue(result.results[1].success)
         np.testing.assert_allclose(result.data(1)["shared"], [0.5])
-
-    def test_selected_amplitude_probabilities_from_noisy_density_matrix(self):
-        from qiskit_aer.noise import NoiseModel, amplitude_damping_error
-
-        noise = NoiseModel()
-        noise.add_all_qubit_quantum_error(amplitude_damping_error(0.125), "x")
-        circuit = QuantumCircuit(2)
-        circuit.x(1)
-        circuit.save_amplitudes_squared([3, 2, 0, 2])
-        expected = AerSimulator(method="density_matrix", max_parallel_threads=1,
-                                noise_model=noise).run(circuit, shots=6).result()
-        with RustBackend(method="density_matrix", noise_model=noise) as backend:
-            actual = backend.run(circuit, shots=6).result()
-        self.assertTrue(actual.success, actual.status)
-        np.testing.assert_allclose(actual.data()["amplitudes_squared"],
-                                   expected.data()["amplitudes_squared"], atol=1e-14)
 
     def test_ideal_and_collapsed_state_saves(self):
         ideal = QuantumCircuit(1)

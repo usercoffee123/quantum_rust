@@ -10,10 +10,8 @@ from qiskit.transpiler.passes import BasisTranslator, UnrollCustomDefinitions
 
 if __package__:
     from .qiskit_rust_adapter import BASIS, UnsupportedInstruction, to_program
-    from .qiskit_rust_options import statevector_capacity
 else:
     from qiskit_rust_adapter import BASIS, UnsupportedInstruction, to_program
-    from qiskit_rust_options import statevector_capacity
 
 
 def binding_rows(circuits, parameter_binds):
@@ -62,7 +60,7 @@ def _phase_after_snapshot(circuit, gate_basis, translate):
 
 def prepared_request(circuit, rows, seeds, options):
     """Share symbolic lowering and plan preparation for ideal circuits."""
-    if (options["method"] not in ("statevector", "automatic") or options["noise_model"] is not None
+    if (options["noise_model"] is not None
             or any(isinstance(item.operation, ControlFlowOp) for item in circuit.data)):
         return None
     expressions = {}
@@ -90,13 +88,6 @@ def prepared_request(circuit, rows, seeds, options):
             return None
 
     instructions = program["instructions"]
-    if (options["method"] == "automatic" and program["precision"] == "f64"
-            and any(item["op"] == "measure" for item in instructions)):
-        width = program["num_qubits"]
-        # The dispatcher can select MPS for wide or memory-limited terminal
-        # circuits. Bind conventionally so each experiment keeps that option.
-        if width >= 20 or width > statevector_capacity("f64", options["backend_options"]):
-            return None
     first_measurement = next(
         (i for i, item in enumerate(instructions) if item["op"] == "measure"), len(instructions)
     )
@@ -104,8 +95,6 @@ def prepared_request(circuit, rows, seeds, options):
            for item in instructions[:first_measurement]) or any(
         item["op"] != "measure" for item in instructions[first_measurement:]
     ):
-        return None
-    if not expressions and options["method"] == "automatic":
         return None
     omit_unused_shots(program)
 

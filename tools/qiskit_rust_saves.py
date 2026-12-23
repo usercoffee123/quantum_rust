@@ -9,18 +9,12 @@ SAVE_NAMES = frozenset((
 ))
 
 
-def add_save_instructions(target, method):
+def add_save_instructions(target):
     from qiskit.circuit import Instruction
 
     # The Aer package is only needed when constructing or lowering its saves.
     # Variable-width target entries keep their operands through transpilation.
-    names = {
-        "automatic": SAVE_NAMES,
-        "statevector": SAVE_NAMES,
-        "density_matrix": {"save_density_matrix", "save_amplitudes_sq",
-                           "save_probabilities", "save_probabilities_dict"},
-    }.get(method, set())
-    for name in sorted(names | {"save_expval"}):
+    for name in sorted(SAVE_NAMES | {"save_expval"}):
         target.add_instruction(Instruction, name=name)
 
 

@@ -60,7 +60,7 @@ pub struct Estimate {
     pub samples: usize,
 }
 
-pub(super) struct Observable(Vec<PauliMask>, Vec<PauliTerm>);
+pub(super) struct Observable(Vec<PauliMask>);
 
 #[derive(Default)]
 pub(super) struct Moments {
@@ -145,16 +145,6 @@ impl Budget {
 impl Query {
     pub(super) fn is_density_matrix(&self) -> bool {
         matches!(self, Self::DensityMatrix { .. })
-    }
-
-    pub(super) fn requires_pure_state(&self) -> bool {
-        matches!(
-            self,
-            Self::Statevector
-                | Self::PackedStatevector
-                | Self::BinaryStatevector
-                | Self::Amplitudes { .. }
-        )
     }
 
     pub(super) fn validate(&self, n: usize) -> Result<(), SimError> {
@@ -262,19 +252,11 @@ impl Query {
     }
 }
 
-pub(super) fn scatter(index: usize, targets: &[usize]) -> usize {
+fn scatter(index: usize, targets: &[usize]) -> usize {
     targets
         .iter()
         .enumerate()
         .fold(0, |bits, (i, &q)| bits | (index >> i & 1) << q)
-}
-
-pub(super) fn density_budget(size: usize, budget: &mut Budget) -> Result<(), SimError> {
-    budget.take(
-        size.saturating_mul(size)
-            .saturating_mul(96)
-            .saturating_add(size.saturating_mul(24)),
-    )
 }
 
 fn pure_density<A: Amplitude>(
@@ -283,7 +265,11 @@ fn pure_density<A: Amplitude>(
     budget: &mut Budget,
 ) -> Result<ResultValue, SimError> {
     let size = qubits.map_or(state.data.len(), |qubits| 1 << qubits.len());
-    density_budget(size, budget)?;
+    budget.take(
+        size.saturating_mul(size)
+            .saturating_mul(96)
+            .saturating_add(size.saturating_mul(24)),
+    )?;
     let index = |position| qubits.map_or(position, |qubits| scatter(position, qubits));
     let trace_mask = (state.data.len() - 1) ^ index(size - 1);
     let mut result = Vec::with_capacity(size);
@@ -361,46 +347,7 @@ impl Observable {
     }
 
     pub fn new(terms: &[PauliTerm]) -> Self {
-        Self(terms.iter().map(PauliMask::new).collect(), Vec::new())
-    }
-
-    pub(super) fn for_method(terms: &[PauliTerm], method: super::SimulationMethod) -> Self {
-        if matches!(
-            method,
-            super::SimulationMethod::Stabilizer | super::SimulationMethod::MatrixProductState
-        ) {
-            Self(Vec::new(), terms.to_vec())
-        } else {
-            Self::new(terms)
-        }
-    }
-
-    pub(super) fn evaluate_local(
-        &self,
-        expectation: impl FnMut(&str) -> Result<f64, SimError>,
-    ) -> Result<f64, SimError> {
-        weighted_expectation(&self.1, expectation)
-    }
-
-    pub(super) fn evaluate_density(
-        &self,
-        dimension: usize,
-        data: &[Complex64],
-    ) -> Result<f64, SimError> {
-        let mut total = Sum::default();
-        for term in &self.0 {
-            let mut sum = Sum::default();
-            for index in 0..dimension {
-                let rho = data[index * dimension + (index ^ term.flip)];
-                sum.add(signed_probability(index, term.sign, (term.phase * rho).re));
-            }
-            total.add(term.weight * sum.get());
-        }
-        if total.get().is_finite() {
-            Ok(total.get())
-        } else {
-            Err(error("Pauli expectation overflows"))
-        }
+        Self(terms.iter().map(PauliMask::new).collect())
     }
 
     pub fn evaluate<A: Amplitude>(
@@ -456,21 +403,6 @@ impl Observable {
         } else {
             Err(error("Pauli expectation overflows"))
         }
-    }
-}
-
-pub(super) fn weighted_expectation(
-    terms: &[PauliTerm],
-    mut expectation: impl FnMut(&str) -> Result<f64, SimError>,
-) -> Result<f64, SimError> {
-    let mut total = Sum::default();
-    for term in terms {
-        total.add(term.weight * expectation(&term.pauli)?);
-    }
-    if total.get().is_finite() {
-        Ok(total.get())
-    } else {
-        Err(error("Pauli expectation overflows"))
     }
 }
 

@@ -116,7 +116,7 @@ class RustBackendTests(unittest.TestCase):
             with self.assertRaisesRegex(QiskitError, "memory limit"):
                 result.get_counts(1)
             rejected = result.results[1]
-            self.assertEqual(rejected.metadata["requested_method"], "automatic")
+            self.assertEqual(rejected.metadata["requested_method"], "statevector")
             self.assertEqual(rejected.metadata["error"], {
                 "stage": "execution", "message": rejected.status,
             })
@@ -132,15 +132,12 @@ class RustBackendTests(unittest.TestCase):
         circuit = QuantumCircuit(1, 1)
         circuit.h(0)
         circuit.measure(0, 0)
-        with RustBackend(method="automatic", precision="single") as backend:
-            automatic = backend.run(circuit, seed_simulator=5, shots=8).result()
+        with RustBackend(precision="single") as backend:
             batch = backend.run([circuit, circuit], method="statevector", seed_simulator=5,
                                 shots=8, memory=True).result()
             replay = backend.run(circuit, method="statevector", seed_simulator=2118,
                                  shots=8, memory=True).result()
 
-        self.assertEqual(automatic.results[0].metadata["requested_method"], "automatic")
-        self.assertEqual(automatic.results[0].metadata["selected_method"], "stabilizer")
         self.assertEqual([experiment.seed_simulator for experiment in batch.results], [5, 2118])
         self.assertEqual(batch.get_memory(1), replay.get_memory())
         for experiment in batch.results:
@@ -205,7 +202,7 @@ class RustBackendTests(unittest.TestCase):
                 backend.run(circuit, memory_limit_bytes=64, backend_options={"memory_limit_bytes": 1})
         self.assertEqual(nested, {"workspace_limit_bytes": 1024})
 
-    def test_memory_limited_parameter_sweep_can_select_mps(self):
+    def test_memory_limited_parameter_sweep_compacts_idle_wires(self):
         from math import pi
 
         from qiskit import QuantumCircuit
@@ -213,16 +210,17 @@ class RustBackendTests(unittest.TestCase):
         from qiskit_rust_backend import RustBackend
 
         angle = Parameter("angle")
-        circuit = QuantumCircuit(12)
+        circuit = QuantumCircuit(12, 2)
         circuit.ry(angle, 0)
         circuit.cx(0, 11)
-        circuit.measure_all()
-        with RustBackend(shots=16, seed_simulator=42, memory_limit_bytes=4096) as backend:
+        circuit.measure([0, 11], [0, 1])
+        with RustBackend(shots=16, seed_simulator=42, memory_limit_bytes=64) as backend:
             result = backend.run(circuit, parameter_binds=[{angle: [0.0, pi]}]).result()
         self.assertTrue(result.success, result.status)
-        self.assertEqual(result.get_counts(), [{"000000000000": 16}, {"100000000001": 16}])
-        self.assertEqual([row.metadata["selected_method"] for row in result.results],
-                         ["matrix_product_state", "matrix_product_state"])
+        self.assertEqual(result.get_counts(), [{"00": 16}, {"11": 16}])
+        for row in result.results:
+            self.assertEqual(row.metadata["state_bytes"], 64)
+            self.assertTrue(row.metadata["prepared_parameter_bind"])
 
     @unittest.skipUnless(HAS_AER, "requires Aer for the reference sampler")
     def test_measurement_reuse_and_nonconsecutive_classical_writes_match_aer(self):
@@ -242,17 +240,13 @@ class RustBackendTests(unittest.TestCase):
             circuit.measure(2, 4)
             label = "010000" if mid_circuit else "011001"
             shots = 7
-            methods = ["automatic", "statevector", "stabilizer", "matrix_product_state"]
-            if not mid_circuit:
-                methods.append("density_matrix")
-            for method in methods:
-                with self.subTest(method=method, mid_circuit=mid_circuit):
-                    aer = AerSimulator(method=method, max_parallel_threads=1)
-                    expected = aer.run(circuit, shots=shots, memory=True).result()
-                    actual = RustBackend(method=method).run(circuit, shots=shots, memory=True).result()
-                    self.assertEqual(actual.get_counts(), {label: shots})
-                    self.assertEqual(actual.get_memory(), [label] * shots)
-                    self.assertEqual(actual.data(0), expected.data(0))
+            with self.subTest(mid_circuit=mid_circuit):
+                aer = AerSimulator(method="statevector", max_parallel_threads=1)
+                expected = aer.run(circuit, shots=shots, memory=True).result()
+                actual = RustBackend().run(circuit, shots=shots, memory=True).result()
+                self.assertEqual(actual.get_counts(), {label: shots})
+                self.assertEqual(actual.get_memory(), [label] * shots)
+                self.assertEqual(actual.data(0), expected.data(0))
 
     def test_repeated_measurements_share_a_collapsed_value_per_shot(self):
         from qiskit import QuantumCircuit
@@ -267,15 +261,11 @@ class RustBackendTests(unittest.TestCase):
             circuit.measure(0, 3)
             circuit.measure(0, 4)
 
-        for method in ("statevector", "stabilizer", "matrix_product_state", "automatic"):
-            with self.subTest(method=method):
-                results = RustBackend(method=method).run(
-                    [terminal, mid], shots=32, memory=True, seed_simulator=42,
-                ).result()
-                for i, expected in enumerate(({"00000", "11001"}, {"00001", "11000"})):
-                    memory = results.get_memory(i)
-                    self.assertEqual(set(memory), expected)
-                    self.assertEqual(Counter(memory), results.get_counts(i))
+        results = RustBackend().run([terminal, mid], shots=32, memory=True, seed_simulator=42).result()
+        for i, expected in enumerate(({"00000", "11001"}, {"00001", "11000"})):
+            memory = results.get_memory(i)
+            self.assertEqual(set(memory), expected)
+            self.assertEqual(Counter(memory), results.get_counts(i))
 
     @unittest.skipUnless(HAS_AER, "requires Aer for the reference primitives")
     def test_backend_primitives_broadcast_with_bit_and_observable_layouts(self):

@@ -124,7 +124,7 @@ class UnitaryLoweringTests(unittest.TestCase):
                                         "instruction 1 .*unitary.*transpilation did not preserve"):
                 adapter.to_program(circuit)
 
-    def test_native_two_qubit_matrix_preserves_order_in_each_engine(self):
+    def test_native_two_qubit_matrix_preserves_order_in_statevector_results(self):
         import numpy as np
         from qiskit import QuantumCircuit
         from qiskit.quantum_info import Pauli, Statevector, random_unitary
@@ -139,17 +139,15 @@ class UnitaryLoweringTests(unittest.TestCase):
         self.assertEqual([gate["targets"] for gate in native], [[3, 0], [1, 3]])
         statevector = Statevector.from_instruction(circuit)
         expected = statevector.data
-        methods = (("statevector", "statevector", expected),
-                   ("density_matrix", "density_matrix", np.outer(expected, expected.conj())))
-        for method, kind, state in methods:
-            with self.subTest(method=method):
-                result = adapter.simulate(circuit, method=method, results=[{
+        for kind, state in (("statevector", expected), ("density_matrix", np.outer(expected, expected.conj()))):
+            with self.subTest(kind=kind):
+                result = adapter.simulate(circuit, results=[{
                     "label": "value", "query": {"kind": kind},
                 }])
                 pairs = np.asarray(result["results"]["value"])
                 np.testing.assert_allclose(pairs[..., 0] + 1j * pairs[..., 1], state, atol=1e-11, rtol=0)
         labels = ("YIXZ", "ZIYX")
-        result = adapter.simulate(circuit, method="matrix_product_state", shots=4,
+        result = adapter.simulate(circuit, shots=4,
                                   estimates=[{"label": label, "terms": [{"pauli": label}]} for label in labels])
         for label in labels:
             self.assertAlmostEqual(result["estimates"][label]["mean"],
@@ -242,7 +240,7 @@ class QiskitRustAdapterTests(unittest.TestCase):
         np.testing.assert_allclose(pairs[:, 0] + 1j * pairs[:, 1], expected, atol=1e-11, rtol=0)
         np.testing.assert_allclose(expected, Statevector.from_instruction(circuit).data, atol=1e-11, rtol=0)
 
-    def test_permuted_unitary_pauli_expectation_across_methods(self):
+    def test_permuted_unitary_pauli_expectation(self):
         from qiskit import QuantumCircuit
         from qiskit.quantum_info import Pauli, Statevector, random_unitary
 
@@ -253,12 +251,10 @@ class QiskitRustAdapterTests(unittest.TestCase):
         pauli = "YIXIX"
         expected = Statevector.from_instruction(circuit).expectation_value(Pauli(pauli))
         estimates = [{"label": "observable", "terms": [{"pauli": pauli}]}]
-        for method in ("statevector", "matrix_product_state", "density_matrix", "automatic"):
-            with self.subTest(method=method):
-                answer = adapter.simulate(circuit, method=method, shots=4, estimates=estimates)
-                self.assertAlmostEqual(answer["estimates"]["observable"]["mean"], expected, places=11)
+        answer = adapter.simulate(circuit, shots=4, estimates=estimates)
+        self.assertAlmostEqual(answer["estimates"]["observable"]["mean"], expected, places=11)
 
-    def test_sx_and_sxdg_lower_to_clifford_basis_when_requested(self):
+    def test_sx_and_sxdg_sampling_preserves_counts(self):
         from qiskit import QuantumCircuit
 
         circuit = QuantumCircuit(2, 2)
@@ -267,7 +263,7 @@ class QiskitRustAdapterTests(unittest.TestCase):
         circuit.sx(1)
         circuit.sxdg(1)
         circuit.measure([0, 1], [0, 1])
-        answer = adapter.simulate(circuit, method="stabilizer", shots=8)
+        answer = adapter.simulate(circuit, shots=8)
         self.assertEqual(answer["counts"], {"01": 8})
 
     @unittest.skipUnless(HAS_AER, "requires Aer save instructions")

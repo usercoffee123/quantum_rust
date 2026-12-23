@@ -644,9 +644,10 @@ the basis distribution is sampled in a different order. Counts and shot
 memory are both supported. Requests needing quantum trajectory results or
 more scratch than allowed fall back to the ordinary path.
 
-These are median wall times in milliseconds for 16 qubits, FP64, 192 shots
-with memory, five rotated trials and one warmup per configuration. Aer
-automatic selected stabilizer. Forced statevector is shown separately.
+These archived median wall times cover 16 qubits, FP64, and 192 shots with
+memory, using five rotated trials and one warmup per configuration. Aer
+automatic selected stabilizer in the archived run. The current benchmark
+runs Aer statevector.
 
 | Worker budget | Rust trajectories | Rust shared | Aer automatic | Aer statevector |
 | --- | ---: | ---: | ---: | ---: |
@@ -705,13 +706,11 @@ sample counts. [One-worker samples](benchmark-results/general-cpu/pauli-observab
   bounded Aer Pauli noise importer are now available. Next, support saving
   weighted Pauli expectations at specified circuit points without confusing
   exact state queries with trajectory averages.
-- **Wider Clifford circuits.** Stabilizer is a separate coverage target.
-  Aer took 11.48 ms for 128 shots of a 41-qubit repetition circuit with six
-  measurement/reset rounds, where one FP64 statevector would take 32 TiB.
-  At 13 qubits and 32 shots, Aer stabilizer took 1.19 ms versus 159.30 ms for
-  Aer statevector. Start with an explicit packed tableau for terminal
-  sampling, then add reset and mid-circuit feedback. These are Aer-only
-  diagnostics, not a new Rust simulation method. [Method samples](benchmark-results/general-cpu/shot-memory-2026-12-11/aer-simulation-methods.jsonl) ·
+- **Archived Aer timings on Clifford circuits.** Aer took 11.48 ms for 128
+  shots of a 41-qubit repetition circuit with six measurement and reset rounds
+  using its stabilizer engine. A dense FP64 statevector at that width requires
+  32 TiB. At 13 qubits and 32 shots, Aer measured 1.19 ms for stabilizer and
+  159.30 ms for statevector. [Method samples](benchmark-results/general-cpu/shot-memory-2026-12-11/aer-simulation-methods.jsonl) ·
   [Method reproducer](benchmark-results/general-cpu/shot-memory-2026-12-11/aer_simulation_methods.py)
 
 ## Shared prefixes and parallel trajectory shots

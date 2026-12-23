@@ -19,16 +19,12 @@ noise, execution, and results before extending performance coverage.
    cover a calibrated `from_backend` workflow with the same target, coupling
    map, and noise model.
    [Rust target](tools/qiskit_rust_backend.py) · [Aer backend configuration](https://qiskit.github.io/qiskit-aer/stubs/qiskit_aer.AerSimulator.html#from_backend)
-2. **Select methods using the full request and memory budget.** Automatic
-   selection can now use MPS for the 25-qubit nonlocal circuit under a 1 MiB
-   state limit. An ideal Bell circuit can save both the statevector and a
-   reduced density matrix from the same statevector execution. Extend method
-   selection checks across noisy and dynamic saves and report why a method
-   was selected.
-   [Rust dispatch](src/program/dispatch.rs)
+2. **Test statevector resource limits.** Extend coverage for memory and
+   workspace budgets in noisy and dynamic circuits.
+   [Rust program execution](src/program.rs)
 3. **Finish repeated primitive workflows.** Reuse prepared execution for
-   SamplerV2 parameter batches. Expose the existing density and trajectory
-   expectation paths through EstimatorV2 for noisy circuits. Add classical
+   SamplerV2 parameter batches. Expose trajectory expectations through
+   EstimatorV2 for noisy circuits. Add classical
    variables and `Store`, loop exits, and conditional or averaged saves for
    dynamic workflows. [Rust primitives](tools/qiskit_rust_primitives.py)
 4. **Make jobs and installs dependable.** Isolate lowering failures per
@@ -50,9 +46,7 @@ noise, execution, and results before extending performance coverage.
   - [ ] Never silently change circuit meaning.
   - [ ] Report the unsupported operation and its source location.
   - [ ] Distinguish unsupported by lowering, transpilation, and execution.
-- [x] Establish a cross-method parity matrix for supported circuits. Counts and
-  memory fixtures exercise all methods with terminal measurements and all
-  applicable methods with feedback.
+- [x] Cover counts and shot memory for terminal measurements and feedback.
 - [x] Document limitations and approximations in the public README and backend options.
 
 ## P0 - Circuit lowering and gate coverage
@@ -66,7 +60,7 @@ noise, execution, and results before extending performance coverage.
   - [x] Controlled X/Y/Z/P/RX/RY/RZ/U and SWAP via generic Qiskit decomposition (Statevector parity test).
   - [x] iSWAP, DCX, ECR, RXX/RYY/RZZ, XXPlusYY, XXMinusYY via generic Qiskit decomposition (Statevector parity test).
 - [x] Add reliable arbitrary n-qubit `UnitaryGate` handling through validated
-  Qiskit synthesis, subject to the selected method and available resources.
+  Qiskit synthesis, subject to available resources.
 - [x] Add native or validated decomposition for:
   - [x] Arbitrary two-qubit unitaries.
   - [x] Three-qubit+ unitaries.
@@ -119,7 +113,7 @@ noise, execution, and results before extending performance coverage.
 - [ ] Standardize result metadata:
   - [x] Selected and requested method.
   - [ ] Execution mode and trajectory policy.
-  - [ ] State/method memory estimates.
+  - [ ] Statevector memory estimates.
   - [x] Seed and shot data.
   - [x] Compilation/execution timing.
 - [ ] Add clean-wheel tests on macOS and Linux.
@@ -142,7 +136,7 @@ noise, execution, and results before extending performance coverage.
 - [x] Add wide-classical and register-alias tests, including register equality,
   inequality, indexing, and Boolean casts beyond 64 bits.
 - [x] Add bounded-loop and resource-exhaustion tests.
-- [x] Test dynamic circuits under all applicable simulation methods.
+- [x] Test dynamic circuits with statevector trajectories.
 
 ## P1 - Primitive parity
 
@@ -172,35 +166,11 @@ noise, execution, and results before extending performance coverage.
   - [ ] General readout assignments.
 - [ ] Audit Aer `NoiseModel` rule placement and operation matching.
 - [ ] Reject unsupported/custom noise explicitly rather than partially dropping semantics.
-- [ ] Define which methods support:
-  - [ ] Statevector trajectories.
-  - [ ] Density matrices.
-  - [ ] Stabilizer.
-  - [ ] MPS.
-- [ ] Add density-matrix parity for arbitrary supported channels.
 - [ ] Expand noisy primitive, save, and dynamic-circuit coverage.
 
-## P1 - Simulation methods
+## P1 - Statevector simulation
 
-- [ ] Stabilizer:
-  - [ ] Document exact supported Clifford instruction set.
-  - [ ] Expand measurement/reset/feedback coverage.
-  - [ ] Validate fallback rules and memory limits.
-- [ ] MPS:
-  - [ ] Broader nonlocal-gate and layout tests.
-  - [ ] Document bond-dimension and truncation semantics.
-  - [ ] Improve/fix contraction and state/save behavior.
-  - [ ] Report peak and retained memory.
-- [ ] Density matrix:
-  - [ ] Broaden terminal and mid-circuit support.
-  - [ ] Define noise/channel coverage.
-  - [ ] Report memory and workspace budgets accurately.
-- [ ] Automatic dispatch:
-  - [ ] Test shallow line circuits.
-  - [ ] Test highly entangled circuits.
-  - [ ] Test dynamic circuits.
-  - [ ] Test memory-aware fallback.
-  - [ ] Make selected method and peak-memory reporting consistent.
+- [ ] Report peak state and workspace memory.
 - [ ] Complete 700-layer dense replay and document the matched configuration.
 
 ## P1 - Saved results and Aer save instructions
@@ -254,7 +224,7 @@ noise, execution, and results before extending performance coverage.
 - [ ] Harden binary discovery and subprocess worker startup.
 - [ ] Add a supported Rust library example and stable public API.
 - [ ] Decide on supported Python/Qiskit version matrix.
-- [ ] Document CPU precision, memory, threads, and method tradeoffs.
+- [ ] Document CPU precision, memory, and thread tradeoffs.
 - [ ] Add CI matrices for:
   - [ ] Core Rust.
   - [ ] Python adapter/backend.
@@ -278,8 +248,6 @@ noise, execution, and results before extending performance coverage.
 ## P2 - Performance and validation
 
 - [ ] Expand matched Aer benchmarks to:
-  - [ ] Routed MPS circuits.
-  - [ ] Higher bond dimensions.
   - [ ] Variational parameter batches.
   - [ ] Calibrated noisy circuits.
   - [ ] More than four CPU workers.

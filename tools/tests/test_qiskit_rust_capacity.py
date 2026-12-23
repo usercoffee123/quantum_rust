@@ -1,4 +1,4 @@
-"""Qiskit target capacities and execution of compacted or automatic circuits."""
+"""Qiskit target capacities and execution of compacted statevectors."""
 
 import importlib.util
 from pathlib import Path
@@ -27,21 +27,29 @@ class RustBackendCapacityTests(unittest.TestCase):
         self.assertEqual(backend.target.num_qubits, 22)
         self.assertIsNot(backend.target, original)
 
-    def test_density_and_stabilizer_use_method_specific_storage(self):
+    def test_removed_methods_are_rejected(self):
+        from qiskit import QuantumCircuit
+        from qiskit_rust_adapter import to_program
         from qiskit_rust_backend import RustBackend
 
-        self.assertEqual(RustBackend(method="density_matrix").target.num_qubits, 12)
-        self.assertEqual(RustBackend(method="density_matrix", max_memory_mb=64).target.num_qubits, 11)
-        tableau = RustBackend(method="stabilizer", backend_options={"memory_limit_bytes": 129 * 24})
-        self.assertEqual(tableau.target.num_qubits, 64)
-        self.assertEqual(tableau.max_statevector_qubits, 7)
-        self.assertIsNone(RustBackend(method="matrix_product_state").target.num_qubits)
+        backend = RustBackend()
+        circuit = QuantumCircuit(1)
+        for method in ("density_matrix", "stabilizer", "matrix_product_state", "automatic"):
+            with self.subTest(method=method):
+                with self.assertRaisesRegex(ValueError, "unsupported Rust simulation method"):
+                    RustBackend(method=method)
+                with self.assertRaisesRegex(ValueError, "unsupported Rust simulation method"):
+                    backend.set_options(method=method)
+                with self.assertRaisesRegex(ValueError, "unsupported Rust simulation method"):
+                    backend.run(circuit, method=method)
+                with self.assertRaisesRegex(ValueError, "unsupported Rust simulation method"):
+                    to_program(circuit, method=method)
 
     def test_explicit_width_describes_the_physical_layout(self):
         from qiskit import QuantumCircuit
         from qiskit_rust_backend import RustBackend
 
-        backend = RustBackend(127, method="automatic")
+        backend = RustBackend(127)
         self.assertEqual(backend.num_qubits, 127)
         self.assertEqual(backend.max_statevector_qubits, 24)
         with self.assertRaisesRegex(ValueError, "backend width of 127 qubits"):
@@ -62,7 +70,7 @@ class RustBackendCapacityTests(unittest.TestCase):
         self.assertEqual(result.results[0].metadata["state_bytes"], 64)
 
     @unittest.skipUnless(DEFAULT_BINARY.exists(), "requires the release worker")
-    def test_unbounded_automatic_target_with_transpilation_and_primitives(self):
+    def test_default_statevector_target_with_transpilation_and_primitives(self):
         from qiskit import QuantumCircuit, transpile
         from qiskit.primitives import BackendEstimatorV2, BackendSamplerV2
         from qiskit.quantum_info import SparsePauliOp
@@ -73,8 +81,8 @@ class RustBackendCapacityTests(unittest.TestCase):
         measured = circuit.copy()
         measured.measure_all()
         with RustBackend() as backend:
-            self.assertEqual(backend.options.method, "automatic")
-            self.assertIsNone(backend.target.num_qubits)
+            self.assertEqual(backend.options.method, "statevector")
+            self.assertEqual(backend.target.num_qubits, 24)
             compiled = transpile(measured, backend, optimization_level=0)
             self.assertEqual(compiled.num_qubits, 2)
             result = BackendSamplerV2(backend=backend).run([compiled], shots=4).result()

@@ -60,6 +60,35 @@ fn invalid_requests_fail_and_following_lines_still_run() {
 }
 
 #[test]
+fn versioned_requests_reject_removed_methods_and_still_accept_statevector() {
+    let mut request = json!({"schema_version": 1, "num_qubits": 1, "instructions": [],
+                             "results": [{"label": "state", "query": {"kind": "statevector"}}]});
+    let mut requests = String::new();
+    for method in [
+        "stabilizer",
+        "matrix_product_state",
+        "density_matrix",
+        "automatic",
+        "statevector",
+    ] {
+        request["method"] = json!(method);
+        requests.push_str(&format!("{request}\n"));
+    }
+    let (ok, rows) = run(&requests);
+    assert!(!ok);
+    assert_eq!(rows.len(), 5);
+    for row in &rows[..4] {
+        assert!(
+            row["error"]
+                .as_str()
+                .unwrap()
+                .contains("expected `statevector`")
+        );
+    }
+    assert_eq!(rows[4]["results"]["state"], json!([[1.0, 0.0], [0.0, 0.0]]));
+}
+
+#[test]
 fn precision_selects_storage_and_rejects_unsupported_modes() {
     for (precision, bytes, compute) in [("f16", 16, 32), ("f32", 32, 32), ("f64", 64, 64)] {
         let request = json!({"num_qubits": 2, "precision": precision,

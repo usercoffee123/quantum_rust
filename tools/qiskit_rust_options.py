@@ -1,14 +1,12 @@
 """Share simulator defaults and normalize Rust and Aer option names."""
 
 from collections.abc import Mapping
-from math import isqrt
 import os
 from operator import index
 import sys
 
 
 DEFAULT_SHOTS = 1024
-METHODS = ("statevector", "stabilizer", "matrix_product_state", "density_matrix", "automatic")
 PRECISIONS = ("f64", "f32", "f16")
 BLAS_BACKENDS = ("auto", "native", "rust_blas")
 
@@ -16,7 +14,6 @@ _EXECUTOR_OPTIONS = {
     "parallel_threshold", "max_loop_iterations", "memory_limit_bytes", "workspace_limit_bytes",
     "result_limit_bytes", "optimize", "fusion", "blas_backend", "trajectory_checkpoint",
     "trajectory_parallelism", "terminal_pauli_sampling", "shot_branching",
-    "matrix_product_state_max_bond_dimension", "matrix_product_state_truncation_threshold",
 }
 _DEFAULT_STATE_MEMORY = 256 << 20
 _AMPLITUDE_BYTES = {"f16": 4, "f32": 8, "f64": 16}
@@ -45,6 +42,7 @@ def normalize_backend_options(options, overrides=None):
 
 def normalize_options(source):
     options = dict(source)
+    validate_method(options.get("method", "statevector"))
     device = options.pop("device", "CPU")
     if device != "CPU":
         raise ValueError("RustBackend supports device='CPU'")
@@ -101,29 +99,9 @@ def statevector_capacity(precision, backend_options):
     return max(0, amplitudes.bit_length() - 1)
 
 
-def target_width(method, precision, backend_options):
-    """Infer the logical target where the simulation method gives a fixed bound."""
-    if method == "statevector":
-        return statevector_capacity(precision, backend_options)
-    if method == "density_matrix":
-        elements = _memory_budget(backend_options) // _AMPLITUDE_BYTES["f64"]
-        return max(0, (elements.bit_length() - 1) // 2)
-    if method == "stabilizer":
-        budget = _memory_budget(backend_options)
-        lower, upper = 0, isqrt(2 * budget) + 1
-        while upper - lower > 1:
-            width = (lower + upper) // 2
-            # One scratch row and two packed Pauli masks plus a phase per row.
-            row_words = 2 * ((width + 63) // 64) + 1
-            if (2 * width + 1) * row_words * 8 <= budget:
-                lower = width
-            else:
-                upper = width
-        return lower
-    if method in ("automatic", "matrix_product_state"):
-        # A fixed width would hide circuits whose selected representation fits.
-        return None
-    raise ValueError(f"unknown Rust simulation method {method!r}")
+def validate_method(method):
+    if method != "statevector":
+        raise ValueError(f"unsupported Rust simulation method {method!r}. Use 'statevector'.")
 
 
 def _option(options, key, value):

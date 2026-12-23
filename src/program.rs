@@ -2,14 +2,11 @@
 
 mod classical;
 mod compaction;
-mod density;
-mod dispatch;
 mod initialize;
 mod kraus;
 mod measurement;
 mod noise;
 mod results;
-mod sampling;
 mod shot_branching;
 mod sweep;
 mod trajectory;
@@ -62,15 +59,12 @@ fn enabled() -> bool {
 const NORM_TOLERANCE: f64 = 1e-6;
 const MAX_CONDITIONAL_DEPTH: usize = 32;
 
+/// Simulator method accepted by versioned program requests.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SimulationMethod {
     #[default]
     Statevector,
-    Stabilizer,
-    MatrixProductState,
-    DensityMatrix,
-    Automatic,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -128,10 +122,6 @@ pub struct Program {
     /// Share dense states across shots until an instruction makes them diverge.
     #[serde(default)]
     pub shot_branching: bool,
-    #[serde(default)]
-    pub matrix_product_state_max_bond_dimension: Option<usize>,
-    #[serde(default)]
-    pub matrix_product_state_truncation_threshold: f64,
     /// Reuse a single basis distribution for eligible trailing Pauli noise.
     /// Opt-in because a fixed seed may produce a different sample in this mode.
     #[serde(default)]
@@ -231,8 +221,6 @@ pub struct ProgramOutput {
     pub execution_mode: &'static str,
     pub blas_backend: BlasBackend,
     pub blas_blocks: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub selected_method: Option<SimulationMethod>,
     pub compilation_seconds: f64,
     pub execution_seconds: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -249,15 +237,10 @@ pub struct ProgramOutput {
     pub estimates: BTreeMap<String, Estimate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trajectory: Option<TrajectoryExecution>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_bond_dimension: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mps_discarded_weight: Option<f64>,
 }
 
 enum Step<'a> {
     Gates(CompiledCircuit),
-    LocalGates(Vec<Gate>),
     Measure(Measurement),
     Reset(usize),
     Initialize(&'a [usize], &'a InitialState),
@@ -321,7 +304,6 @@ impl<'a> Plan<'a> {
 
 #[derive(Default)]
 struct PlanCompiler<'a> {
-    method: SimulationMethod,
     labels: BTreeSet<&'a str>,
     counts: bool,
     has_snapshots: bool,
@@ -341,9 +323,6 @@ impl<'a> PlanCompiler<'a> {
     }
 
     fn conditional(&mut self, depth: usize, phases: [f64; 2]) -> Result<(), SimError> {
-        if self.method == SimulationMethod::DensityMatrix {
-            return Err(error("density matrix does not support feedback"));
-        }
         if depth >= MAX_CONDITIONAL_DEPTH {
             return Err(error(format!(
                 "conditional nesting exceeds {MAX_CONDITIONAL_DEPTH} levels"
@@ -370,15 +349,12 @@ impl<'a> PlanCompiler<'a> {
                 continue;
             }
             if !pending.is_empty() {
-                body.push(program.gates_step(&pending, self.method)?);
+                body.push(program.gates_step(&pending)?);
                 pending.clear();
             }
             let step = match instruction {
                 Instruction::Gate { .. } => unreachable!(),
                 Instruction::Measure { qubit, bit } => {
-                    if self.method == SimulationMethod::DensityMatrix {
-                        return Err(error("density matrix supports terminal measurements only"));
-                    }
                     program.validate_measurement(*qubit, *bit)?;
                     self.dynamic = true;
                     self.counts = true;
@@ -386,12 +362,12 @@ impl<'a> PlanCompiler<'a> {
                 }
                 Instruction::Reset { qubit } => {
                     program.validate_qubit(*qubit)?;
-                    self.dynamic |= self.method != SimulationMethod::DensityMatrix;
+                    self.dynamic = true;
                     Step::Reset(*qubit)
                 }
                 Instruction::Initialize { targets, state } => {
-                    initialize::validate(program, self.method, targets, state)?;
-                    self.dynamic |= self.method != SimulationMethod::DensityMatrix;
+                    initialize::validate(program, targets, state)?;
+                    self.dynamic = true;
                     Step::Initialize(targets, state)
                 }
                 Instruction::If {
@@ -407,7 +383,7 @@ impl<'a> PlanCompiler<'a> {
                     let compile_branch = |gates: &[Gate], phase| {
                         let mut body = Vec::new();
                         if !gates.is_empty() {
-                            body.push(program.gates_step(gates, self.method)?);
+                            body.push(program.gates_step(gates)?);
                         }
                         Ok(Branch { body, phase })
                     };
@@ -490,22 +466,13 @@ impl<'a> PlanCompiler<'a> {
                     }
                 }
                 Instruction::Save { label, query } => {
-                    if !matches!(
-                        self.method,
-                        SimulationMethod::Statevector | SimulationMethod::DensityMatrix
-                    ) && !matches!(query, Query::Expectation { .. })
-                    {
-                        return Err(error(
-                            "this simulation method supports Pauli expectation snapshots only",
-                        ));
-                    }
                     if depth != 0 {
                         return Err(error(
                             "snapshots inside conditional branches are not supported",
                         ));
                     }
                     self.register_label(label)?;
-                    program.validate_query(self.method, query)?;
+                    query.validate(program.num_qubits)?;
                     self.has_snapshots = true;
                     Step::Save(label, query)
                 }
@@ -517,30 +484,21 @@ impl<'a> PlanCompiler<'a> {
                     Observable::validate(terms, program.num_qubits)?;
                     let index = self.positioned_estimates.len();
                     self.positioned_estimates.push(label);
-                    Step::Estimate(index, Observable::for_method(terms, self.method))
+                    Step::Estimate(index, Observable::new(terms))
                 }
                 Instruction::Channel { channel } => {
-                    if !matches!(
-                        self.method,
-                        SimulationMethod::Statevector | SimulationMethod::DensityMatrix
-                    ) {
-                        if !channel.has_terminal_bit_flips() {
-                            return Err(error(
-                                "this simulation method supports Pauli channels only",
-                            ));
-                        }
-                    } else if program.precision == Precision::F16 {
+                    if program.precision == Precision::F16 {
                         return Err(error("noisy trajectories require f32 or f64 state storage"));
                     }
                     channel.validate(program.num_qubits)?;
-                    self.dynamic |= self.method != SimulationMethod::DensityMatrix;
+                    self.dynamic = true;
                     Step::Channel(channel)
                 }
             };
             body.push(step);
         }
         if !pending.is_empty() {
-            body.push(program.gates_step(&pending, self.method)?);
+            body.push(program.gates_step(&pending)?);
         }
         Ok(body)
     }
@@ -558,7 +516,7 @@ impl Program {
     /// defaults as a versioned JSON request.
     ///
     /// Set `shots` for measurement or trajectory execution. `run` validates
-    /// instructions, result requests, and resource limits for the selected method.
+    /// instructions, result requests, and resource limits.
     pub fn new(num_qubits: usize, num_clbits: usize, instructions: Vec<Instruction>) -> Self {
         Self {
             schema_version: PROGRAM_SCHEMA_VERSION,
@@ -588,8 +546,6 @@ impl Program {
             trajectory_checkpoint: enabled(),
             trajectory_parallelism: TrajectoryParallelism::default(),
             shot_branching: false,
-            matrix_product_state_max_bond_dimension: None,
-            matrix_product_state_truncation_threshold: 0.,
             terminal_pauli_sampling: false,
         }
     }
@@ -625,30 +581,16 @@ impl Program {
         hex_counts: bool,
     ) -> Result<ProgramOutput, SimError> {
         let start = Instant::now();
-        let method = dispatch::select(self);
-        let mut output = if method != SimulationMethod::Statevector {
-            if self.shot_branching {
-                return Err(error("shot branching requires the statevector method"));
-            }
-            if method == SimulationMethod::DensityMatrix {
-                self.run_density(start, pools)?
-            } else {
-                self.run_sampling(method, start)?
-            }
-        } else if let Some(compact) = self
+        if let Some(compact) = self
             .compact_terminal()
             .or_else(|| self.compact_samples_under_pressure())
         {
             let mut output = compact.run_full(start, pools, hex_counts)?;
             output.num_qubits = self.num_qubits;
-            output
+            Ok(output)
         } else {
-            self.run_full(start, pools, hex_counts)?
-        };
-        if self.method == SimulationMethod::Automatic {
-            output.selected_method = Some(method);
+            self.run_full(start, pools, hex_counts)
         }
-        Ok(output)
     }
 
     fn run_full(
@@ -657,7 +599,7 @@ impl Program {
         pools: &mut CpuPools,
         hex_counts: bool,
     ) -> Result<ProgramOutput, SimError> {
-        let mut plan = self.plan(SimulationMethod::Statevector)?;
+        let mut plan = self.plan()?;
         plan.hex_counts = hex_counts;
         let compilation_seconds = start.elapsed().as_secs_f64();
         self.run_plan(
@@ -690,22 +632,7 @@ impl Program {
         }
     }
 
-    fn gates_step<'a>(
-        &self,
-        gates: &[Gate],
-        method: SimulationMethod,
-    ) -> Result<Step<'a>, SimError> {
-        if method != SimulationMethod::Statevector {
-            for gate in gates {
-                gate.validate(self.num_qubits)?;
-                if method == SimulationMethod::Stabilizer {
-                    crate::stabilizer::validate_gate(gate)?;
-                } else {
-                    physical(gate)?;
-                }
-            }
-            return Ok(Step::LocalGates(gates.to_vec()));
-        }
+    fn gates_step<'a>(&self, gates: &[Gate]) -> Result<Step<'a>, SimError> {
         for gate in gates {
             physical(gate)?;
         }
@@ -720,15 +647,11 @@ impl Program {
         .map(Step::Gates)
     }
 
-    fn plan(&self, method: SimulationMethod) -> Result<Plan<'_>, SimError> {
+    fn plan(&self) -> Result<Plan<'_>, SimError> {
         if self.schema_version != PROGRAM_SCHEMA_VERSION {
             return Err(error("unsupported program schema_version"));
         }
-        if matches!(
-            method,
-            SimulationMethod::Statevector | SimulationMethod::DensityMatrix
-        ) && self.num_qubits >= usize::BITS as usize
-        {
+        if self.num_qubits >= usize::BITS as usize {
             return Err(error("register width overflows address space"));
         }
         if !self.global_phase.is_finite() {
@@ -755,10 +678,7 @@ impl Program {
         if self.shots == Some(0) {
             return Err(error("shots must be positive"));
         }
-        let mut compiler = PlanCompiler {
-            method,
-            ..PlanCompiler::default()
-        };
+        let mut compiler = PlanCompiler::default();
         let body = compiler.compile_body(self, &self.instructions[..tail_start], 0)?;
         let mut terminal = Vec::new();
         for instruction in &self.instructions[tail_start..] {
@@ -778,11 +698,7 @@ impl Program {
         let estimates_requested =
             !self.estimates.is_empty() || !compiler.positioned_estimates.is_empty();
         let shots_required = dynamic || counts || estimates_requested;
-        if method == SimulationMethod::DensityMatrix {
-            if counts && self.shots.is_none() {
-                return Err(error("shots are required for density matrix measurements"));
-            }
-        } else if shots_required != self.shots.is_some()
+        if shots_required != self.shots.is_some()
             && (shots_required || !self.outcome_queries().any(Query::is_density_matrix))
         {
             return Err(error(
@@ -803,16 +719,13 @@ impl Program {
         }
         for result in &self.results {
             compiler.register_label(&result.label)?;
-            self.validate_query(method, &result.query)?;
+            result.query.validate(self.num_qubits)?;
         }
         let mut estimates = Vec::new();
         for request in &self.estimates {
             compiler.register_label(&request.label)?;
             Observable::validate(&request.terms, self.num_qubits)?;
-            estimates.push((
-                request.label.as_str(),
-                Observable::for_method(&request.terms, method),
-            ));
+            estimates.push((request.label.as_str(), Observable::new(&request.terms)));
         }
         Ok(Plan {
             body,
@@ -827,13 +740,6 @@ impl Program {
             estimates,
             positioned_estimates: compiler.positioned_estimates,
         })
-    }
-
-    fn validate_query(&self, method: SimulationMethod, query: &Query) -> Result<(), SimError> {
-        if method == SimulationMethod::DensityMatrix && query.requires_pure_state() {
-            return Err(error("density matrix cannot return pure-state amplitudes"));
-        }
-        query.validate(self.num_qubits)
     }
 
     fn validate_qubit(&self, qubit: usize) -> Result<(), SimError> {
@@ -894,12 +800,8 @@ impl Program {
         } else {
             None
         };
-        let branching = if pauli_tail.is_some() {
-            None
-        } else if self.shot_branching {
+        let branching = if self.shot_branching && pauli_tail.is_none() {
             shot_branching::Schedule::new(self, plan, state.state_bytes())
-        } else if self.method == SimulationMethod::Automatic {
-            shot_branching::Schedule::automatic(self, plan, state.state_bytes())
         } else {
             None
         };
@@ -1055,7 +957,6 @@ impl Program {
             execution_mode,
             blas_backend: executor.blas_backend(),
             blas_blocks: executor.blas_blocks(),
-            selected_method: None,
             compilation_seconds,
             execution_seconds: start.elapsed().as_secs_f64(),
             shots: self.shots,
@@ -1065,8 +966,6 @@ impl Program {
             results,
             snapshots,
             trajectory,
-            max_bond_dimension: None,
-            mps_discarded_weight: None,
             estimates: plan
                 .estimate_labels()
                 .zip(moments)

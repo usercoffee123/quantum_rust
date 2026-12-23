@@ -14,7 +14,6 @@ rust-blas = ["dep:blas-rust", "dep:bytemuck", "num-complex/bytemuck"]
 base64 = "0.22.1"
 blas-rust = { path = "vendor/rust_blas", optional = true }
 bytemuck = { version = "1", optional = true }
-faer = { version = "0.24", default-features = false, features = ["std", "linalg"] }
 half = "2.7"
 num-complex = { version = "0.4", features = ["serde"] }
 num-traits = "0.2"

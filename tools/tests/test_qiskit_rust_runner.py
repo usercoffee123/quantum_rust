@@ -56,26 +56,7 @@ class NativeRunnerTests(unittest.TestCase):
 @unittest.skipUnless(DEFAULT_BINARY.exists() and importlib.util.find_spec("qiskit") is not None,
                      "requires Qiskit and a release statevector binary")
 class QiskitRunnerTests(unittest.TestCase):
-    def test_mps_samples_nonlocal_entanglement_on_wide_register(self):
-        from qiskit import QuantumCircuit
-
-        circuit = QuantumCircuit(70, 2)
-        circuit.h(69)
-        circuit.cx(69, 0)
-        circuit.measure(69, 0)
-        circuit.measure(0, 1)
-        with RustRunner() as runner:
-            options = dict(method="matrix_product_state", shots=128, seed=42, memory=True)
-            result = runner.simulate(circuit, **options)
-            self.assertEqual(runner.simulate(circuit, **options)["memory"], result["memory"])
-        self.assertEqual(result["execution_mode"], "matrix_product_state")
-        self.assertEqual(result["num_qubits"], 70)
-        self.assertEqual(set(result["counts"]), {"00", "11"})
-        self.assertLess(abs(result["counts"]["11"] - 64), 24)
-        self.assertEqual(result["max_bond_dimension"], 2)
-        self.assertLess(result["state_bytes"], 32 << 10)
-
-    def test_mps_dynamic_feedback_and_state_budget(self):
+    def test_statevector_dynamic_feedback_and_state_budget(self):
         from qiskit import QuantumCircuit
 
         circuit = QuantumCircuit(4, 2)
@@ -87,11 +68,11 @@ class QiskitRunnerTests(unittest.TestCase):
         circuit.reset(0)
         circuit.measure(3, 1)
         with RustRunner() as runner:
-            options = dict(method="matrix_product_state", shots=128, seed=42)
+            options = dict(shots=128, seed=42)
             result = runner.simulate(circuit, **options)
-            with self.assertRaisesRegex(RustRequestError, "MPS state exceeds memory limit"):
+            with self.assertRaisesRegex(RustRequestError, "exceeds memory limit"):
                 runner.simulate(circuit, backend_options={"memory_limit_bytes": 1}, **options)
-        self.assertEqual(result["execution_mode"], "matrix_product_state")
+        self.assertEqual(result["execution_mode"], "trajectory")
         self.assertEqual(set(result["counts"]), {"00", "01"})
 
     def test_opt_in_shot_branching_preserves_seeded_feedback(self):

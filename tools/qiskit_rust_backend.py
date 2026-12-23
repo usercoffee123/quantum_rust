@@ -18,21 +18,19 @@ from qiskit.result import Result
 from qiskit.transpiler import Target
 
 if __package__:
-    from .qiskit_rust_adapter import BASIS, CLIFFORD_BASIS, encode_unitary_pairs, to_program
+    from .qiskit_rust_adapter import BASIS, encode_unitary_pairs, to_program
     from .qiskit_rust_runner import DEFAULT_BINARY, RustRequestError, RustRunner
     from .qiskit_rust_saves import add_save_instructions, pack_statevector_saves, saved_data
-    from .qiskit_rust_options import DEFAULT_SHOTS, normalize_options, statevector_capacity, target_width
+    from .qiskit_rust_options import DEFAULT_SHOTS, normalize_options, statevector_capacity
     from .qiskit_rust_parameters import binding_rows, omit_unused_shots, prepared_request
 else:
-    from qiskit_rust_adapter import BASIS, CLIFFORD_BASIS, encode_unitary_pairs, to_program
+    from qiskit_rust_adapter import BASIS, encode_unitary_pairs, to_program
     from qiskit_rust_runner import DEFAULT_BINARY, RustRequestError, RustRunner
     from qiskit_rust_saves import add_save_instructions, pack_statevector_saves, saved_data
-    from qiskit_rust_options import DEFAULT_SHOTS, normalize_options, statevector_capacity, target_width
+    from qiskit_rust_options import DEFAULT_SHOTS, normalize_options, statevector_capacity
     from qiskit_rust_parameters import binding_rows, omit_unused_shots, prepared_request
 
 __all__ = ["RustBackend"]
-
-_CLIFFORD_DECOMPOSITIONS = {"cy", "dcx", "ecr", "iswap", "sdg", "swap", "sx", "sxdg"}
 
 
 class _RustJob(BasicProviderJob):
@@ -57,9 +55,7 @@ class RustBackend(BackendV2):
     A single job can submit a batch of circuits through one worker.
 
     Pass num_qubits to set a physical layout width. By default the target
-    derives its width from the simulation method and state memory budget.
-    Automatic and MPS targets leave the width open because their space
-    requirements depend on the circuit.
+    derives its width from the precision and statevector memory budget.
     """
 
     def __init__(self, num_qubits=None, *, binary=DEFAULT_BINARY, **options):
@@ -79,7 +75,7 @@ class RustBackend(BackendV2):
     def _default_options(cls):
         return Options(
             shots=DEFAULT_SHOTS, memory=False, seed_simulator=None, precision="f64", threads=1,
-            method="automatic", noise_model=None, backend_options=None,
+            method="statevector", noise_model=None, backend_options=None,
             runtime_parameter_bind_enable=True, zero_threshold=1e-10,
         )
 
@@ -121,27 +117,21 @@ class RustBackend(BackendV2):
 
     @property
     def target(self):
-        method = self.options.method
         width = self._width
         if width is None:
-            width = target_width(method, self.options.precision, self.options.backend_options)
-        clifford = method == "stabilizer"
-        names = {*CLIFFORD_BASIS, "id"} if clifford else {*BASIS, "id", "unitary"}
+            width = self.max_statevector_qubits
+        names = {*BASIS, "id", "unitary"}
         noise_model = self.options.noise_model
         if noise_model is not None:
             from qiskit_aer.noise import NoiseModel
 
             if not isinstance(noise_model, NoiseModel):
                 raise TypeError("noise_model must be a Qiskit Aer NoiseModel")
-            configured = set(noise_model.basis_gates)
-            if clifford:
-                names.update(configured & _CLIFFORD_DECOMPOSITIONS)
-            else:
-                # Extra native gates can give Qiskit's optimizers ways to
-                # replace operations whose names carry noise rules.
-                names = configured
+            # Extra native gates can give Qiskit's optimizers ways to
+            # replace operations whose names carry noise rules.
+            names = set(noise_model.basis_gates)
         basis = tuple(sorted(names))
-        key = method, width, basis
+        key = width, basis
         if key not in self._targets:
             target = Target(num_qubits=width)
             standard = get_standard_gate_name_mapping()
@@ -149,17 +139,16 @@ class RustBackend(BackendV2):
                 gate = standard.get(name)
                 if isinstance(gate, Gate) and 1 <= gate.num_qubits <= 2:
                     target.add_instruction(gate)
-                elif name == "unitary" and not clifford:
+                elif name == "unitary":
                     target.add_instruction(UnitaryGate, name=name)
             target.add_instruction(Measure())
             target.add_instruction(Reset())
             target.add_instruction(Delay(Parameter("duration")))
             target.add_instruction(ForLoopOp, name="for_loop")
-            if method != "density_matrix":
-                target.add_instruction(IfElseOp, name="if_else")
-                target.add_instruction(SwitchCaseOp, name="switch_case")
-                target.add_instruction(WhileLoopOp, name="while_loop")
-            add_save_instructions(target, method)
+            target.add_instruction(IfElseOp, name="if_else")
+            target.add_instruction(SwitchCaseOp, name="switch_case")
+            target.add_instruction(WhileLoopOp, name="while_loop")
+            add_save_instructions(target)
             self._targets[key] = target
         return self._targets[key]
 
@@ -309,13 +298,11 @@ def _experiment(circuit, output, options, seed, zero_threshold):
         data["memory"] = [hex(int(word, 2)) for word in output["memory"]]
     metadata.update({
         key: output[key] for key in (
-            "execution_mode", "selected_method", "state_bytes", "compilation_seconds",
-            "execution_seconds", "precision", "threads", "trajectory", "max_bond_dimension",
-            "mps_discarded_weight", "prepared_parameter_bind", "blas_backend", "blas_blocks",
+            "execution_mode", "state_bytes", "compilation_seconds", "execution_seconds",
+            "precision", "threads", "trajectory", "prepared_parameter_bind", "blas_backend", "blas_blocks",
         ) if key in output
     })
-    if requested_method != "automatic":
-        metadata.setdefault("selected_method", requested_method)
+    metadata["selected_method"] = requested_method
     if save_types:
         metadata["result_types"] = save_types
         metadata["result_subtypes"] = save_subtypes

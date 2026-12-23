@@ -293,21 +293,3 @@ class AerIntegrationTests(unittest.TestCase):
             self.assertNotIn("ccx", backend.target.operation_names)
             backend.set_options(noise_model=None)
             self.assertIs(backend.target, ideal_target)
-
-    def test_noisy_stabilizer_target_preserves_clifford_gates(self):
-        from qiskit import QuantumCircuit, transpile
-        from qiskit_aer.noise import NoiseModel, pauli_error
-        from qiskit_rust_backend import RustBackend
-
-        model = NoiseModel(basis_gates=["sx", "sxdg", "rx", "t", "ccx"])
-        model.add_all_qubit_quantum_error(pauli_error([("X", 1.)]), "sx")
-        circuit = QuantumCircuit(1, 1)
-        circuit.sx(0)
-        circuit.sxdg(0)
-        circuit.measure(0, 0)
-
-        with RustBackend(num_qubits=1, method="stabilizer", noise_model=model) as backend:
-            self.assertFalse({"rx", "t", "ccx"} & backend.target.operation_names)
-            compiled = transpile(circuit, backend, optimization_level=0)
-            self.assertEqual(compiled.count_ops(), {"sx": 1, "sxdg": 1, "measure": 1})
-            self.assertEqual(backend.run(compiled, shots=8).result().get_counts(), {"1": 8})

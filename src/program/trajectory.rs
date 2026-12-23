@@ -152,7 +152,6 @@ fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
     steps.iter().fold((0, 0), |(serial, gate), step| {
         let (s, g) = match step {
             Step::Gates(circuit) => (0, circuit.stats().execution_operations),
-            Step::LocalGates(_) => unreachable!("local backends have their own scheduler"),
             Step::Measure(_) | Step::Reset(_) => (1, 1),
             Step::Initialize(targets, _) => (targets.len(), targets.len() + 1),
             Step::Channel(
@@ -183,7 +182,6 @@ fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
 #[cfg(test)]
 mod schedule_tests {
     use super::*;
-    use crate::program::SimulationMethod;
     use serde_json::json;
 
     const STATE_BYTES: usize = 64 << 20;
@@ -208,17 +206,17 @@ mod schedule_tests {
     #[test]
     fn auto_can_use_large_states_within_both_budgets() {
         let mut program: Program = serde_json::from_value(request()).unwrap();
-        let plan = program.plan(SimulationMethod::Statevector).unwrap();
+        let plan = program.plan().unwrap();
         let schedule = Schedule::new(&program, &plan, STATE_BYTES);
         assert!(schedule.prefix);
         assert_eq!(schedule.workers, 3);
 
         program.memory_limit_bytes = 3 * STATE_BYTES;
-        let plan = program.plan(SimulationMethod::Statevector).unwrap();
+        let plan = program.plan().unwrap();
         assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 2);
 
         program.workspace_limit_bytes = size_of::<u64>();
-        let plan = program.plan(SimulationMethod::Statevector).unwrap();
+        let plan = program.plan().unwrap();
         assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 1);
     }
 
@@ -232,7 +230,7 @@ mod schedule_tests {
             (0..160).map(|_| json!({"op": "gate", "gate": {"gate": "s", "target": 0}})),
         );
         let program: Program = serde_json::from_value(request).unwrap();
-        let plan = program.plan(SimulationMethod::Statevector).unwrap();
+        let plan = program.plan().unwrap();
         assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 1);
     }
 }
@@ -341,7 +339,6 @@ impl<A: Amplitude> Runner<'_, A> {
         for step in body {
             match step {
                 Step::Gates(circuit) => executor.run_compiled(state, circuit)?,
-                Step::LocalGates(_) => unreachable!("local gates cannot enter dense execution"),
                 Step::Measure(instruction) => {
                     measure_into(executor, state, *instruction, &self.plan.readout, word, rng)?
                 }

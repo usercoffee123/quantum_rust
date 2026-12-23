@@ -57,28 +57,6 @@ impl Schedule {
         })
     }
 
-    pub fn automatic(program: &Program, plan: &Plan<'_>, state_bytes: usize) -> Option<Self> {
-        let schedule = Self::new(program, plan, state_bytes)?;
-        if state_bytes < (64 << 10)
-            || schedule.batch < 16
-            || !matches!(
-                program.trajectory_parallelism,
-                super::TrajectoryParallelism::Auto
-            )
-        {
-            return None;
-        }
-        let histories = history_bound(&plan.body, plan);
-        // Require at least four shots per possible history and worker on average.
-        // This leaves room for forks, shot grouping, and trajectory shot parallelism.
-        (histories <= schedule.max_states
-            && histories
-                .saturating_mul(program.threads.max(1))
-                .saturating_mul(4)
-                <= schedule.batch)
-            .then_some(schedule)
-    }
-
     pub fn run<A: Amplitude>(
         &self,
         runner: &Runner<'_, A>,
@@ -158,42 +136,6 @@ enum Node<'p, 'a> {
     Prepare(&'a [usize], &'a InitialState),
     Phase(f64),
     Jump(usize),
-}
-
-fn history_bound(steps: &[Step<'_>], plan: &Plan<'_>) -> usize {
-    steps.iter().fold(1usize, |histories, step| {
-        let outcomes = match step {
-            Step::Gates(_) | Step::Estimate(..) => 1,
-            Step::Measure((qubit, _)) => {
-                if plan.readout[*qubit].is_some() {
-                    4
-                } else {
-                    2
-                }
-            }
-            Step::Reset(_) => 2,
-            Step::Initialize(targets, _) => 1usize
-                .checked_shl(targets.len().try_into().unwrap_or(u32::MAX))
-                .unwrap_or(usize::MAX),
-            Step::Channel(Channel::Pauli { x, y, z, .. }) => [*x, *y, *z, 1. - (x + y + z)]
-                .into_iter()
-                .filter(|p| *p > 0.)
-                .count(),
-            Step::Channel(Channel::PauliPair { terms, .. }) => {
-                terms.iter().filter(|term| term.probability > 0.).count()
-            }
-            Step::Channel(
-                Channel::AmplitudeDamping { gamma, .. } | Channel::PhaseDamping { gamma, .. },
-            ) => 1 + usize::from(*gamma != 0.),
-            Step::Channel(Channel::Kraus { operators, .. }) => operators.len(),
-            Step::If { yes, no, .. } => {
-                history_bound(&yes.body, plan).max(history_bound(&no.body, plan))
-            }
-            // Unknown control and output instructions use the ordinary scheduler.
-            _ => usize::MAX,
-        };
-        histories.saturating_mul(outcomes.max(1))
-    })
 }
 
 fn requirements(steps: &[Step<'_>]) -> (usize, usize) {

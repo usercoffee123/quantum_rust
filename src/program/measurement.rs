@@ -424,10 +424,6 @@ impl ShotResults {
         Ok(())
     }
 
-    pub fn finish(self) -> (BTreeMap<String, u64>, Option<ShotMemory>) {
-        self.finish_with_count_format(false)
-    }
-
     pub fn finish_with_count_format(
         self,
         hex_counts: bool,

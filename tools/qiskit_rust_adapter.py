@@ -13,19 +13,18 @@ import subprocess
 
 if __package__:
     from .qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
-    from .qiskit_rust_options import BLAS_BACKENDS, DEFAULT_SHOTS, METHODS, PRECISIONS, normalize_backend_options
+    from .qiskit_rust_options import BLAS_BACKENDS, DEFAULT_SHOTS, PRECISIONS, normalize_backend_options, validate_method
     from .qiskit_rust_runner import DEFAULT_BINARY
     from .qiskit_rust_saves import SAVE_NAMES, save_query
 else:
     from qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
-    from qiskit_rust_options import BLAS_BACKENDS, DEFAULT_SHOTS, METHODS, PRECISIONS, normalize_backend_options
+    from qiskit_rust_options import BLAS_BACKENDS, DEFAULT_SHOTS, PRECISIONS, normalize_backend_options, validate_method
     from qiskit_rust_runner import DEFAULT_BINARY
     from qiskit_rust_saves import SAVE_NAMES, save_query
 
 
 ROOT = Path(__file__).resolve().parents[1]
 BASIS = ["h", "x", "y", "z", "s", "t", "rx", "ry", "rz", "cx", "cz"]
-CLIFFORD_BASIS = ["h", "x", "y", "z", "s", "cx", "cz"]
 _COMPLEX_SAVES = frozenset(("save_statevector", "save_statevector_dict", "save_amplitudes"))
 
 
@@ -34,7 +33,7 @@ class UnsupportedInstruction(ValueError):
 
 
 class _Lower:
-    def __init__(self, noise=None, *, basis=BASIS, angle_expressions=None, native_pairs=True,
+    def __init__(self, noise=None, *, angle_expressions=None, native_pairs=True,
                  deferred_pairs=None):
         from qiskit import QuantumCircuit, transpile
         from qiskit.circuit import (
@@ -63,8 +62,7 @@ class _Lower:
         self.sx_gate_type = library.SXGate
         self.sxdg_gate_type = library.SXdgGate
         self.noops = (Barrier, library.IGate)
-        self.basis = basis
-        self.native = {getattr(library, name.upper() + "Gate"): name for name in basis}
+        self.native = {getattr(library, name.upper() + "Gate"): name for name in BASIS}
         self.noise = noise
         self.angle_expressions = angle_expressions
         self.native_pairs = native_pairs
@@ -235,7 +233,7 @@ class _Lower:
                 noop = isinstance(op, self.noops)
                 matrix = self.unitary_matrix(op, len(qargs)) if isinstance(op, self.unitary_type) else None
                 gate = None if noop else self.gate(op, qargs)
-                if matrix is not None and self.basis != CLIFFORD_BASIS:
+                if matrix is not None:
                     if len(qargs) == 1:
                         gate = self.matrix_gate(qargs[0], matrix)
                     elif len(qargs) == 2 and self.native_pairs:
@@ -244,7 +242,7 @@ class _Lower:
                             gate["matrix"] = self.matrix_pairs(matrix)
                         else:
                             self.deferred_pairs.append(gate)
-                if self.basis != CLIFFORD_BASIS and isinstance(op, self.phase_gate_type):
+                if isinstance(op, self.phase_gate_type):
                     if self.angle_expressions is not None and getattr(op.params[0], "parameters", ()):
                         raise UnsupportedInstruction(
                             "prepared binding requires native rotation parameters"
@@ -252,7 +250,7 @@ class _Lower:
                     theta = float(op.params[0])
                     gate = {"gate": "rz", "target": qargs[0], "theta": theta}
                     extra_phase = theta / 2
-                elif self.basis != CLIFFORD_BASIS and isinstance(op, (self.sx_gate_type, self.sxdg_gate_type)):
+                elif isinstance(op, (self.sx_gate_type, self.sxdg_gate_type)):
                     sign = -1 if isinstance(op, self.sxdg_gate_type) else 1
                     gate = {"gate": "rx", "target": qargs[0],
                             "theta": sign * math.pi / 2}
@@ -285,7 +283,7 @@ class _Lower:
                         elif not math.isfinite(gate["theta"]):
                             raise UnsupportedInstruction("rotation angle must be finite")
                     result.append({"op": "gate", "gate": gate})
-                elif self.basis != CLIFFORD_BASIS and op.base_class is self.rzz_gate_type:
+                elif op.base_class is self.rzz_gate_type:
                     # CNOT conjugation maps Rz on the target to RZZ without a phase.
                     control, target = qargs
                     angle = op.params[0]
@@ -379,7 +377,7 @@ class _Lower:
                     local.append(op, range(len(qargs)))
                     try:
                         lowered = self.transpile(
-                            local, basis_gates=self.basis, optimization_level=0,
+                            local, basis_gates=BASIS, optimization_level=0,
                             approximation_degree=1.0,
                         )
                     except QiskitError as exc:
@@ -431,18 +429,16 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
                backend_options=None, _angle_expressions=None, _native_pairs=True, _deferred_pairs=None,
                **executor_options):
     """Lower a bound circuit with result queries and optional Rust executor settings."""
+    validate_method(method)
     executor_options = normalize_backend_options(backend_options, executor_options) or {}
     if (_angle_expressions is None and circuit.parameters
             and set(circuit.parameters) - loop_parameters(circuit)):
         raise ValueError("bind all circuit parameters before sending the circuit to Rust")
-    if method not in METHODS:
-        raise ValueError("unknown Rust simulation method")
-    basis = CLIFFORD_BASIS if method == "stabilizer" else BASIS
     readout_errors = list(readout_errors)
     correlated_readout = list(correlated_readout)
     noise = None
     # Keep the previous decomposition when noise rules depend on gate names or arity.
-    lower = _Lower(basis=basis, angle_expressions=_angle_expressions,
+    lower = _Lower(angle_expressions=_angle_expressions,
                    native_pairs=_native_pairs and noise_model is None, deferred_pairs=_deferred_pairs)
     if noise_model is not None:
         if __package__:
@@ -451,7 +447,7 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
             from qiskit_rust_noise import AerPauliNoise
 
         widths = {name: width for name, (_, width) in lower.standard.items()}
-        noise = AerPauliNoise(noise_model, circuit.num_qubits, {*basis, "unitary"},
+        noise = AerPauliNoise(noise_model, circuit.num_qubits, {*BASIS, "unitary"},
                              operation_widths=widths)
         lower.noise = noise
     initial_state, start = lower.leading_initialize(circuit, initial_state)
@@ -476,8 +472,6 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
         "threads": threads, "seed": seed, "results": list(results),
         "readout_errors": readout_errors,
     }
-    if method != "statevector":
-        program["method"] = method
     if correlated_readout:
         program["correlated_readout"] = correlated_readout
     if shots is not None:
@@ -617,7 +611,7 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--precision", choices=PRECISIONS, default="f64")
-    parser.add_argument("--method", choices=METHODS, default="statevector")
+    parser.add_argument("--method", choices=("statevector",), default="statevector")
     parser.add_argument("--blas-backend", choices=BLAS_BACKENDS, help="select the dense statevector kernel")
     parser.add_argument("--statevector", action="store_true", help="return the final statevector")
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)

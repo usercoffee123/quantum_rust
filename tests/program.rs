@@ -75,28 +75,6 @@ fn constructs_and_executes_a_typed_program_without_json() {
 }
 
 #[test]
-fn stabilizer_program_handles_wide_feedback_and_ordered_memory() {
-    let request = json!({
-        "schema_version": 1, "method": "stabilizer", "num_qubits": 130, "num_clbits": 2,
-        "shots": 128, "seed": 42, "memory": true,
-        "instructions": [gate("h", 63), cx(63, 129), measure(63, 0),
-            {"op":"if_else","mask":1,"value":1,"then_instructions":[gate("x", 129)]},
-            {"op":"reset","qubit":63}, measure(129, 1)]
-    });
-    let result = execute(request.clone());
-    assert_eq!(result["execution_mode"], "stabilizer");
-    assert_eq!(result["memory"].as_array().unwrap().len(), 128);
-    assert!(count(&result, "00") > 0 && count(&result, "01") > 0);
-    assert_eq!(count(&result, "00") + count(&result, "01"), 128);
-    let mut invalid = request;
-    invalid["instructions"]
-        .as_array_mut()
-        .unwrap()
-        .insert(0, gate("t", 129));
-    reject(invalid, "stabilizer basis");
-}
-
-#[test]
 fn positioned_estimates_accumulate_at_each_save_point() {
     let mut request = json!({
         "schema_version":1, "num_qubits":2, "shots":64, "seed":23,

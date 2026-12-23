@@ -1,4 +1,4 @@
-use super::{Instruction, Plan, Program, ProgramOutput, SimulationMethod, Step, dispatch};
+use super::{Instruction, Plan, Program, ProgramOutput, Step};
 use crate::{CompileOptions, CompiledCircuit, CpuPools, Gate, SimError, error};
 use serde::Deserialize;
 use std::time::Instant;
@@ -100,9 +100,6 @@ impl Program {
                     pools,
                 )?;
                 output.num_qubits = self.num_qubits;
-                if self.method == SimulationMethod::Automatic {
-                    output.selected_method = Some(SimulationMethod::Statevector);
-                }
                 Ok(output)
             });
             emit(result)?;
@@ -115,9 +112,6 @@ fn prepare<'a>(
     program: &'a Program,
     positions: &[usize],
 ) -> Result<(Plan<'a>, Vec<BoundBlock>), SimError> {
-    if dispatch::select(program) != SimulationMethod::Statevector {
-        return Err(error("parameter sweeps require the statevector method"));
-    }
     if positions.windows(2).any(|pair| pair[0] >= pair[1])
         || positions.iter().any(|&index| {
             !matches!(
@@ -132,7 +126,7 @@ fn prepare<'a>(
             "parameter sweep positions must be ordered rotation instructions",
         ));
     }
-    let plan = program.plan(SimulationMethod::Statevector)?;
+    let plan = program.plan()?;
     if plan.dynamic {
         return Err(error("prepared parameter sweeps require an ideal circuit"));
     }

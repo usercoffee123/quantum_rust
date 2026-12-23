@@ -1,9 +1,8 @@
-"""Compare dense shot branching and low-entanglement MPS sampling."""
+"""Compare statevector trajectories, shot branching, and Aer statevector sampling."""
 
 import argparse
 from collections import Counter
 import json
-import math
 import os
 from pathlib import Path
 from statistics import median
@@ -32,37 +31,23 @@ def feedback_circuit(width):
     return circuit
 
 
-def line_circuit(width):
-    from qiskit import QuantumCircuit
-
-    circuit = QuantumCircuit(width, width)
-    circuit.ry(0.13, range(width))
-    for parity in (0, 1):
-        for wire in range(parity, width - 1, 2):
-            circuit.cx(wire, wire + 1)
-        circuit.ry(0.19, range(width))
-        circuit.rz(0.31, range(width))
-    circuit.measure(range(width), range(width))
-    return circuit
-
-
 def rust_call(runner, program):
     def run():
         row = runner.run_program(program)
         return row["counts"], row["memory"], {
             key: row[key] for key in (
-                "execution_mode", "state_bytes", "trajectory", "max_bond_dimension"
+                "execution_mode", "state_bytes", "trajectory"
             ) if key in row
         }
 
     return run
 
 
-def aer_call(circuit, method, options):
+def aer_call(circuit, options):
     from qiskit_aer import AerSimulator
 
     backend = AerSimulator(
-        method=method, max_parallel_threads=options["threads"], enable_truncation=False
+        method="statevector", max_parallel_threads=options["threads"], enable_truncation=False
     )
 
     def run():
@@ -72,22 +57,11 @@ def aer_call(circuit, method, options):
         if not result.success:
             raise RuntimeError(result.status)
         metadata = result.results[0].metadata
-        if metadata["method"] != method:
+        if metadata["method"] != "statevector":
             raise RuntimeError(f"unexpected Aer metadata: {metadata}")
         return dict(result.get_counts()), result.get_memory(), {"execution_mode": metadata["method"]}
 
     return run
-
-
-def compare_marginals(a, b, shots, width):
-    for i in range(width):
-        left, right = (
-            sum(count for word, count in distribution.items() if word[-1 - i] == "1") / shots
-            for distribution in (a, b)
-        )
-        p = (left + right) / 2
-        if abs(left - right) > 6 * math.sqrt(2 * p * (1 - p) / shots) + 3 / shots:
-            raise RuntimeError(f"wire {i} marginals differ: {left}, {right}")
 
 
 def replay(calls, rounds, shots, validate):
@@ -115,56 +89,35 @@ def replay(calls, rounds, shots, validate):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
-    parser.add_argument("--case", choices=("branching", "mps", "all"), default="all")
     parser.add_argument("--branch-qubits", type=int, default=18)
-    parser.add_argument("--mps-qubits", type=int, nargs="+", default=[20, 40])
     parser.add_argument("--shots", type=int, default=256)
     parser.add_argument("--rounds", type=int, default=5)
     args = parser.parse_args()
-    if min(args.shots, args.rounds) < 1 or args.branch_qubits < 4 or min(args.mps_qubits) < 2:
-        parser.error("use positive shots and rounds, at least four feedback wires, and at least two line wires")
+    if args.shots < 2 or args.rounds < 1 or args.branch_qubits < 4:
+        parser.error("use at least two shots, one round, and four feedback wires")
     # One thread on both sides isolates work saved by state sharing.
     os.environ["OMP_NUM_THREADS"] = "1"
     os.environ["OMP_THREAD_LIMIT"] = "1"
     opts = {"shots": args.shots, "seed": 42, "threads": 1, "memory": True}
-    results = {}
+    circuit = feedback_circuit(args.branch_qubits)
+    dense = to_program(circuit, **opts)
+
+    def validate(counts, memory):
+        if counts["dense"] != counts["branching"] or memory["dense"] != memory["branching"]:
+            raise RuntimeError("shot branching changed seeded results")
+        for row in counts.values():
+            if set(row) - {"00", "01"}:
+                raise RuntimeError(f"invalid feedback result: {row}")
+
     with RustRunner(binary=args.binary.resolve()) as runner:
-        if args.case in ("branching", "all"):
-            circuit = feedback_circuit(args.branch_qubits)
-            dense = to_program(circuit, **opts)
-
-            def validate(counts, memory):
-                if counts["dense"] != counts["branching"] or memory["dense"] != memory["branching"]:
-                    raise RuntimeError("shot branching changed seeded results")
-                for row in counts.values():
-                    if set(row) - {"00", "01"}:
-                        raise RuntimeError(f"invalid feedback result: {row}")
-
-            results[f"feedback-{args.branch_qubits}q"] = replay({
-                "dense": rust_call(runner, dense),
-                "branching": rust_call(runner, dict(dense, shot_branching=True)),
-                "aer": aer_call(circuit, "statevector", opts),
-            }, args.rounds, args.shots, validate)
-            if results[f"feedback-{args.branch_qubits}q"]["branching"]["metadata"]["execution_mode"] != "shot_branching":
-                raise RuntimeError("feedback fixture did not enter shot branching")
-        if args.case in ("mps", "all"):
-            for width in args.mps_qubits:
-                circuit = line_circuit(width)
-                calls = {
-                    "mps": rust_call(runner, to_program(circuit, method="matrix_product_state", **opts)),
-                    "aer": aer_call(circuit, "matrix_product_state", opts),
-                }
-                if width <= 22:
-                    calls["dense"] = rust_call(runner, to_program(circuit, **opts))
-
-                def validate(counts, _memory):
-                    if any(len(word) != width for row in counts.values() for word in row):
-                        raise RuntimeError("incorrect measured width")
-                    for name in counts.keys() - {"mps"}:
-                        compare_marginals(counts["mps"], counts[name], args.shots, width)
-
-                results[f"line-{width}q"] = replay(calls, args.rounds, args.shots, validate)
-    print(json.dumps({"options": opts, "cases": results}, indent=2))
+        results = replay({
+            "dense": rust_call(runner, dense),
+            "branching": rust_call(runner, dict(dense, shot_branching=True)),
+            "aer": aer_call(circuit, opts),
+        }, args.rounds, args.shots, validate)
+    if results["branching"]["metadata"]["execution_mode"] != "shot_branching":
+        raise RuntimeError("feedback fixture did not enter shot branching")
+    print(json.dumps({"options": opts, "cases": {f"feedback-{args.branch_qubits}q": results}}, indent=2))
 
 
 if __name__ == "__main__":
