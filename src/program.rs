@@ -21,7 +21,7 @@ pub use trajectory::{TrajectoryExecution, TrajectoryParallelism};
 
 use crate::{
     Amplitude, BlasBackend, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64,
-    CpuPools, Gate, Precision, SimError, TypedStateVector, error,
+    CpuPools, Gate, KernelBackend, Precision, SimError, TypedStateVector, error,
 };
 use measurement::{Measurement, ReadoutGroup, ShotResults, Sum, TerminalSampling};
 use results::{Budget, Moments, Observable};
@@ -99,8 +99,11 @@ pub struct Program {
     pub optimize: bool,
     #[serde(default = "enabled")]
     pub fusion: bool,
+    /// Retained for deserializing existing requests. Execution uses native kernels.
     #[serde(default)]
     pub blas_backend: BlasBackend,
+    #[serde(default)]
+    pub kernel_backend: KernelBackend,
     #[serde(default)]
     pub shots: Option<usize>,
     #[serde(default)]
@@ -219,8 +222,8 @@ pub struct ProgramOutput {
     pub state_bytes: usize,
     pub threads: usize,
     pub execution_mode: &'static str,
-    pub blas_backend: BlasBackend,
-    pub blas_blocks: usize,
+    pub kernel_backend: &'static str,
+    pub qblas_wide_blocks: usize,
     pub compilation_seconds: f64,
     pub execution_seconds: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -536,6 +539,7 @@ impl Program {
             optimize: enabled(),
             fusion: enabled(),
             blas_backend: BlasBackend::Auto,
+            kernel_backend: KernelBackend::Native,
             shots: None,
             memory: false,
             seed: 0,
@@ -819,7 +823,7 @@ impl Program {
         let executor = pools
             .executor(gate_workers)?
             .with_parallel_threshold(self.parallel_threshold)
-            .with_blas_backend(self.blas_backend)?;
+            .with_kernel_backend(self.kernel_backend);
         let mut snapshots = BTreeMap::new();
         let mut trajectory = schedule
             .as_ref()
@@ -955,8 +959,8 @@ impl Program {
             state_bytes: state.state_bytes(),
             threads: self.threads,
             execution_mode,
-            blas_backend: executor.blas_backend(),
-            blas_blocks: executor.blas_blocks(),
+            kernel_backend: executor.kernel_name(self.precision),
+            qblas_wide_blocks: executor.qblas_wide_blocks(),
             compilation_seconds,
             execution_seconds: start.elapsed().as_secs_f64(),
             shots: self.shots,

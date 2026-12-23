@@ -1,4 +1,7 @@
-# Rust BLAS dispatch for statevector simulation
+# Historical Rust BLAS dispatch for statevector simulation
+
+This records the dispatcher and measurements from before the simulator moved
+to native kernels for all circuits. [Archived checkout](https://github.com/usercoffee123/quantum_rust/tree/09fde1c)
 
 ## Goal
 
@@ -7,19 +10,19 @@ batched matrix multiply saves work. The production compiler identifies those
 sections from elementary gates. Native kernels handle sparse gates, phases,
 permutations, and other circuits outside the BLAS selector.
 
-## Current implementation
+## Implementation in the archived checkout
 
-- Standard builds use the pinned `rust_blas` library. Automatic dispatch for
-  FP32 and FP64 uses Rust BLAS when it selects an Arm SME kernel for the tile
-  shape. [Build and usage](README.md#choose-a-blas-backend)
+- Standard builds used the pinned `rust_blas` library. Automatic dispatch for
+  FP32 and FP64 used Rust BLAS when it selected an Arm SME kernel for the tile
+  shape. [Historical build and usage](https://github.com/usercoffee123/quantum_rust/blob/09fde1c/README.md#choose-a-blas-backend)
 - The selector looks for connected four-qubit blocks on consecutive wires
   among the lowest eight in registers of at least 20 qubits. It checks the
   resulting matrix density and estimates the work already handled by the
-  native fused plan before selecting a block. [Selector and kernels](src/blas.rs)
+  native fused plan before selecting a block. [Selector and kernels](https://github.com/usercoffee123/quantum_rust/blob/09fde1c/src/blas.rs)
 - Rayon distributes statevector tiles. Each tile uses single-threaded BLAS.
   The compiled circuit caches the dispatch plan across repeated executions.
   JSON responses and Python result metadata expose the provider used and
-  the number of blocks. [Execution entry point](src/execution.rs)
+  the number of blocks. [Execution entry point](https://github.com/usercoffee123/quantum_rust/blob/09fde1c/src/execution.rs)
 
 ## Original FP32 dispatch validation
 
@@ -62,7 +65,7 @@ The maximum relative L2 difference against Aer was `6.61e-7` for dense FP32,
 selected zero BLAS blocks with every provider setting. The raw samples and
 replay script are in the [local benchmark directory](benchmark-results/blas-backend-comparison/).
 
-## Remaining evaluation
+## Evaluation proposed at the time
 
 - Measure repeated runs on saved circuits with dense candidate blocks across
   more wire layouts, circuit depths, and worker counts. Use those results to

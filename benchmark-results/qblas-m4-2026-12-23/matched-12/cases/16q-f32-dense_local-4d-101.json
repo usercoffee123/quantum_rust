@@ -1,0 +1,405 @@
+{
+  "case": {
+    "id": "16q-f32-dense_local-4d-101",
+    "qubits": 16,
+    "precision": "f32",
+    "workers": 2,
+    "family": "dense_local",
+    "depth": 4,
+    "seed": 101,
+    "warmups": 1,
+    "repetitions": 12,
+    "gates": [
+      {
+        "gate": "h",
+        "target": 0
+      },
+      {
+        "gate": "h",
+        "target": 1
+      },
+      {
+        "gate": "h",
+        "target": 2
+      },
+      {
+        "gate": "h",
+        "target": 3
+      },
+      {
+        "gate": "h",
+        "target": 4
+      },
+      {
+        "gate": "h",
+        "target": 5
+      },
+      {
+        "gate": "h",
+        "target": 6
+      },
+      {
+        "gate": "h",
+        "target": 7
+      },
+      {
+        "gate": "h",
+        "target": 8
+      },
+      {
+        "gate": "h",
+        "target": 9
+      },
+      {
+        "gate": "h",
+        "target": 10
+      },
+      {
+        "gate": "h",
+        "target": 11
+      },
+      {
+        "gate": "h",
+        "target": 12
+      },
+      {
+        "gate": "h",
+        "target": 13
+      },
+      {
+        "gate": "h",
+        "target": 14
+      },
+      {
+        "gate": "h",
+        "target": 15
+      },
+      {
+        "gate": "ry",
+        "target": 0,
+        "theta": 0.5098938865989715
+      },
+      {
+        "gate": "rz",
+        "target": 0,
+        "theta": -1.9179140687425331
+      },
+      {
+        "gate": "rx",
+        "target": 0,
+        "theta": 2.92325892003541
+      },
+      {
+        "gate": "ry",
+        "target": 1,
+        "theta": 2.6639222976065042
+      },
+      {
+        "gate": "rz",
+        "target": 1,
+        "theta": -0.20647377432727332
+      },
+      {
+        "gate": "rx",
+        "target": 1,
+        "theta": 1.0271163518664537
+      },
+      {
+        "gate": "ry",
+        "target": 2,
+        "theta": -1.7937050820796614
+      },
+      {
+        "gate": "rz",
+        "target": 2,
+        "theta": -1.7486340359096983
+      },
+      {
+        "gate": "rx",
+        "target": 2,
+        "theta": -1.3287527393769833
+      },
+      {
+        "gate": "ry",
+        "target": 3,
+        "theta": 1.2090277704049281
+      },
+      {
+        "gate": "rz",
+        "target": 3,
+        "theta": -1.8071900630544449
+      },
+      {
+        "gate": "rx",
+        "target": 3,
+        "theta": 2.960045991670891
+      },
+      {
+        "gate": "cx",
+        "control": 0,
+        "target": 1
+      },
+      {
+        "gate": "cx",
+        "control": 1,
+        "target": 2
+      },
+      {
+        "gate": "cx",
+        "control": 2,
+        "target": 3
+      },
+      {
+        "gate": "cx",
+        "control": 3,
+        "target": 0
+      },
+      {
+        "gate": "ry",
+        "target": 0,
+        "theta": -2.699536108349214
+      },
+      {
+        "gate": "rz",
+        "target": 0,
+        "theta": -1.9271369478723261
+      },
+      {
+        "gate": "rx",
+        "target": 0,
+        "theta": -2.583246377259523
+      },
+      {
+        "gate": "ry",
+        "target": 1,
+        "theta": 1.6957810506348405
+      },
+      {
+        "gate": "rz",
+        "target": 1,
+        "theta": -0.8387111492534163
+      },
+      {
+        "gate": "rx",
+        "target": 1,
+        "theta": -0.17792558397081137
+      },
+      {
+        "gate": "ry",
+        "target": 2,
+        "theta": -1.0930966376658828
+      },
+      {
+        "gate": "rz",
+        "target": 2,
+        "theta": 0.8634787962576107
+      },
+      {
+        "gate": "rx",
+        "target": 2,
+        "theta": -0.6038497291107365
+      },
+      {
+        "gate": "ry",
+        "target": 3,
+        "theta": -1.8330080750966027
+      },
+      {
+        "gate": "rz",
+        "target": 3,
+        "theta": -0.4388551316918843
+      },
+      {
+        "gate": "rx",
+        "target": 3,
+        "theta": -1.2296833781020307
+      },
+      {
+        "gate": "cx",
+        "control": 0,
+        "target": 1
+      },
+      {
+        "gate": "cx",
+        "control": 1,
+        "target": 2
+      },
+      {
+        "gate": "cx",
+        "control": 2,
+        "target": 3
+      },
+      {
+        "gate": "cx",
+        "control": 3,
+        "target": 0
+      },
+      {
+        "gate": "ry",
+        "target": 0,
+        "theta": -2.4454210868413297
+      },
+      {
+        "gate": "rz",
+        "target": 0,
+        "theta": 2.031928685707416
+      },
+      {
+        "gate": "rx",
+        "target": 0,
+        "theta": 1.1318969499446085
+      },
+      {
+        "gate": "ry",
+        "target": 1,
+        "theta": 1.0354131035796597
+      },
+      {
+        "gate": "rz",
+        "target": 1,
+        "theta": 2.402982648831947
+      },
+      {
+        "gate": "rx",
+        "target": 1,
+        "theta": -0.661977978013272
+      },
+      {
+        "gate": "ry",
+        "target": 2,
+        "theta": -0.7585165999413994
+      },
+      {
+        "gate": "rz",
+        "target": 2,
+        "theta": -0.48401241163422126
+      },
+      {
+        "gate": "rx",
+        "target": 2,
+        "theta": -0.5997021891308107
+      },
+      {
+        "gate": "ry",
+        "target": 3,
+        "theta": 1.0614509649836794
+      },
+      {
+        "gate": "rz",
+        "target": 3,
+        "theta": -3.1006350729477536
+      },
+      {
+        "gate": "rx",
+        "target": 3,
+        "theta": -0.2255323823106652
+      },
+      {
+        "gate": "cx",
+        "control": 0,
+        "target": 1
+      },
+      {
+        "gate": "cx",
+        "control": 1,
+        "target": 2
+      },
+      {
+        "gate": "cx",
+        "control": 2,
+        "target": 3
+      },
+      {
+        "gate": "cx",
+        "control": 3,
+        "target": 0
+      },
+      {
+        "gate": "ry",
+        "target": 0,
+        "theta": 0.22043657338112777
+      },
+      {
+        "gate": "rz",
+        "target": 0,
+        "theta": -0.9706630079784428
+      },
+      {
+        "gate": "rx",
+        "target": 0,
+        "theta": -3.004203515749597
+      },
+      {
+        "gate": "ry",
+        "target": 1,
+        "theta": 1.285510933489987
+      },
+      {
+        "gate": "rz",
+        "target": 1,
+        "theta": -3.0822551391850608
+      },
+      {
+        "gate": "rx",
+        "target": 1,
+        "theta": 0.40470286614089623
+      },
+      {
+        "gate": "ry",
+        "target": 2,
+        "theta": -2.177961212562532
+      },
+      {
+        "gate": "rz",
+        "target": 2,
+        "theta": -2.924305762163122
+      },
+      {
+        "gate": "rx",
+        "target": 2,
+        "theta": -2.005329188139731
+      },
+      {
+        "gate": "ry",
+        "target": 3,
+        "theta": -2.7285420752125735
+      },
+      {
+        "gate": "rz",
+        "target": 3,
+        "theta": -2.1943475607146947
+      },
+      {
+        "gate": "rx",
+        "target": 3,
+        "theta": 1.1615580780328392
+      },
+      {
+        "gate": "cx",
+        "control": 0,
+        "target": 1
+      },
+      {
+        "gate": "cx",
+        "control": 1,
+        "target": 2
+      },
+      {
+        "gate": "cx",
+        "control": 2,
+        "target": 3
+      },
+      {
+        "gate": "cx",
+        "control": 3,
+        "target": 0
+      }
+    ]
+  },
+  "binary": "target/release/statevector",
+  "kernel_backends": [
+    "native",
+    "qblas_scalar",
+    "qblas_simd"
+  ]
+}

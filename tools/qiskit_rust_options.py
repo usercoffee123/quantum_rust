@@ -8,11 +8,12 @@ import sys
 
 DEFAULT_SHOTS = 1024
 PRECISIONS = ("f64", "f32", "f16")
-BLAS_BACKENDS = ("auto", "native", "rust_blas")
+LEGACY_BLAS_BACKENDS = ("auto", "native")
+KERNEL_BACKENDS = ("native", "qblas_scalar", "qblas_simd")
 
 _EXECUTOR_OPTIONS = {
     "parallel_threshold", "max_loop_iterations", "memory_limit_bytes", "workspace_limit_bytes",
-    "result_limit_bytes", "optimize", "fusion", "blas_backend", "trajectory_checkpoint",
+    "result_limit_bytes", "optimize", "fusion", "blas_backend", "kernel_backend", "trajectory_checkpoint",
     "trajectory_parallelism", "terminal_pauli_sampling", "shot_branching",
 }
 _DEFAULT_STATE_MEMORY = 256 << 20
@@ -35,8 +36,10 @@ def normalize_backend_options(options, overrides=None):
         raise TypeError(f"unknown Rust executor options: {', '.join(sorted(unknown))}")
     for name, value in overrides.items():
         _option(nested, name, value)
-    if nested.get("blas_backend", "auto") not in BLAS_BACKENDS:
-        raise ValueError(f"blas_backend must be one of {', '.join(BLAS_BACKENDS)}")
+    if nested.get("blas_backend", "auto") not in LEGACY_BLAS_BACKENDS:
+        raise ValueError("blas_backend accepts only the legacy values 'auto' and 'native'")
+    if nested.get("kernel_backend", "native") not in KERNEL_BACKENDS:
+        raise ValueError(f"kernel_backend must be one of {', '.join(KERNEL_BACKENDS)}")
     return nested
 
 

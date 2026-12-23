@@ -126,9 +126,10 @@ def run_sample(engine, threads, circuit_path, binary, with_probes):
     if engine == "rust":
         from qiskit_rust_backend import RustBackend
 
+        # Keep older workers supplied with --binary on the native kernels.
         backend = RustBackend(
             binary=binary, method="statevector", precision="f32", threads=threads,
-            fusion=True, blas_backend="auto", parallel_threshold=0,
+            fusion=True, blas_backend="native", parallel_threshold=0,
             memory_limit_bytes=2 << 30, zero_threshold=0,
         )
         session = backend
@@ -272,7 +273,6 @@ def main():
                                   unitary_depth=depth, operations=dict(circuit.count_ops()))
     info = dict(commit=read_command("git", "rev-parse", "HEAD"),
                 working_tree_modified=bool(read_command("git", "status", "--porcelain", "--untracked-files=no")),
-                rust_blas_commit=read_command("git", "-C", "vendor/rust_blas", "rev-parse", "HEAD"),
                 binary_sha256=fingerprint(binary), started_utc=datetime.now(timezone.utc).isoformat(),
                 platform=platform.platform(), cpu=read_command("sysctl", "-n", "machdep.cpu.brand_string"),
                 logical_cores=os.cpu_count(), swap_before=read_command("sysctl", "-n", "vm.swapusage"),

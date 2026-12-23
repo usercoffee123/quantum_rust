@@ -1,5 +1,31 @@
 # Compare Python and Rust runtimes
 
+## Compare QBLAS with Aer
+
+The matched statevector harness can interleave the original Rust kernels,
+QBLAS scalar, QBLAS SIMD, and Aer on the same circuits. The `dense_local`
+case runs connected gates on four low wires to exercise the wide planner.
+Random matching and QAOA circuits exercise different wire layouts and gate
+structure. The report records the effective ISA, wide block counts, per-trial
+times, and amplitude checks.
+
+```sh
+cargo build --locked --release --bin statevector
+.venv-rebuild/bin/python tools/benchmark_statevector.py --quick --qubits 16 22 \
+  --workers 2 --repetitions 12 --families dense_local random_matching qaoa_ring \
+  --kernel-backends native qblas_scalar qblas_simd \
+  --binary target/release/statevector --output benchmark-results/qblas-comparison
+```
+
+For comparison of the prepared kernels with state initialization outside
+the timer, use the [standalone QBLAS benchmark](crates/qblas/README.md).
+The [QBLAS workflow](.github/workflows/qblas-benchmarks.yml) runs the circuit
+comparison on Linux x86-64 and macOS ARM64 and uploads the raw results.
+
+Apple M4 measurements are available for the [two-worker circuit suite](benchmark-results/qblas-m4-2026-12-23/matched-12/REPORT.md),
+the [four-worker 22-qubit replay](benchmark-results/qblas-m4-2026-12-23/local-4t/REPORT.md),
+and [prepared scalar and NEON kernels](benchmark-results/qblas-m4-2026-12-23/matched-12/prepared-kernels.csv).
+
 ## Matched statevector benchmark at 4, 8, 16, 24, and 30 qubits
 
 ```sh
@@ -11,9 +37,8 @@
 This suite times the public `RustBackend` and Qiskit `AerSimulator` APIs on the
 same elementary circuits and saves the exact gates, per-trial samples,
 validation results, and a Markdown table. The table uses the median of the
-paired Aer/Rust ratios. A ratio above one favors Rust. By default Rust uses
-`blas_backend="auto"`. Use `--rust-backend native` or `--rust-backend rust_blas`
-to compare the simulator's fused kernels with Rust BLAS.
+paired Aer/Rust ratios. A ratio above one favors Rust. Rust uses its native
+statevector kernels with fusion enabled.
 
 The full suite uses brickwork, random matching, and QAOA-style ring circuits
 at depths 4 and 12 with seeds 101, 202, and 303. The quick suite uses depth 4,

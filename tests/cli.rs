@@ -89,6 +89,33 @@ fn versioned_requests_reject_removed_methods_and_still_accept_statevector() {
 }
 
 #[test]
+fn saved_blas_options_keep_native_execution_and_fusion_defaults() {
+    let mut legacy = json!({"num_qubits": 1, "gates": [{"gate": "x", "target": 0}]});
+    let mut versioned = json!({"schema_version": 1, "num_qubits": 1, "instructions": [
+        {"op": "gate", "gate": {"gate": "x", "target": 0}}
+    ], "results": [{"label": "state", "query": {"kind": "statevector"}}]});
+    let mut requests = String::new();
+    for backend in ["auto", "native", "rust_blas"] {
+        legacy["blas_backend"] = json!(backend);
+        versioned["blas_backend"] = json!(backend);
+        requests.push_str(&format!("{legacy}\n{versioned}\n"));
+    }
+    let (ok, rows) = run(&requests);
+    assert!(!ok);
+    assert_eq!(rows.len(), 6);
+    let expected = json!([[0.0, 0.0], [1.0, 0.0]]);
+    for pair in rows[..4].chunks_exact(2) {
+        assert_eq!(pair[0]["amplitudes"], expected);
+        assert_eq!(pair[1]["results"]["state"], expected);
+    }
+    assert!(rows[0]["compilation"].is_object());
+    assert!(rows[2].get("compilation").is_none());
+    for row in &rows[4..] {
+        assert!(row["error"].as_str().unwrap().contains("rust_blas"));
+    }
+}
+
+#[test]
 fn precision_selects_storage_and_rejects_unsupported_modes() {
     for (precision, bytes, compute) in [("f16", 16, 32), ("f32", 32, 32), ("f64", 64, 64)] {
         let request = json!({"num_qubits": 2, "precision": precision,

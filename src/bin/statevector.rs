@@ -1,7 +1,7 @@
 use qiskit_rust::program::{ParameterBinding, Program, ProgramOutput, ResultValue};
 use qiskit_rust::{
     Amplitude, BlasBackend, CompileOptions, CompiledCircuit, Complex16, Complex32, Complex64,
-    CpuPools, Gate, Precision, SimError, TypedStateVector,
+    CpuPools, Gate, KernelBackend, Precision, SimError, TypedStateVector,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -59,6 +59,8 @@ struct Request {
     #[serde(default)]
     blas_backend: Option<BlasBackend>,
     #[serde(default)]
+    kernel_backend: KernelBackend,
+    #[serde(default)]
     benchmark: Option<Benchmark>,
 }
 fn run<A: Amplitude>(
@@ -69,11 +71,10 @@ fn run<A: Amplitude>(
         return Err("threads must be positive".into());
     }
     let start = Instant::now();
-    let fusion = r.fusion.unwrap_or(
-        r.blas_backend
-            .is_some_and(|backend| backend != BlasBackend::Native),
-    );
-    let compiled = if r.optimize || fusion {
+    let fusion = r
+        .fusion
+        .unwrap_or(r.blas_backend == Some(BlasBackend::Auto));
+    let compiled = if r.optimize || fusion || r.kernel_backend != KernelBackend::Native {
         Some(CompiledCircuit::with_options(
             r.num_qubits,
             &r.gates,
@@ -102,7 +103,7 @@ fn run<A: Amplitude>(
     let executor = pools
         .executor(gate_workers)?
         .with_parallel_threshold(r.parallel_threshold)
-        .with_blas_backend(r.blas_backend.unwrap_or_default())?;
+        .with_kernel_backend(r.kernel_backend);
     let execute = |s: &mut TypedStateVector<A>| -> Result<(), SimError> {
         if let Some(c) = &compiled {
             executor.run_compiled(s, c)
@@ -137,6 +138,7 @@ fn run<A: Amplitude>(
     let mut result = json!({"precision":r.precision,"num_qubits":r.num_qubits,"state_bytes":state.state_bytes(),
         "compute_bits":if r.precision==Precision::F64 {64}else{32},"accumulation_bits":64,
         "threads":r.threads,"parallel_threshold":r.parallel_threshold,"seconds":seconds,
+        "kernel_backend":executor.kernel_name(A::PRECISION),"qblas_wide_blocks":executor.qblas_wide_blocks(),
         "norm_sqr":if r.include_norm {Some(state.norm_sqr())}else{None},
         "probes":r.probe_indices.iter().map(|&i|pair(state.amplitudes()[i])).collect::<Vec<_>>()});
     if r.include_state {
@@ -151,10 +153,7 @@ fn run<A: Amplitude>(
         result["probabilities"] = json!(state.probabilities());
     }
     if let Some(c) = compiled {
-        result["compilation"] = json!({
-            "seconds":compilation_seconds,"stats":c.stats(),"blas_blocks":c.blas_blocks(),
-            "blas_backend":executor.blas_backend()
-        });
+        result["compilation"] = json!({"seconds":compilation_seconds,"stats":c.stats()});
     }
     if let Some(path) = r.amplitudes_output {
         let mut file = BufWriter::new(std::fs::File::create(&path)?);

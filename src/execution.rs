@@ -3,27 +3,34 @@ use crate::{
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
-};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Kernel selection for dense blocks in compiled statevector execution.
+/// Values retained for reading older requests. Both run the native kernels.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BlasBackend {
     #[default]
     Auto,
     Native,
-    RustBlas,
+}
+
+/// Kernel family for compiled statevector operations. FP16 uses the native path.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KernelBackend {
+    #[default]
+    Native,
+    QblasScalar,
+    QblasSimd,
 }
 
 pub struct CpuExecutor {
     pool: Option<Arc<rayon::ThreadPool>>,
     threads: usize,
     threshold: usize,
-    blas_backend: BlasBackend,
-    blas_blocks: AtomicUsize,
+    qblas: Option<qblas::Kernel>,
+    qblas_wide_blocks: AtomicUsize,
 }
 
 /// Retain the last multithreaded pool for a sequence of independent requests.
@@ -39,8 +46,8 @@ impl CpuPools {
                 pool: Some(Arc::clone(pool)),
                 threads,
                 threshold: 65536,
-                blas_backend: BlasBackend::Auto,
-                blas_blocks: AtomicUsize::new(0),
+                qblas: None,
+                qblas_wide_blocks: AtomicUsize::new(0),
             });
         }
         let executor = CpuExecutor::new(threads)?;
@@ -70,8 +77,8 @@ impl CpuExecutor {
             pool,
             threads,
             threshold: 65536,
-            blas_backend: BlasBackend::Auto,
-            blas_blocks: AtomicUsize::new(0),
+            qblas: None,
+            qblas_wide_blocks: AtomicUsize::new(0),
         })
     }
     pub fn threads(&self) -> usize {
@@ -84,25 +91,28 @@ impl CpuExecutor {
         self.threshold = threshold;
         self
     }
-    pub fn with_blas_backend(mut self, backend: BlasBackend) -> Result<Self, SimError> {
-        if backend == BlasBackend::RustBlas && !cfg!(feature = "rust-blas") {
-            return Err(error("rust_blas requires the rust-blas Cargo feature"));
-        }
-        self.blas_backend = backend;
-        self.blas_blocks = AtomicUsize::new(0);
-        Ok(self)
+    pub fn with_kernel_backend(mut self, backend: KernelBackend) -> Self {
+        self.qblas = match backend {
+            KernelBackend::Native => None,
+            KernelBackend::QblasScalar => Some(qblas::Kernel::scalar()),
+            KernelBackend::QblasSimd => Some(qblas::Kernel::detect()),
+        };
+        self.qblas_wide_blocks = AtomicUsize::new(0);
+        self
     }
-    /// Dense BLAS block applications with this executor's current selection.
-    pub fn blas_blocks(&self) -> usize {
-        self.blas_blocks.load(Ordering::Relaxed)
+
+    pub fn kernel_name(&self, precision: Precision) -> &'static str {
+        self.qblas_kernel(precision)
+            .map_or("native", qblas::Kernel::name)
     }
-    /// Provider used for block applications, or native when no block ran.
-    pub fn blas_backend(&self) -> BlasBackend {
-        if self.blas_blocks() == 0 {
-            BlasBackend::Native
-        } else {
-            BlasBackend::RustBlas
-        }
+
+    /// Applied 3- and 4-qubit QBLAS blocks, including repetitions and trajectories.
+    pub fn qblas_wide_blocks(&self) -> usize {
+        self.qblas_wide_blocks.load(Ordering::Relaxed)
+    }
+
+    fn qblas_kernel(&self, precision: Precision) -> Option<qblas::Kernel> {
+        self.qblas.filter(|_| precision != Precision::F16)
     }
     pub(crate) fn pool(&self) -> Option<&rayon::ThreadPool> {
         self.pool.as_deref()
@@ -129,13 +139,15 @@ impl CpuExecutor {
             return Err(error("compiled circuit register mismatch"));
         }
         validate::<A>(state.n, &circuit.source)?;
+        let qblas = self
+            .qblas_kernel(A::PRECISION)
+            .map(|kernel| (circuit.qblas_plan(A::PRECISION, kernel), kernel));
         self.execute(state, |state, parallel| {
-            #[cfg(feature = "rust-blas")]
-            if crate::blas::should_use(self.blas_backend, A::PRECISION)
-                && let Some(plan) = circuit.blas_plan()
-                && plan.apply(&mut state.data, parallel)
+            if let Some((plan, kernel)) = qblas
+                && plan.apply(&mut state.data, kernel, parallel)
             {
-                self.blas_blocks.fetch_add(plan.blocks(), Ordering::Relaxed);
+                self.qblas_wide_blocks
+                    .fetch_add(plan.wide_blocks(), Ordering::Relaxed);
                 return;
             }
             for op in &circuit.operations {

@@ -1,6 +1,7 @@
 use crate::fusion::{Operation, collect};
-use crate::{Complex64, Gate, SimError, error};
+use crate::{Complex64, Gate, Precision, SimError, error, qblas_engine};
 use serde::Serialize;
+use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CompileOptions {
@@ -33,9 +34,9 @@ pub struct CompiledCircuit {
     pub(crate) source: Vec<Gate>,
     gates: Vec<Gate>,
     pub(crate) operations: Vec<Operation>,
+    pub(crate) fusion: bool,
+    qblas_plans: OnceLock<Box<[OnceLock<qblas_engine::Plan>; 4]>>,
     stats: CompilationStats,
-    #[cfg(feature = "rust-blas")]
-    blas_plan: Option<std::sync::OnceLock<Option<crate::blas::Plan>>>,
 }
 impl CompiledCircuit {
     pub fn new(n: usize, gates: &[Gate]) -> Result<Self, SimError> {
@@ -76,9 +77,9 @@ impl CompiledCircuit {
             source: gates.to_vec(),
             gates: output,
             operations,
+            fusion: options.fusion,
+            qblas_plans: OnceLock::new(),
             stats,
-            #[cfg(feature = "rust-blas")]
-            blas_plan: options.fusion.then(std::sync::OnceLock::new),
         })
     }
     #[cfg(feature = "layout-experiment")]
@@ -94,25 +95,16 @@ impl CompiledCircuit {
         &self.stats
     }
 
-    /// Number of dense blocks in the cached BLAS plan, if execution has prepared it.
-    pub fn blas_blocks(&self) -> usize {
-        #[cfg(feature = "rust-blas")]
-        return self
-            .blas_plan
-            .as_ref()
-            .and_then(std::sync::OnceLock::get)
-            .and_then(Option::as_ref)
-            .map_or(0, crate::blas::Plan::blocks);
-        #[cfg(not(feature = "rust-blas"))]
-        0
-    }
-
-    #[cfg(feature = "rust-blas")]
-    pub(crate) fn blas_plan(&self) -> Option<&crate::blas::Plan> {
-        self.blas_plan
-            .as_ref()?
-            .get_or_init(|| crate::blas::Plan::new(self.n, &self.gates))
-            .as_ref()
+    pub(crate) fn qblas_plan(
+        &self,
+        precision: Precision,
+        kernel: qblas::Kernel,
+    ) -> &qblas_engine::Plan {
+        let index = 2 * usize::from(precision == Precision::F64) + usize::from(kernel.vectorized());
+        let plans = self
+            .qblas_plans
+            .get_or_init(|| Box::new(std::array::from_fn(|_| OnceLock::new())));
+        plans[index].get_or_init(|| qblas_engine::Plan::new(self, precision, kernel.vectorized()))
     }
 }
 fn is_cx(gate: &Gate) -> bool {

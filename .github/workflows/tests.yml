@@ -18,9 +18,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out Rust BLAS
-        run: git submodule update --init vendor/rust_blas
-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -31,7 +28,7 @@ jobs:
         run: python -m pip install -r tools/requirements-retry-aer.txt
 
       - name: Run Rust tests
-        run: cargo test --locked --all-targets
+        run: cargo test --locked --workspace --all-targets
 
       - name: Build the simulator for Python integration tests
         run: cargo build --locked --release
@@ -47,9 +44,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Check out Rust BLAS
-        run: git submodule update --init vendor/rust_blas
 
       - uses: actions/setup-python@v5
         with:

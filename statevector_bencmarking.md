@@ -126,7 +126,7 @@ Checks 4 and 5 are set, so the syndrome integer is `0x30`. The two allowed 28-bi
 
 - **Environment.** Apple M4 with four performance cores, six efficiency cores, and 16 GiB RAM. The recorded system ran macOS 27.2.1, Python 3.9.6, NumPy 2.0.2, Qiskit 2.2.3, and Qiskit Aer 0.17.2. The follow-up Rust release build was based on `2c95a91`, which includes parity-phase batching, with the Rust BLAS submodule at `bdd76c4`.
 - **Shared settings.** CPU statevector, FP32, fusion enabled, 2,048 terminal shots, and simulator seed 4367. A 28-qubit FP32 complex state occupies 2 GiB. Each backend receives the same saved QPY circuit. Both engines use a zero threshold of 0. Qubit and gate order are preserved at the input.
-- **Rust options.** Use `method="statevector"`, `precision="f32"`, `fusion=True`, `blas_backend="auto"`, `parallel_threshold=0`, `memory_limit_bytes=2 << 30`, and the requested `threads`. Record the selected BLAS backend and block count.
+- **Rust options.** Use `method="statevector"`, `precision="f32"`, `fusion=True`, `parallel_threshold=0`, `memory_limit_bytes=2 << 30`, and the requested `threads`.
 - **Aer options.** Use `method="statevector"`, `device="CPU"`, `precision="single"`, `fusion_enable=True`, `enable_truncation=False`, `statevector_parallel_threshold=0`, and `max_memory_mb=3200`. Set `max_parallel_threads` to the requested thread count and set `max_parallel_experiments` and `max_parallel_shots` to 1.
 - **Trial order.** Run 1, 2, 4, and 8 state-update threads on both engines, one invocation at a time. In each round, visit the four cases in the order above, with thread counts descending from 8 to 1 within each case. Reverse the engine order for each case on consecutive rounds. In round 1, Rust goes first for Ising and random unitaries, and Aer goes first for the variational ansatz and repetition code. This gives 4 circuits × 4 thread counts × 2 engines × 5 repeats = 160 timed calls.
 - **Timing boundary.** Each invocation has its own Python process. Set `OMP_NUM_THREADS` and `OMP_THREAD_LIMIT` to the requested count, `OMP_DYNAMIC=FALSE`, and `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`, and `BLIS_NUM_THREADS` to 1 before imports in that process. Run an untimed four-qubit H-and-measure circuit for 32 shots. Then use `perf_counter()` around the public `backend.run(circuit, shots=2048, seed_simulator=4367).result()` call. Backend compilation, gate application, sampling, and result construction are timed. Process startup, QPY loading, warmup, and validation are outside the interval. The Rust API lowers RZZ and two-qubit unitary inputs during the measured call.
@@ -140,7 +140,6 @@ From the repository root on an ARM64 Mac, use the existing `.venv-rebuild` or cr
 ```sh
 python3 -m venv .venv-rebuild
 .venv-rebuild/bin/python -m pip install -r tools/requirements-retry-aer.txt
-git submodule update --init vendor/rust_blas
 cargo build --locked --release --bin statevector
 ```
 

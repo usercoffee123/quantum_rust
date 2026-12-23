@@ -1,0 +1,16 @@
+[package]
+name = "qblas"
+version = "0.1.0"
+edition = "2024"
+description = "In-place complex statevector kernels for quantum circuit simulators"
+license = "Apache-2.0"
+readme = "README.md"
+
+[features]
+default = ["simd"]
+simd = []
+parallel = ["dep:rayon"]
+
+[dependencies]
+num-complex = "0.4"
+rayon = { version = "1.12", optional = true }

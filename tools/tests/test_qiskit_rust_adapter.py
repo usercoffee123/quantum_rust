@@ -163,6 +163,15 @@ class UnitaryLoweringTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "unknown Rust executor options: bogus"):
             adapter.to_program(circuit, bogus=False)
 
+    def test_legacy_blas_values_are_accepted_for_native_execution(self):
+        from qiskit import QuantumCircuit
+
+        circuit = QuantumCircuit(1)
+        for value in ("auto", "native"):
+            self.assertEqual(adapter.to_program(circuit, blas_backend=value)["blas_backend"], value)
+        with self.assertRaisesRegex(ValueError, "blas_backend accepts only the legacy values"):
+            adapter.to_program(circuit, backend_options={"blas_backend": "rust_blas"})
+
 
 @unittest.skipUnless(HAS_QISKIT and HAVE_RUST, "requires Qiskit and a release statevector binary")
 class QiskitRustAdapterTests(unittest.TestCase):

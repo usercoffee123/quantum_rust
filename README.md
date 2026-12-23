@@ -2,11 +2,9 @@
 
 ## Use as a Qiskit backend
 
-With Rust and Cargo installed, initialize the Rust BLAS submodule before
-building from a Git checkout. The same checkout step applies to Cargo builds.
+Install from a Git checkout with Rust and Cargo available.
 
 ```sh
-git submodule update --init vendor/rust_blas
 python -m pip install .
 ```
 
@@ -161,7 +159,6 @@ Set up the wheel-based environment and run the comparison from the repository
 root. The pinned dependencies were tested with Python 3.9.6 on ARM64 macOS.
 
 ```sh
-git submodule update --init vendor/rust_blas
 python3 -m venv .venv-rebuild
 .venv-rebuild/bin/python -m pip install -r tools/requirements-retry-aer.txt
 ./compare
@@ -627,17 +624,15 @@ four-qubit gates. Each dense gate is a 16×16 complex matrix.
 - **Rust BLAS** uses the same matrix and tile layout with the `blas_rust`
   library, which selected its Arm SME kernel. In both BLAS columns, Rayon
   distributes tiles and each matrix multiply runs on one worker.
-  [BLAS dependency](Cargo.toml)
+  [Historical BLAS implementation](RUST_BLAS_PLAN.md)
 
 Times include state allocation, preparation, gate execution, and reading
 99 amplitude probes. The Aer times also include job dispatch. Matrix
 construction and Rust circuit compilation are outside the timer. All paths
 passed the probe checks against an FP64 reference.
 
-The [production BLAS dispatcher](#choose-a-blas-backend)
-starts from elementary gates and selects eligible blocks automatically. Its
-end-to-end comparison against the previous production path is recorded
-separately. [Production dispatch results](RUST_BLAS_PLAN.md#original-fp32-dispatch-validation)
+The former production BLAS dispatcher started from elementary gates and
+selected eligible blocks automatically. [Production dispatch results](RUST_BLAS_PLAN.md#original-fp32-dispatch-validation)
 
 ## JSON command-line interface
 
@@ -667,37 +662,39 @@ small-output request benchmarks. The default remains true. Optional
 the specified file, outside internal benchmark timers. This exports the full
 state without JSON expansion; the response records the format and byte count.
 
-### Choose a BLAS backend
+### Statevector kernels
 
-Standard Cargo builds and Python installs use the pinned `vendor/rust_blas`
-submodule for BLAS. Use Clang with Arm SME2 support to build on Apple silicon.
-Build with `--no-default-features` for the simulator's native kernels only.
+The simulator uses in-place Rust kernels for dense one- and two-qubit gates,
+diagonal updates, and controlled operations. Fusion can combine small gates
+and run compatible updates together in cache-sized tiles. Set `fusion` to
+choose whether to use the compiled fusion plan.
 
-| `blas_backend` | Selection for eligible dense blocks |
-| --- | --- |
-| `auto` (default) | Use Rust BLAS when it selects an Arm SME kernel for the tile and precision. Otherwise use native kernels. |
-| `rust_blas` | Use the pinned Rust BLAS library, including its portable implementation. |
-| `native` | Use the simulator's fused kernels. |
+Set `kernel_backend` to `"qblas_scalar"` or `"qblas_simd"` in a JSON request
+or `RustBackend`. QBLAS prepares small dense matrices in FP32 or FP64. It
+estimates whether fusing a contiguous three- or four-wire gate sequence will
+save work and applies the selected matrices in place. The native backend is
+the default and also handles FP16. See the [QBLAS crate](crates/qblas/README.md)
+and [benchmark instructions](BENCHMARKING.md#compare-qblas-with-aer).
 
 ```python
-with RustBackend(method="statevector", threads=4, blas_backend="rust_blas") as backend:
-    rust_result = backend.run(circuit).result()
+with RustBackend(precision="f32", kernel_backend="qblas_simd", fusion=True) as backend:
+    result = backend.run(circuit).result()
 ```
 
-Keep the default `auto` for ordinary use. Dense FP32 and FP64 statevector
-blocks can use BLAS with fusion enabled. The selector looks for connected
-blocks on four consecutive wires among the lowest eight in a statevector of
-at least 20 qubits. Sparse and diagonal gates and FP16 use specialized
-kernels. Rayon schedules tiles and gives each
-matrix multiply one BLAS thread.
+`kernel_backend` in the response reports the selected implementation.
+`qblas_wide_blocks` counts applied three- and four-wire matrices, including
+applications in repeated or sampled execution. The OpenQASM command accepts
+the same selection through `--kernel-backend`.
 
-Use `blas_backend` in either JSON request format or `--blas-backend` in the
-OpenQASM command. In legacy `gates` requests, `"fusion": true` or an explicit
-`"blas_backend": "auto"` activates auto dispatch. Explicitly selecting
-`"rust_blas"` also enables fusion when omitted. Legacy requests report the
-provider and count in `compilation.blas_backend` and `compilation.blas_blocks`.
-Versioned requests and `RustBackend` result metadata expose `blas_backend` and
-`blas_blocks`, with the latter counting block applications across the request.
+Saved requests with `blas_backend` set to `"auto"` or `"native"` run the native
+kernels. In a legacy `gates` request, an explicit `"auto"` still enables
+fusion when `fusion` is omitted. For requests that explicitly selected
+`"rust_blas"`, remove `blas_backend` and set `fusion` to `true`.
+
+Rust callers can set `CompileOptions::fusion` in place of
+`CpuExecutor::with_blas_backend`. The removal also drops `blas_backend` and
+`blas_blocks` from response metadata. Legacy JSON reports fusion counts in
+`compilation.stats`.
 
 ## Versioned program API
 

@@ -3,8 +3,8 @@ use crate::{Amplitude, CompilationStats, Complex64 as C, Gate, Precision, execut
 use rayon::prelude::*;
 
 // A contiguous 64 KiB tile with FP64 leaves room for other L1 data.
-const TILE_AMPLITUDES: usize = 4096;
-const MIN_TILED_AMPLITUDES: usize = 1 << 17;
+pub(crate) const TILE_AMPLITUDES: usize = 4096;
+pub(crate) const MIN_TILED_AMPLITUDES: usize = 1 << 17;
 const MIN_ROTATION_RUN: usize = 8;
 const MIN_PHASE_BATCH: usize = 8;
 
@@ -37,24 +37,6 @@ pub(crate) struct Structured {
     exchange: usize,
 }
 impl Operation {
-    #[cfg(feature = "rust-blas")]
-    pub(crate) fn mixing_work(&self) -> usize {
-        match self {
-            Self::Gate(gate) => usize::from(is_mixing(gate)),
-            Self::Fused {
-                wires, structured, ..
-            } => {
-                if structured.is_some() {
-                    1
-                } else {
-                    wires.len()
-                }
-            }
-            Self::Tiled(ops) => ops.iter().map(Self::mixing_work).sum(),
-            _ => 0,
-        }
-    }
-
     #[cfg(feature = "layout-experiment")]
     pub(crate) fn layout_plan(&self) -> serde_json::Value {
         use serde_json::json;
@@ -413,7 +395,7 @@ fn collect_across_controls(
     flush_rotations(pending, ops, stats);
 }
 
-pub(crate) fn is_mixing(gate: &Gate) -> bool {
+fn is_mixing(gate: &Gate) -> bool {
     matches!(
         gate,
         Gate::H { .. } | Gate::Rx { .. } | Gate::Ry { .. } | Gate::U { .. } | Gate::U2 { .. }

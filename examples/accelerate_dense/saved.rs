@@ -36,6 +36,9 @@ fn map_wires(mut gate: SourceGate, mut map: impl FnMut(usize) -> usize) -> Sourc
             *control = map(*control);
             *target = map(*target);
         }
+        U2 { targets, .. } => {
+            *targets = targets.map(map);
+        }
         H { target }
         | X { target }
         | Y { target }

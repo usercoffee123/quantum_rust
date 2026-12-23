@@ -59,7 +59,6 @@ All 160 timed runs passed the thread, state size, and count checks. The repetiti
 ## Reproduce
 
 ```sh
-git submodule update --init vendor/rust_blas
 cargo build --locked --release --bin statevector
 .venv-rebuild/bin/python -B tools/benchmark_practitioner_circuits.py \
   --out benchmark-results/practitioner-replay

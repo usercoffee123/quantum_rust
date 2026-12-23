@@ -386,10 +386,9 @@ Depth and gate counts describe the saved input before either engine compiles it.
 
 ## Reproduce
 
-Build the current Rust release binary and use the pinned Python 3.9 environment. For a fresh checkout or environment, initialize the Rust BLAS submodule and install the benchmark dependencies first. [Benchmark setup](statevector_bencmarking.md#run-the-four-circuit-sweep)
+Build the current Rust release binary and use the pinned Python 3.9 environment. Install the benchmark dependencies for a fresh environment. [Benchmark setup](statevector_bencmarking.md#run-the-four-circuit-sweep)
 
 ```sh
-git submodule update --init vendor/rust_blas
 python3.9 -m venv .venv-rebuild
 .venv-rebuild/bin/python -m pip install -r tools/requirements-retry-aer.txt
 ```

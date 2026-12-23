@@ -299,7 +299,8 @@ def _experiment(circuit, output, options, seed, zero_threshold):
     metadata.update({
         key: output[key] for key in (
             "execution_mode", "state_bytes", "compilation_seconds", "execution_seconds",
-            "precision", "threads", "trajectory", "prepared_parameter_bind", "blas_backend", "blas_blocks",
+            "precision", "threads", "trajectory", "prepared_parameter_bind", "kernel_backend",
+            "qblas_wide_blocks",
         ) if key in output
     })
     metadata["selected_method"] = requested_method

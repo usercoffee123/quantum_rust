@@ -23,7 +23,7 @@ Rust's Qiskit adapter accepts arbitrary one-qubit matrices directly. For a two-q
 
 Aer’s verbose fusion output confirms that every executed unitary remained two qubits wide. Three pairs of commuting same-wire operations were combined, taking the gate-update count from 42 to 39. At one logical read and write of the 2 GiB state per traversal, this is 156 GiB of logical traffic for Aer versus about 480 GiB for Rust. The calculation models state-level sweeps. The cache counters measure events at a different level. [Aer verbose plan](benchmark-results/random-unitaries-profile-2026-12-21/verbose-aer-8t-r1.result.json) · [Rust matrix plan](benchmark-results/random-unitaries-profile-2026-12-21/rust-compiled-native-plan.json)
 
-Rust reported the native backend and zero BLAS blocks. In the retained lowering, the longest contiguous block compatible with the BLAS wire constraints was 26 elementary gates. The planner requires at least 32. [BLAS selection](src/blas.rs#L128-L150) · [Plan validation](benchmark-results/random-unitaries-profile-2026-12-21/rust-plan-validation.json)
+Rust reported the native backend and zero BLAS blocks. In the retained lowering, the longest contiguous block compatible with the BLAS wire constraints was 26 elementary gates. The planner required at least 32. [Historical BLAS selection](https://github.com/usercoffee123/quantum_rust/blob/2c95a91/src/blas.rs#L128-L150) · [Plan validation](benchmark-results/random-unitaries-profile-2026-12-21/rust-plan-validation.json)
 
 ## CPU hotspots
 

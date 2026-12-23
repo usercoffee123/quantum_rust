@@ -21,12 +21,11 @@ Links under `benchmark-results/` refer to local run artifacts. The embedded runn
 
 The recorded machine was an Apple M4 with four performance cores, six efficiency cores, and 16 GiB of memory. The software was macOS 27.2.1, Qiskit 2.2.3, and Qiskit Aer 0.17.2. Rust commit `9245c15` is the baseline. Commit `05c6a6b` added automatic phase splitting.
 
-Both engines use CPU statevector simulation, FP32, fusion, a 2 GiB statevector, 2,048 terminal shots, and simulator seed 4367. Use 1, 2, 4, and 8 state-update threads. Aer uses one experiment and one shot worker and keeps all 28 qubits. Rust uses `blas_backend="auto"` and the benchmark reports the number of BLAS blocks. Each timed interval covers the public `run().result()` call. Circuit construction, a small warmup, and scoring the returned bitstrings are outside the timer.
+Both engines use CPU statevector simulation, FP32, fusion, a 2 GiB statevector, 2,048 terminal shots, and simulator seed 4367. Use 1, 2, 4, and 8 state-update threads. Aer uses one experiment and one shot worker and keeps all 28 qubits. Rust uses the native statevector kernels. Each timed interval covers the public `run().result()` call. Circuit construction, a small warmup, and scoring the returned bitstrings are outside the timer.
 
 Build Rust in release mode and run from the repository root. Save the Python block below as `/tmp/qaoa28_benchmark.py`. Use an environment with the recorded Qiskit and Aer versions, such as the local `.venv-rebuild`.
 
 ```sh
-git submodule update --init vendor/rust_blas
 cargo build --locked --release --bin statevector
 
 PYTHONPATH="$PWD" .venv-rebuild/bin/python /tmp/qaoa28_benchmark.py rust 8
@@ -170,7 +169,7 @@ def main():
 
     circuit = build_circuit(args.probes)
     rust_options = dict(
-        fusion=True, blas_backend="auto", parallel_threshold=0,
+        fusion=True, parallel_threshold=0,
         memory_limit_bytes=2 << 30,
     )
     if args.write_request:
