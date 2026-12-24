@@ -1,5 +1,58 @@
 # Compare Python and Rust runtimes
 
+## Larger practitioner circuits
+
+| Workload | What one layer applies | Why it is useful |
+| --- | --- | --- |
+| `maxcut_qaoa` | Weighted ZZ cost pass on a cycle with long-range matching edges, then an X mixer | Measures an optimization circuit with sparse nonlocal interactions. Complement amplitudes provide a symmetry check. [QAOA paper](https://arxiv.org/abs/1411.4028) |
+| `ising_quench` | Symmetric second-order Trotter step on an open 2D grid, starting from a checkerboard spin state | Models short-time spin dynamics and exercises both short- and long-stride gates. Validation probes include the initial basis state and single-spin flips. [Ising experiment](https://www.nature.com/articles/s41586-023-06096-3) |
+| `hardware_vqe` | Bound Y/Z rotations on every wire and an alternating nearest-neighbor CX matching | Measures state preparation for a hardware-efficient variational eigensolver. [Hardware-efficient VQE paper](https://arxiv.org/abs/1704.05018) |
+| `random_su4` | Random matching of wires and a Haar-random SU(4) matrix on each pair | Exercises native dense two-qubit updates with irregular wire positions using Quantum Volume–style circuit construction. [Randomized model circuit paper](https://arxiv.org/abs/1811.12926) |
+
+```sh
+./compare --practitioner-suite --qubits 24 26 28 --layers 4 12 --dry-run
+./compare --practitioner-suite --qubits 24 26 --layers 4 12 --workers 4 --repetitions 12 \
+  --output benchmark-results/practitioner-run
+```
+
+The practitioner preset uses FP32, 24/26/28 qubits, layers 4 and 12, seed
+101, and 12 timed trials per case. Add `--precisions f32 f64` or `--seeds 101
+202 303` to extend the sweep. At a fixed width and seed, increasing the layer
+count appends gates. The report gives both the layer count and the actual
+Qiskit circuit depth. Use `--quick --qubits 12 --layers 1 3` for a short
+verification run.
+
+Each trial interleaves native Rust, QBLAS SIMD, and Aer on the same circuit,
+with matched precision, thread count, fusion enabled, and output of 16
+amplitude probes. Times include the public backend call and result extraction.
+Circuit generation and full-state or probe validation happen outside the timer.
+Add `--kernel-backends native qblas_scalar qblas_simd` to compare the scalar
+path too. The suite saves the exact gate tape and its hash for replay, raw
+per-trial times and validation checks in `results.json`, and medians in
+`REPORT.md`. Runs with at least ten trials include paired bootstrap intervals.
+
+Replay a saved case from the repository root by passing its job JSON and a
+new result path to the benchmark worker.
+
+```sh
+.venv-rebuild/bin/python tools/benchmark_statevector.py --worker \
+  benchmark-results/practitioner-run/cases/24q-f32-maxcut_qaoa-4d-101.json \
+  benchmark-results/practitioner-replay.json
+```
+
+FP32 state storage alone is 128 MiB at 24 qubits, 512 MiB at 26, and 2 GiB
+at 28. Admission checks allow workspace and the larger validation state where
+required. Use `--max-state-gib` for an explicit state cap and `--timeout` to
+limit each case. `--strict` makes a skip or invalid run fail automation.
+The [practitioner benchmark workflow](.github/workflows/practitioner-benchmarks.yml)
+runs the small matrix on relevant PRs and main pushes, offers manual larger
+sweeps, and uploads reports, fixtures, and worker logs.
+
+The [Apple M4 sweep](benchmark-results/practitioner-m4-2026-12-23/24-26q/REPORT.md)
+records 24- and 26-qubit FP32 measurements with four workers and three trials.
+The [VQE retest](benchmark-results/practitioner-m4-2026-12-23/26q-vqe-retry/REPORT.md)
+records the repeat measurements for the two cases flagged for swap activity.
+
 ## Compare QBLAS with Aer
 
 The matched statevector harness can interleave the original Rust kernels,

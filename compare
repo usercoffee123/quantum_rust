@@ -12,4 +12,8 @@ if [ "${1:-}" = "--statevector-suite" ]; then
     shift
     exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" "$@"
 fi
+if [ "${1:-}" = "--practitioner-suite" ]; then
+    shift
+    exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" --practitioner "$@"
+fi
 exec "$python_bin" "$project_dir/tools/compare_runtimes.py" "$@"

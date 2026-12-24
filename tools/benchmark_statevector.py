@@ -17,11 +17,15 @@ import sys
 from time import perf_counter
 
 from compare_runtimes import accuracy, atomic_json, engine_order, run_worker, summary
+from practitioner_workloads import FAMILIES as PRACTITIONER_FAMILIES
+from practitioner_workloads import gate_list as practitioner_gates
+from practitioner_workloads import validation_probes
 
 
 ROOT = Path(__file__).resolve().parents[1]
 WIDTHS = (4, 8, 16, 24, 30)
 FAMILIES = ("brickwork", "random_matching", "qaoa_ring")
+PRACTITIONER_WIDTHS = (24, 26, 28)
 KERNEL_BACKENDS = ("native", "qblas_scalar", "qblas_simd")
 KERNEL_LABELS = {"native": "rust", "qblas_scalar": "qblas_scalar", "qblas_simd": "qblas_simd"}
 KERNEL_TITLES = {"native": "Rust", "qblas_scalar": "QBLAS scalar", "qblas_simd": "QBLAS SIMD"}
@@ -30,6 +34,8 @@ MIB = 1 << 20
 
 
 def gate_list(width, family, depth, seed):
+    if family in PRACTITIONER_FAMILIES:
+        return practitioner_gates(width, family, depth, seed)
     angles = random.Random(seed)
     pairs = random.Random(seed + 1)
     gates = []
@@ -66,14 +72,17 @@ def gate_list(width, family, depth, seed):
 
 def cases(args):
     engines = len(dict.fromkeys(args.kernel_backends)) + 1
+    families = dict.fromkeys(args.families)
     for width in dict.fromkeys(args.qubits):
-        precisions = args.precisions or (["f32"] if width == 30 else ["f32", "f64"])
-        capacity = width == 30
-        depths = (4,) if args.quick or capacity else (4, 12)
-        seeds = SEEDS[:1] if args.quick or capacity else SEEDS
+        precisions = args.precisions or (["f32"] if args.practitioner or width == 30 else ["f32", "f64"])
+        capacity = width == 30 and not args.practitioner
+        depths = args.layers or ((4,) if args.quick or capacity else (4, 12))
+        seeds = args.seeds or (SEEDS[:1] if args.practitioner or args.quick or capacity else SEEDS)
         workers = args.workers if args.workers is not None else (1 if width < 16 else 4)
         if args.quick or capacity:
             warmups, repetitions = 1, 3
+        elif args.practitioner:
+            warmups, repetitions = 1, 12
         else:
             warmups, repetitions = 2, 7 if width >= 16 else 30
         if args.repetitions is not None:
@@ -83,22 +92,64 @@ def cases(args):
             repetitions = ((repetitions + engines - 1) // engines) * engines
         for precision in dict.fromkeys(precisions):
             if capacity:
-                yield make_case(width, precision, workers, "analytic_ring", 0, SEEDS[0], 0, 0)
-            for family in dict.fromkeys(args.families):
-                for depth in depths:
-                    for seed in seeds:
-                        yield make_case(width, precision, workers, family, depth, seed, warmups, repetitions)
+                yield case_spec(width, precision, workers, "analytic_ring", 0, SEEDS[0], 0, 0)
+            for family in families:
+                for depth in dict.fromkeys(depths):
+                    for seed in dict.fromkeys(seeds):
+                        case = case_spec(width, precision, workers, family, depth, seed, warmups, repetitions)
+                        if args.max_state_gib is not None:
+                            case["max_state_bytes"] = int(args.max_state_gib * (1 << 30))
+                        yield case
 
 
-def make_case(width, precision, workers, family, depth, seed, warmups, repetitions):
+def case_spec(width, precision, workers, family, depth, seed, warmups, repetitions):
     return dict(id=f"{width}q-{precision}-{family}-{depth}d-{seed}", qubits=width,
                 precision=precision, workers=workers, family=family, depth=depth, seed=seed,
-                warmups=warmups, repetitions=repetitions,
-                gates=gate_list(width, family, depth, seed))
+                warmups=warmups, repetitions=repetitions)
+
+
+def materialize(case):
+    case["gates"] = gate_list(case["qubits"], case["family"], case["depth"], case["seed"])
+    if case["family"] in PRACTITIONER_FAMILIES:
+        case["circuit_sha256"] = circuit_digest(case)
+
+
+def circuit_digest(case):
+    fixture = json.dumps([case["qubits"], case["gates"]], separators=(",", ":"), allow_nan=False)
+    return sha256(fixture.encode()).hexdigest()
 
 
 def state_bytes(case):
     return (8 if case["precision"] == "f32" else 16) << case["qubits"]
+
+
+def cgroup_available():
+    """Visible Linux cgroup memory headroom, if a limit is configured."""
+    if sys.platform != "linux":
+        return None
+    groups = {}
+    try:
+        for entry in Path("/proc/self/cgroup").read_text().splitlines():
+            _, controllers, group = entry.split(":", 2)
+            if not controllers or "memory" in controllers.split(","):
+                groups[bool(controllers)] = group.strip("/")
+    except (OSError, ValueError):
+        pass
+    roots = ((Path("/sys/fs/cgroup"), "memory.max", "memory.current", False),
+             (Path("/sys/fs/cgroup/memory"), "memory.limit_in_bytes", "memory.usage_in_bytes", True))
+    available = []
+    for root, limit, usage, legacy in roots:
+        group = root / groups.get(legacy, "")
+        for directory in (group, *group.parents):
+            try:
+                limit_bytes = int((directory / limit).read_text())
+                if limit_bytes < 1 << 60:
+                    available.append(max(0, limit_bytes - int((directory / usage).read_text())))
+            except (OSError, ValueError):
+                pass
+            if directory == root:
+                break
+    return min(available, default=None)
 
 
 def memory_check(case):
@@ -108,10 +159,20 @@ def memory_check(case):
     largest_state = state_bytes(case)
     if case["qubits"] <= 24:
         largest_state = 16 << case["qubits"]
+    cap = case.get("max_state_bytes")
+    if cap is not None and largest_state > cap:
+        return f"largest state needs {largest_state / 1024**3:.2f} GiB, exceeds configured state cap"
     # Run one simulation at a time and keep only probe results at large widths.
+    practitioner = case["family"] in PRACTITIONER_FAMILIES
     needed = largest_state + (2048 if case["qubits"] == 30 else 512) * MIB
-    if memory.available < needed:
-        return f"requires {needed / 1024**3:.2f} GiB available, sees {memory.available / 1024**3:.2f} GiB"
+    available = memory.available
+    if practitioner:
+        needed = 2 * largest_state + 512 * MIB
+        limit = cgroup_available()
+        if limit is not None:
+            available = min(available, limit)
+    if available < needed:
+        return f"requires {needed / 1024**3:.2f} GiB available, sees {available / 1024**3:.2f} GiB"
     return None
 
 
@@ -137,13 +198,29 @@ def ratios(samples):
     return result
 
 
+def cpu_model():
+    try:
+        if sys.platform == "darwin":
+            return subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"],
+                                           text=True, timeout=5).strip()
+        if sys.platform == "linux":
+            for line in Path("/proc/cpuinfo").read_text().splitlines():
+                key, _, model = line.partition(":")
+                if key.strip() == "model name" and model.strip():
+                    return model.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return platform.processor() or platform.machine()
+
+
 def worker(job_path, result_path):
     job = json.loads(job_path.read_text())
     case, width = job["case"], job["case"]["qubits"]
     kernel_backends = job.get("kernel_backends", ("native",))
     workers, precision = case["workers"], case["precision"]
     os.environ.update(OMP_NUM_THREADS=str(workers), OMP_THREAD_LIMIT=str(workers),
-                      OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1")
+                      OMP_DYNAMIC="FALSE", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
+                      BLIS_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1")
     import numpy as np
     import psutil
     from qiskit import QuantumCircuit
@@ -151,11 +228,23 @@ def worker(job_path, result_path):
     from qiskit_aer import AerSimulator
     from qiskit_rust_backend import RustBackend
 
+    practitioner = case["family"] in PRACTITIONER_FAMILIES
+    if practitioner:
+        computed_digest = circuit_digest(case)
+        if case.get("circuit_sha256", computed_digest) != computed_digest:
+            raise ValueError("saved gates do not match circuit_sha256")
     circuit = QuantumCircuit(width)
     for gate in case["gates"]:
-        operands = [gate["target"]]
-        if "control" in gate:
-            operands.insert(0, gate["control"])
+        if gate["gate"] == "unitary2":
+            pairs = np.asarray(gate["matrix"], dtype=np.float64)
+            circuit.unitary(pairs[..., 0] + 1j * pairs[..., 1], gate["targets"])
+            continue
+        if "targets" in gate:
+            operands = list(gate["targets"])
+        else:
+            operands = [gate["target"]]
+            if "control" in gate:
+                operands.insert(0, gate["control"])
         if "theta" in gate:
             operands.insert(0, gate["theta"])
         getattr(circuit, gate["gate"])(*operands)
@@ -169,7 +258,7 @@ def worker(job_path, result_path):
                             max_memory_mb=max(256, (bytes_per_amplitude << width) // MIB), zero_threshold=0)
 
     def execute(backend, query):
-        if width == 30 and (reason := memory_check(case)):
+        if (width == 30 or (practitioner and width >= 24)) and (reason := memory_check(case)):
             raise MemoryError(reason)
         start = perf_counter()
         result = backend.run(query, shots=1, seed_simulator=case["seed"]).result()
@@ -202,13 +291,21 @@ def worker(job_path, result_path):
     rng = random.Random(431 + width)
     size = 1 << width
     full = width <= 16
-    indices = list(range(size)) if full else sorted(rng.sample(range(size), 256))
+    if full:
+        indices = list(range(size))
+    elif practitioner:
+        indices = validation_probes(width, case["family"], case["seed"], 256)
+    else:
+        indices = sorted(rng.sample(range(size), 256))
     timed_slots = sorted(rng.sample(range(len(indices)), 16))
     validation_query = query(None if full else indices)
-    timed_query = query([indices[i] for i in timed_slots])
     aer = aer_backend(precision)
     row = dict(id=case["id"], qubits=width, family=case["family"], depth=case["depth"],
                seed=case["seed"], precision=precision, workers=workers)
+    if practitioner:
+        row.update(gate_count=len(circuit.data), circuit_depth=circuit.depth(), state_bytes=state_bytes(case))
+        row.update(two_qubit_gate_count=sum(len(item.qubits) == 2 for item in circuit.data),
+                   circuit_sha256=computed_digest)
     swap_before = psutil.swap_memory()
     try:
         if case["family"] == "analytic_ring":
@@ -244,9 +341,19 @@ def worker(job_path, result_path):
             gold = validation["aer"][0] if expected is None else expected
             checks = {name: accuracy(values, gold, precision, float(np.vdot(values, values).real) if full else None)
                       for name, (values, _, _) in validation.items()}
+            if case["family"] == "maxcut_qaoa":
+                # The circuit and its input preserve global-X symmetry.
+                slot_by_index = {index: slot for slot, index in enumerate(indices)}
+                complement = [slot_by_index[index ^ (size - 1)] for index in indices]
+                for name, (values, _, _) in validation.items():
+                    symmetry = accuracy(values, values[complement], precision)
+                    checks[name]["complement_symmetry"] = symmetry
+                    checks[name]["passed"] &= symmetry["passed"]
             row.update(validation_scope=scope, checks=checks,
                        validation_metadata={name: metadata for name, (_, _, metadata) in validation.items()})
-            if not all(check["passed"] for check in checks.values()):
+            if practitioner and not np.any(gold):
+                row.update(status="accuracy failed", reason="all validation reference amplitudes are zero")
+            elif not all(check["passed"] for check in checks.values()):
                 row["status"] = "accuracy failed"
             elif not case["repetitions"]:
                 row["status"] = "validated"
@@ -255,7 +362,14 @@ def worker(job_path, result_path):
                 native_samples = {name: [] for name in backends if name != "aer"}
                 pairs = {name: [] for name in backends if name != "aer"}
                 metadata, trial_order = {}, []
+                if practitioner:
+                    # Anchor small outputs in checked support on sparse quantum states.
+                    brightest = int(np.argmax(np.abs(gold)))
+                    if brightest not in timed_slots:
+                        timed_slots[-1] = brightest
+                        timed_slots.sort()
                 expected_probes = gold[timed_slots]
+                timed_query = query([indices[i] for i in timed_slots])
                 for trial in range(case["warmups"] + case["repetitions"]):
                     order = engine_order(list(backends), trial, case["id"])
                     measured = trial >= case["warmups"]
@@ -292,7 +406,9 @@ def worker(job_path, result_path):
             "python_and_aer": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * scale,
             "rust_worker": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * scale,
         }
-    if width == 30 and row.get("timings") and (row["system_swap_out_bytes"] or swap_after.used > swap_before.used):
+    if (practitioner or width == 30) and row.get("timings") and (
+        row["system_swap_out_bytes"] or swap_after.used > swap_before.used
+    ):
         row.update(status="swapped", reason="system swap grew during the case")
         row.pop("aer_over_rust", None)
         row.pop("aer_over_kernel", None)
@@ -302,9 +418,11 @@ def worker(job_path, result_path):
 def write_report(directory, report):
     atomic_json(directory / "results.json", report)
     backends = report["configuration"].get("kernel_backends", ("native",))
+    practitioner = report["configuration"].get("suite") == "practitioner"
     titles = [KERNEL_TITLES[kernel] for kernel in backends]
     timings = [f"{title} (ms)" for title in titles] + ["Aer (ms)"]
-    header = ["Case", "Workers", *timings, *(f"Aer/{title}" for title in titles), "Outcome"]
+    detail = ["Layers", "Circuit depth", "Two-qubit gates", "State MiB"] if practitioner else []
+    header = ["Case", "Workers", *detail, *timings, *(f"Aer/{title}" for title in titles), "Outcome"]
     alignment = ["---", *(["---:"] * (len(header) - 2)), "---"]
     lines = ["# RustBackend vs Qiskit Aer CPU", "",
              "Times are median end-to-end request times. Ratios are medians of paired Aer/Rust times.", "",
@@ -319,17 +437,24 @@ def write_report(directory, report):
             ratio = ratios_by_kernel.get(name)
             speedups.append(f"{ratio['median']:.2f}×" if ratio else "—")
         status = row["status"] + (f" ({row['reason']})" if row.get("reason") else "")
-        cells = [row["id"], str(row["workers"]), *times, *speedups, status.replace("|", "/")]
+        counts = []
+        if practitioner:
+            counts = [str(row["depth"]), str(row.get("circuit_depth", "—")),
+                      str(row.get("two_qubit_gate_count", "—")), f"{state_bytes(row) / MIB:g}"]
+        cells = [row["id"], str(row["workers"]), *counts, *times, *speedups, status.replace("|", "/")]
         lines.append(f"| {' | '.join(cells)} |")
     (directory / "REPORT.md").write_text("\n".join(lines) + "\n")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--qubits", type=int, choices=WIDTHS + (22,), nargs="+", default=WIDTHS)
+    parser.add_argument("--practitioner", action="store_true", help="Run the four scalable application workloads")
+    parser.add_argument("--qubits", type=int, nargs="+", help="Sweep these register sizes")
+    parser.add_argument("--layers", type=int, nargs="+", help="Sweep these workload layer counts")
+    parser.add_argument("--seeds", type=int, nargs="+", help="Sweep these deterministic circuit seeds")
     parser.add_argument("--precisions", choices=("f32", "f64"), nargs="+")
-    parser.add_argument("--families", choices=FAMILIES + ("dense_local",), nargs="+", default=FAMILIES)
-    parser.add_argument("--kernel-backends", choices=KERNEL_BACKENDS, nargs="+", default=("native",))
+    parser.add_argument("--families", choices=FAMILIES + ("dense_local",) + PRACTITIONER_FAMILIES, nargs="+")
+    parser.add_argument("--kernel-backends", choices=KERNEL_BACKENDS, nargs="+")
     parser.add_argument("--workers", type=int, help="Override the matched CPU worker count for every case")
     parser.add_argument("--repetitions", type=int, help="Set timed trials per case before order balancing")
     parser.add_argument("--quick", action="store_true", help="Use one seed, depth four, and three timed trials")
@@ -337,15 +462,33 @@ def main(argv=None):
     parser.add_argument("--binary", type=Path, help="Use an existing release statevector binary")
     parser.add_argument("--output", type=Path, help="New or empty results directory")
     parser.add_argument("--timeout", type=float, default=600, help="Maximum seconds per isolated case")
+    parser.add_argument("--max-state-gib", type=float, help="Skip cases whose largest state exceeds this GiB cap")
+    parser.add_argument("--strict", action="store_true", help="Exit nonzero if any case does not pass or validate")
     args = parser.parse_args(argv)
+    allowed_families = PRACTITIONER_FAMILIES if args.practitioner else FAMILIES + ("dense_local",)
+    args.families = args.families or (PRACTITIONER_FAMILIES if args.practitioner else FAMILIES)
+    if set(args.families) - set(allowed_families):
+        parser.error("select practitioner families with --practitioner and the other families without it")
+    args.qubits = args.qubits or (PRACTITIONER_WIDTHS if args.practitioner else WIDTHS)
+    if args.practitioner and any(n < 4 or n > 32 for n in args.qubits):
+        parser.error("practitioner qubit counts must be 4 through 32")
+    if not args.practitioner and set(args.qubits) - set(WIDTHS + (22,)):
+        parser.error("statevector qubit counts must be 4, 8, 16, 22, 24, or 30")
+    if args.layers is not None and min(args.layers) < 1:
+        parser.error("layer counts must be positive")
+    if args.seeds is not None and any(seed < 0 or seed >= 1 << 32 for seed in args.seeds):
+        parser.error("seeds must fit in an unsigned 32-bit integer")
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("timeout must be a positive finite duration")
     if args.workers is not None and args.workers < 1:
         parser.error("workers must be positive")
     if args.repetitions is not None and args.repetitions < 1:
         parser.error("repetitions must be positive")
+    if args.max_state_gib is not None and (not math.isfinite(args.max_state_gib) or args.max_state_gib <= 0):
+        parser.error("maximum state size must be finite and positive")
+    args.kernel_backends = args.kernel_backends or (("native", "qblas_simd") if args.practitioner else ("native",))
     kernel_backends = tuple(dict.fromkeys(args.kernel_backends))
-    planned = list(cases(args))
+    planned = cases(args)
     if args.dry_run:
         for case in planned:
             reason = memory_check(case)
@@ -353,7 +496,8 @@ def main(argv=None):
         return 0
 
     date = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
-    directory = (args.output or ROOT / "benchmark-results" / f"statevector-{date}").resolve()
+    suite = "practitioner" if args.practitioner else "statevector"
+    directory = (args.output or ROOT / "benchmark-results" / f"{suite}-{date}").resolve()
     if directory.exists() and any(directory.iterdir()):
         parser.error("output directory must be empty")
     if args.binary is None:
@@ -361,6 +505,8 @@ def main(argv=None):
         binary = build_binary().resolve()
     else:
         binary = args.binary.resolve()
+    if not binary.is_file():
+        parser.error(f"release worker does not exist: {binary}")
     case_dir = directory / "cases"
     case_dir.mkdir(parents=True, exist_ok=True)
     config = dict(platform=platform.platform(), machine=platform.machine(), cpu=platform.processor(),
@@ -369,18 +515,23 @@ def main(argv=None):
                   kernel_backends=kernel_backends,
                   binary_sha256=sha256(binary.read_bytes()).hexdigest(), binary=str(binary),
                   harness_sha256=sha256(Path(__file__).read_bytes()).hexdigest())
+    if args.practitioner:
+        config.update(suite=suite, cpu=cpu_model(), logical_cpus=os.cpu_count(), workload_sha256=sha256(
+            Path(__file__).with_name("practitioner_workloads.py").read_bytes(),
+        ).hexdigest())
     report = dict(configuration=config, complete=False, results=[])
     write_report(directory, report)
     for case in planned:
         job = case_dir / f"{case['id']}.json"
         outcome = job.with_suffix(".result.json")
-        atomic_json(job, dict(case=case, binary=str(binary), kernel_backends=kernel_backends))
         row = {key: case[key] for key in ("id", "qubits", "precision", "workers", "family", "depth", "seed")}
         reason = memory_check(case)
         if reason:
             row.update(status="skipped", reason=reason)
         else:
             try:
+                materialize(case)
+                atomic_json(job, dict(case=case, binary=str(binary), kernel_backends=kernel_backends))
                 with job.with_suffix(".log").open("w") as log:
                     status = run_worker([sys.executable, __file__, "--worker", str(job), str(outcome)],
                                         log, args.timeout)
@@ -397,7 +548,13 @@ def main(argv=None):
     report["complete"] = True
     write_report(directory, report)
     print(directory / "REPORT.md")
-    return int(any(r["status"] in ("error", "timeout", "accuracy failed") for r in report["results"]))
+    statuses = [row["status"] for row in report["results"]]
+    failed = any(status in ("error", "timeout", "accuracy failed") for status in statuses)
+    if args.strict:
+        failed |= any(status not in ("passed", "validated") for status in statuses)
+    if args.practitioner:
+        failed |= "passed" not in statuses
+    return int(failed)
 
 
 if __name__ == "__main__":
