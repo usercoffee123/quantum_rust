@@ -1,4 +1,27 @@
 #!/bin/sh
+case "${1:-}" in
+    -h|--help)
+        cat <<'EOF'
+Compare Rust and Qiskit simulation runtimes.
+
+Usage: ./compare [command] [options]
+
+Commands:
+  practitioner  Compare Rust, QBLAS SIMD, and Aer on built-in or OpenQASM 3 circuits
+  statevector   Run the matched statevector suite
+  general       Compare Rust, Qiskit Statevector, and Aer (default)
+
+Examples:
+  ./compare practitioner --preset smoke
+  ./compare practitioner --qasm circuit.qasm
+  ./compare practitioner --qubits 24 26 --layers 2 4 --dry-run
+  ./compare practitioner --help
+  ./compare general --help
+EOF
+        exit 0
+        ;;
+esac
+
 # Prefer the working reconstruction environment; allow an explicit interpreter.
 project_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 if [ -n "${QISKIT_BENCH_PYTHON:-}" ]; then
@@ -8,12 +31,20 @@ elif [ -x "$project_dir/.venv-rebuild/bin/python" ]; then
 else
     python_bin=python3
 fi
-if [ "${1:-}" = "--statevector-suite" ]; then
-    shift
-    exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" "$@"
-fi
-if [ "${1:-}" = "--practitioner-suite" ]; then
-    shift
-    exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" --practitioner "$@"
-fi
+case "${1:-}" in
+    practitioner)
+        exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" "$@"
+        ;;
+    statevector|--statevector-suite)
+        shift
+        exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" "$@"
+        ;;
+    --practitioner-suite)
+        shift
+        exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" --practitioner "$@"
+        ;;
+    general)
+        shift
+        ;;
+esac
 exec "$python_bin" "$project_dir/tools/compare_runtimes.py" "$@"

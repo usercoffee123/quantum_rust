@@ -1,10 +1,11 @@
 """Fixture reproducibility and admission checks for the large circuit suite."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -14,6 +15,10 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark_statevector as suite
 import practitioner_workloads as workloads
+
+
+HAVE_QASM = importlib.util.find_spec("qiskit_qasm3_import") is not None
+RELEASE_BINARY = suite.ROOT / "target/release/statevector"
 
 
 class PractitionerWorkloadTests(unittest.TestCase):
@@ -83,6 +88,14 @@ class PractitionerWorkloadTests(unittest.TestCase):
 
 
 class PractitionerSuiteTests(unittest.TestCase):
+    def test_macos_swap_counter_uses_swapouts_in_native_page_sizes(self):
+        stats = ("Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+                 "Pageouts: 22618.\n"
+                 "Swapouts: 356.\n")
+        with mock.patch.object(suite.sys, "platform", "darwin"), \
+                mock.patch.object(suite.subprocess, "check_output", return_value=stats):
+            self.assertEqual(suite.macos_swap_out_bytes(), 356 * 16384)
+
     def test_nested_linux_cgroup_uses_tightest_remaining_limit(self):
         files = {
             "/proc/self/cgroup": "0::/runner/job\n",
@@ -120,6 +133,85 @@ class PractitionerSuiteTests(unittest.TestCase):
         self.assertEqual(len(cases), len(expected))
         self.assertEqual({(case["qubits"], case["depth"], case["family"]) for case in cases}, expected)
         self.assertTrue(all("gates" not in case and case["precision"] == "f32" for case in cases))
+
+    def test_practitioner_command_presets_and_overrides(self):
+        scenarios = [
+            (["practitioner"], (24,), (2,), workloads.FAMILIES, 4, 3),
+            (["practitioner", "--preset", "smoke"], (12,), (1, 3), workloads.FAMILIES, 2, 3),
+            (["practitioner", "--preset", "sweep"], (24, 26, 28), (4, 12), workloads.FAMILIES, 4, 12),
+            (["--practitioner"], (24, 26, 28), (4, 12), workloads.FAMILIES, 4, 12),
+            (["practitioner", "--qubits", "16", "--layers", "5", "--circuits", "maxcut", "random_su4",
+              "--threads", "1", "--trials", "4", "--preset", "smoke"],
+             (16,), (5,), ("maxcut_qaoa", "random_su4"), 1, 6),
+        ]
+        for options, widths, layers, families, workers, trials in scenarios:
+            with self.subTest(options=options):
+                stdout = io.StringIO()
+                with mock.patch.object(suite, "memory_check", return_value=None) as admission, redirect_stdout(stdout):
+                    self.assertEqual(suite.main([*options, "--dry-run"]), 0)
+                cases = [call.args[0] for call in admission.call_args_list]
+                expected = {(width, layer, family, workers, trials) for width in widths
+                            for layer in layers for family in families}
+                self.assertEqual(len(cases), len(expected))
+                self.assertEqual({(case["qubits"], case["depth"], case["family"],
+                                   case["workers"], case["repetitions"]) for case in cases}, expected)
+                if options[0] == "practitioner":
+                    self.assertIn(f"MaxCut QAOA | {widths[0]} qubits | {layers[0]} layer", stdout.getvalue())
+                    self.assertIn(f"| {trials} trials | ready", stdout.getvalue())
+
+    @unittest.skipUnless(HAVE_QASM, "requires Qiskit's OpenQASM 3 importer")
+    def test_qasm_preview_uses_file_width_and_rejects_dynamic_circuits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "example.qasm"
+            path.write_text('OPENQASM 3.0; include "stdgates.inc"; qubit[2] q; h q[0];')
+            command = ["practitioner", "--qasm", str(path), "--dry-run"]
+            stdout = io.StringIO()
+            with mock.patch.object(suite, "memory_check", return_value=None) as admission, redirect_stdout(stdout):
+                self.assertEqual(suite.main(command), 0)
+            self.assertEqual(admission.call_count, 1)
+            self.assertEqual(admission.call_args.args[0]["qubits"], 2)
+            self.assertIn("example.qasm | 2 qubits", stdout.getvalue())
+
+            path.write_text('OPENQASM 3.0; include "stdgates.inc"; qubit q; bit c; c = measure q; x q;')
+            stderr = io.StringIO()
+            with redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+                suite.main(command)
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn("require unitary circuits", stderr.getvalue())
+
+    @unittest.skipUnless(HAVE_QASM and RELEASE_BINARY.is_file() and importlib.util.find_spec("qiskit_aer"),
+                         "requires the OpenQASM 3 importer, Aer, and a release simulator")
+    def test_qasm_sparse_circuit_saves_replayable_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path, output = root / "sparse.qasm", root / "results"
+            path.write_text("""OPENQASM 3.0;
+include "stdgates.inc";
+gate flip a, b { x a; x b; }
+qubit[17] q;
+bit[17] c;
+flip q[16], q[1];
+c = measure q;
+""")
+            with redirect_stdout(io.StringIO()):
+                suite.main(["practitioner", "--qasm", str(path), "--threads", "1",
+                            "--binary", str(RELEASE_BINARY), "--output", str(output)])
+            report = json.loads((output / "results.json").read_text())
+            row, = report["results"]
+            self.assertIn(row["status"], ("passed", "swapped"), row)
+            self.assertIn((1 << 16) + 2, row["timed_indices"])
+            self.assertTrue(all(check["passed"] for check in row["checks"].values()))
+            self.assertIn("sparse.qasm | 17", (output / "REPORT.md").read_text())
+
+            job = output / "cases" / f"{row['id']}.json"
+            replay_path = root / "replay.json"
+            path.unlink()
+            subprocess.run([sys.executable, suite.__file__, "--worker", str(job), str(replay_path)],
+                           capture_output=True, check=True)
+            replay = json.loads(replay_path.read_text())
+            self.assertIn(replay["status"], ("passed", "swapped"), replay)
+            self.assertEqual(replay["circuit_sha256"], row["circuit_sha256"])
+            self.assertEqual(replay["timed_indices"], row["timed_indices"])
 
     def test_memory_skip_never_builds_tapes_and_is_written_to_report(self):
         with tempfile.TemporaryDirectory() as directory:

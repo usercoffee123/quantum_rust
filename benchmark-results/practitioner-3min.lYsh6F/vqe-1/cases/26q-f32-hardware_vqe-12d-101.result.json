@@ -1,0 +1,810 @@
+{
+  "id": "26q-f32-hardware_vqe-12d-101",
+  "qubits": 26,
+  "precision": "f32",
+  "workers": 4,
+  "family": "hardware_vqe",
+  "depth": 12,
+  "seed": 101,
+  "gate_count": 774,
+  "circuit_depth": 36,
+  "state_bytes": 536870912,
+  "two_qubit_gate_count": 150,
+  "circuit_sha256": "2a6fbddd17b87fc30102811dfa32b1165e834f8cda090a6b14cb513a0fad6702",
+  "validation_scope": "cross-engine probe agreement",
+  "checks": {
+    "rust": {
+      "passed": true,
+      "max_absolute_error": 4.0432333449861634e-10,
+      "relative_l2_error": 1.0552038480216218e-06,
+      "scaled_peak_error": 7.634234831543497e-07,
+      "norm_drift": null,
+      "normalized_fidelity": 0.9999999999988944
+    },
+    "qblas_simd": {
+      "passed": true,
+      "max_absolute_error": 3.329694758708483e-10,
+      "relative_l2_error": 1.034776256713316e-06,
+      "scaled_peak_error": 6.286966280801463e-07,
+      "norm_drift": null,
+      "normalized_fidelity": 0.9999999999989347
+    },
+    "aer": {
+      "passed": true,
+      "max_absolute_error": 0.0,
+      "relative_l2_error": 0.0,
+      "scaled_peak_error": 0.0,
+      "norm_drift": null,
+      "normalized_fidelity": 1.0
+    }
+  },
+  "validation_metadata": {
+    "rust": {
+      "requested_method": "statevector",
+      "execution_mode": "ideal",
+      "state_bytes": 536870912,
+      "compilation_seconds": 0.000139208,
+      "execution_seconds": 3.247014625,
+      "precision": "f32",
+      "threads": 4,
+      "kernel_backend": "native",
+      "qblas_wide_blocks": 0,
+      "selected_method": "statevector",
+      "result_types": {
+        "values": "save_amplitudes"
+      },
+      "result_subtypes": {
+        "values": "single"
+      }
+    },
+    "qblas_simd": {
+      "requested_method": "statevector",
+      "execution_mode": "ideal",
+      "state_bytes": 536870912,
+      "compilation_seconds": 0.000262125,
+      "execution_seconds": 2.902064083,
+      "precision": "f32",
+      "threads": 4,
+      "kernel_backend": "neon",
+      "qblas_wide_blocks": 0,
+      "selected_method": "statevector",
+      "result_types": {
+        "values": "save_amplitudes"
+      },
+      "result_subtypes": {
+        "values": "single"
+      }
+    },
+    "aer": {
+      "num_bind_params": 1,
+      "runtime_parameter_bind": false,
+      "parallel_state_update": 4,
+      "parallel_shots": 1,
+      "noise": "ideal",
+      "batched_shots_optimization": false,
+      "remapped_qubits": false,
+      "active_input_qubits": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25
+      ],
+      "device": "CPU",
+      "time_taken": 11.328411542,
+      "measure_sampling": true,
+      "num_clbits": 0,
+      "max_memory_mb": 512,
+      "input_qubit_map": [],
+      "num_qubits": 26,
+      "method": "statevector",
+      "required_memory_mb": 512,
+      "result_subtypes": {
+        "values": "single"
+      },
+      "result_types": {
+        "values": "save_amplitudes"
+      },
+      "fusion": {
+        "enabled": true,
+        "threshold": 14,
+        "time_taken": 0.003103291,
+        "parallelization": 1,
+        "applied": true,
+        "max_fused_qubits": 5,
+        "cost_factor": 1.8,
+        "method": "unitary"
+      }
+    }
+  },
+  "status": "passed",
+  "timings": {
+    "rust": {
+      "median_seconds": 2.965481375000003,
+      "min_seconds": 2.857752750000003,
+      "max_seconds": 3.219096499999992,
+      "samples_seconds": [
+        2.9403452919999964,
+        3.219096499999992,
+        2.9542291249999977,
+        2.857752750000003,
+        2.986860207999996,
+        2.9642502500000063,
+        2.900482249999982,
+        3.041661750000003,
+        2.9667125,
+        2.917117665999996,
+        2.984708458,
+        3.0546289589999844
+      ],
+      "p95_seconds": 3.1286393524499876,
+      "variance_seconds_squared": 0.007868858563541276
+    },
+    "qblas_simd": {
+      "median_seconds": 2.6290113959999957,
+      "min_seconds": 2.6058216250000044,
+      "max_seconds": 2.8563722080000034,
+      "samples_seconds": [
+        2.6449177909999975,
+        2.8563722080000034,
+        2.6208201250000087,
+        2.629288416999998,
+        2.6476020420000026,
+        2.626865792000004,
+        2.6068164159999867,
+        2.6058216250000044,
+        2.6236891249999985,
+        2.677263124999996,
+        2.640063083000001,
+        2.6287343749999934
+      ],
+      "p95_seconds": 2.757862212349999,
+      "variance_seconds_squared": 0.004186173007733362
+    },
+    "aer": {
+      "median_seconds": 10.9511916875,
+      "min_seconds": 10.748612666,
+      "max_seconds": 11.369387416000002,
+      "samples_seconds": [
+        10.970800333,
+        11.369387416000002,
+        10.748612666,
+        11.104830124999992,
+        10.96555275,
+        10.920666916000016,
+        10.945859708,
+        10.907506791999992,
+        10.914736624999989,
+        10.924389332999993,
+        10.956523666999999,
+        11.044695542
+      ],
+      "p95_seconds": 11.223880905949997,
+      "variance_seconds_squared": 0.020254416118483855
+    }
+  },
+  "native_execution_timings": {
+    "rust": {
+      "median_seconds": 2.9425162919999996,
+      "min_seconds": 2.847010541,
+      "max_seconds": 3.206950167,
+      "samples_seconds": [
+        2.92913525,
+        3.206950167,
+        2.9420195,
+        2.847010541,
+        2.943013084,
+        2.951936791,
+        2.888713625,
+        3.0301995,
+        2.953789,
+        2.905909958,
+        2.940710417,
+        3.042993
+      ],
+      "p95_seconds": 3.11677372515,
+      "variance_seconds_squared": 0.007940848020564472
+    },
+    "qblas_simd": {
+      "median_seconds": 2.6175084379999998,
+      "min_seconds": 2.594373584,
+      "max_seconds": 2.844869,
+      "samples_seconds": [
+        2.633050708,
+        2.844869,
+        2.608293709,
+        2.618214209,
+        2.635063041,
+        2.614850416,
+        2.595889,
+        2.594373584,
+        2.611927,
+        2.666011625,
+        2.629322,
+        2.616802667
+      ],
+      "p95_seconds": 2.74649744375,
+      "variance_seconds_squared": 0.004190838787603944
+    }
+  },
+  "aer_over_kernel": {
+    "rust": {
+      "median": 3.6751659989416514,
+      "minimum": 3.531856661022753,
+      "maximum": 3.8858610581338713,
+      "samples": [
+        3.7311265322644336,
+        3.531856661022753,
+        3.6383815239787833,
+        3.8858610581338713,
+        3.6712641323587567,
+        3.684124481730243,
+        3.773806824020409,
+        3.58603542685178,
+        3.679067865524546,
+        3.744925842494284,
+        3.6708857234055516,
+        3.6157240994715703
+      ],
+      "median_ci95": [
+        3.627052811725177,
+        3.7380261873793588
+      ]
+    },
+    "qblas_simd": {
+      "median": 4.1536991693192755,
+      "minimum": 3.980359206743825,
+      "maximum": 4.223511598499543,
+      "samples": [
+        4.1478795183468185,
+        3.980359206743825,
+        4.10124012841208,
+        4.223511598499543,
+        4.141692209043851,
+        4.157299146861021,
+        4.198937693048522,
+        4.185822501185197,
+        4.160072365661841,
+        4.080431703178226,
+        4.15009919177753,
+        4.201525892854818
+      ],
+      "median_ci95": [
+        4.121466168727965,
+        4.192380097116859
+      ]
+    }
+  },
+  "metadata": {
+    "qblas_simd": {
+      "requested_method": "statevector",
+      "execution_mode": "ideal",
+      "state_bytes": 536870912,
+      "compilation_seconds": 0.000137042,
+      "execution_seconds": 2.616802667,
+      "precision": "f32",
+      "threads": 4,
+      "kernel_backend": "neon",
+      "qblas_wide_blocks": 0,
+      "selected_method": "statevector",
+      "result_types": {
+        "values": "save_amplitudes"
+      },
+      "result_subtypes": {
+        "values": "single"
+      }
+    },
+    "rust": {
+      "requested_method": "statevector",
+      "execution_mode": "ideal",
+      "state_bytes": 536870912,
+      "compilation_seconds": 0.0001365,
+      "execution_seconds": 3.042993,
+      "precision": "f32",
+      "threads": 4,
+      "kernel_backend": "native",
+      "qblas_wide_blocks": 0,
+      "selected_method": "statevector",
+      "result_types": {
+        "values": "save_amplitudes"
+      },
+      "result_subtypes": {
+        "values": "single"
+      }
+    },
+    "aer": {
+      "num_bind_params": 1,
+      "runtime_parameter_bind": false,
+      "parallel_state_update": 4,
+      "parallel_shots": 1,
+      "noise": "ideal",
+      "batched_shots_optimization": false,
+      "remapped_qubits": false,
+      "active_input_qubits": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25
+      ],
+      "device": "CPU",
+      "time_taken": 11.034383958,
+      "measure_sampling": true,
+      "num_clbits": 0,
+      "max_memory_mb": 512,
+      "input_qubit_map": [],
+      "num_qubits": 26,
+      "method": "statevector",
+      "required_memory_mb": 512,
+      "result_subtypes": {
+        "values": "single"
+      },
+      "result_types": {
+        "values": "save_amplitudes"
+      },
+      "fusion": {
+        "enabled": true,
+        "threshold": 14,
+        "time_taken": 0.003384167,
+        "parallelization": 1,
+        "applied": true,
+        "max_fused_qubits": 5,
+        "cost_factor": 1.8,
+        "method": "unitary"
+      }
+    }
+  },
+  "trial_order": [
+    {
+      "order": [
+        "qblas_simd",
+        "rust",
+        "aer"
+      ],
+      "measured": false
+    },
+    {
+      "order": [
+        "rust",
+        "aer",
+        "qblas_simd"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "aer",
+        "qblas_simd",
+        "rust"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "qblas_simd",
+        "rust",
+        "aer"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "rust",
+        "aer",
+        "qblas_simd"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "aer",
+        "qblas_simd",
+        "rust"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "qblas_simd",
+        "rust",
+        "aer"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "rust",
+        "aer",
+        "qblas_simd"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "aer",
+        "qblas_simd",
+        "rust"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "qblas_simd",
+        "rust",
+        "aer"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "rust",
+        "aer",
+        "qblas_simd"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "aer",
+        "qblas_simd",
+        "rust"
+      ],
+      "measured": true
+    },
+    {
+      "order": [
+        "qblas_simd",
+        "rust",
+        "aer"
+      ],
+      "measured": true
+    }
+  ],
+  "timed_indices": [
+    4778849,
+    5493318,
+    17115632,
+    21213769,
+    24272195,
+    24314502,
+    25942492,
+    26959116,
+    29010827,
+    34301111,
+    44185758,
+    44632277,
+    55273203,
+    56161471,
+    58784952,
+    61486722
+  ],
+  "validation_indices": [
+    0,
+    798289,
+    858202,
+    874911,
+    1267533,
+    1625537,
+    1657376,
+    1777327,
+    1898443,
+    2485920,
+    2934826,
+    3191941,
+    3651326,
+    4294018,
+    4351420,
+    4494132,
+    4521815,
+    4641555,
+    4778849,
+    5075463,
+    5164095,
+    5436603,
+    5493318,
+    5967062,
+    6512376,
+    6659100,
+    6928947,
+    7292326,
+    7453593,
+    7716624,
+    7817640,
+    7996488,
+    7997398,
+    8265349,
+    8296612,
+    8442154,
+    8823344,
+    8851459,
+    8897542,
+    9066772,
+    9442953,
+    9738826,
+    10313125,
+    10901273,
+    11282522,
+    11558664,
+    11927066,
+    12164021,
+    12255060,
+    12277891,
+    12710399,
+    12834564,
+    12898133,
+    12924735,
+    14094691,
+    14583626,
+    14721531,
+    14829153,
+    14871209,
+    15058241,
+    15626756,
+    15954738,
+    16165867,
+    16264863,
+    16297239,
+    17115632,
+    17196357,
+    17243554,
+    17300547,
+    17951833,
+    17973350,
+    18384925,
+    18711156,
+    18832872,
+    19253447,
+    19576175,
+    19703448,
+    19881154,
+    20130746,
+    20234495,
+    20290831,
+    20323137,
+    20584530,
+    20675485,
+    21213769,
+    21617989,
+    22044357,
+    22250575,
+    22324514,
+    23087396,
+    23628348,
+    24002474,
+    24272195,
+    24314502,
+    25404722,
+    25616877,
+    25717638,
+    25757207,
+    25808514,
+    25838954,
+    25942492,
+    25999495,
+    26139505,
+    26276204,
+    26895565,
+    26959116,
+    27165804,
+    27320809,
+    27439217,
+    27442568,
+    27953218,
+    28041319,
+    28420302,
+    28504727,
+    28792785,
+    29010827,
+    29084987,
+    29095292,
+    29581337,
+    29755566,
+    30067186,
+    30438592,
+    30751628,
+    31183985,
+    31567137,
+    32012080,
+    32014022,
+    32053921,
+    32231986,
+    32309214,
+    32417334,
+    32641041,
+    32795773,
+    33027943,
+    33556877,
+    34152146,
+    34257992,
+    34301111,
+    35173817,
+    35409749,
+    35437665,
+    35591816,
+    35699119,
+    35878889,
+    36102697,
+    36674505,
+    36742906,
+    36793628,
+    36958521,
+    37278149,
+    37402522,
+    37596484,
+    37660830,
+    38675029,
+    38684878,
+    38686194,
+    38724825,
+    39848397,
+    39893068,
+    40293088,
+    40415979,
+    40509581,
+    40841087,
+    40923885,
+    41781189,
+    41837500,
+    41867404,
+    42327252,
+    42728064,
+    42836287,
+    43758773,
+    43966339,
+    44094754,
+    44162664,
+    44185758,
+    44632277,
+    44691893,
+    44876354,
+    45161016,
+    45306080,
+    45494748,
+    45969336,
+    45985164,
+    46374128,
+    46378174,
+    46407847,
+    47026484,
+    47916128,
+    48140507,
+    48266368,
+    48692093,
+    48900994,
+    48902485,
+    49192807,
+    49568512,
+    49651612,
+    49781950,
+    50334079,
+    50349491,
+    50870267,
+    50905876,
+    52132767,
+    52250382,
+    52968077,
+    53080956,
+    53794027,
+    54078280,
+    54122126,
+    54209779,
+    54298376,
+    54314515,
+    54757489,
+    55273203,
+    55988584,
+    56161471,
+    56680422,
+    56769674,
+    57039995,
+    57734297,
+    57953616,
+    58401533,
+    58784952,
+    58856857,
+    58889563,
+    58925742,
+    59360184,
+    59755309,
+    59925028,
+    60046787,
+    60176787,
+    60227791,
+    60358930,
+    60676140,
+    60840782,
+    61055866,
+    61486722,
+    61524073,
+    61581752,
+    61823529,
+    62144827,
+    62291173,
+    62432617,
+    62561556,
+    62698292,
+    62775754,
+    63006419,
+    63023172,
+    63250912,
+    63308121,
+    63771423,
+    64560960,
+    65157816,
+    65352999,
+    65417201,
+    66505386,
+    66901056
+  ],
+  "aer_over_rust": {
+    "median": 3.6751659989416514,
+    "minimum": 3.531856661022753,
+    "maximum": 3.8858610581338713,
+    "samples": [
+      3.7311265322644336,
+      3.531856661022753,
+      3.6383815239787833,
+      3.8858610581338713,
+      3.6712641323587567,
+      3.684124481730243,
+      3.773806824020409,
+      3.58603542685178,
+      3.679067865524546,
+      3.744925842494284,
+      3.6708857234055516,
+      3.6157240994715703
+    ],
+    "median_ci95": [
+      3.627052811725177,
+      3.7380261873793588
+    ]
+  },
+  "system_swap_out_bytes": 0,
+  "swap_out_counter": "vm_stat Swapouts",
+  "process_peak_rss_bytes": {
+    "python_and_aer": 954613760,
+    "rust_worker": 541966336
+  }
+}

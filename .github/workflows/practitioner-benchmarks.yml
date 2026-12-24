@@ -92,20 +92,15 @@ jobs:
             read -r -a qubits <<< "$BENCH_QUBITS"
             read -r -a layers <<< "$BENCH_LAYERS"
             read -r -a precisions <<< "$BENCH_PRECISIONS"
-            repeats=6
-            timeout=240
+            benchmark_args=(--preset sweep --qubits "${qubits[@]}" --layers "${layers[@]}"
+                            --precisions "${precisions[@]}" --threads 2 --trials 6 --timeout 240)
+            expected_cases=$((4 * ${#qubits[@]} * ${#layers[@]} * ${#precisions[@]}))
           else
-            qubits=(12)
-            layers=(1 3)
-            precisions=(f32)
-            repeats=3
-            timeout=120
+            benchmark_args=(--preset smoke --timeout 120)
+            expected_cases=8
           fi
-          ./compare --practitioner-suite --qubits "${qubits[@]}" --layers "${layers[@]}" \
-            --precisions "${precisions[@]}" --workers 2 --repetitions "$repeats" \
-            --kernel-backends native qblas_simd --timeout "$timeout" \
+          ./compare practitioner "${benchmark_args[@]}" \
             --binary target/release/statevector --output practitioner-results
-          expected_cases=$((4 * ${#qubits[@]} * ${#layers[@]} * ${#precisions[@]}))
           python - "$expected_cases" <<'PY'
           import json
           import os

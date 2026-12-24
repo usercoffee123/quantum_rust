@@ -151,7 +151,8 @@ qiskit-rust preparation.qasm --statevector
 ```
 
 Circuits with measurements default to 1,024 shots. Set `--shots` to override
-that count. For OpenQASM 3, use `--qasm-version 3` with Qiskit's QASM 3 importer.
+that count. For OpenQASM 3, pass `--qasm-version 3`. The package installs
+Qiskit's OpenQASM 3 importer.
 
 ## Build and benchmark from the checkout
 
@@ -166,8 +167,11 @@ python3 -m venv .venv-rebuild
 
 The runner builds the Rust release binary, compares it with Python Qiskit
 Statevector and Qiskit Aer, validates the results, and saves a report, CSV and
-raw samples. See [BENCHMARKING.md](BENCHMARKING.md) for timing, precision,
-threads and fusion controls.
+raw samples. Use `./compare practitioner --preset smoke` for a short check on
+four scalable circuits or `./compare practitioner --qasm circuit.qasm` to
+benchmark an OpenQASM 3 file. Run `./compare --help` for all benchmark commands.
+See [BENCHMARKING.md](BENCHMARKING.md) for timing, precision, threads and
+fusion controls.
 
 The Rust implementation was reconstructed on November 17, 2026 from the surviving
 tests and reports. Build and run it with:
@@ -881,7 +885,7 @@ The adapter delegates gate decomposition and OpenQASM parsing to Qiskit.
 It supports classical-bit and register equality in Qiskit's `if_test` and
 OpenQASM 2 `if(c==value)`. The [circuit contract](#supported-circuit-contract)
 lists the supported classical expressions and control-flow instructions.
-For QASM 3, pass `--qasm-version 3` with Qiskit's QASM 3 importer installed.
+For QASM 3, pass `--qasm-version 3`. The checkout requirements include the importer.
 Python callers can use `simulate(circuit, shots=1024, seed=42)`, or use
 `to_program(circuit)` to edit the native instructions before running them.
 The first nontrivial circuit operation can be a full-register Qiskit

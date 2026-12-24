@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "CPU quantum circuit simulator with a Qiskit backend"
 readme = "README.md"
 requires-python = ">=3.9"
-dependencies = ["qiskit>=2.2,<3"]
+dependencies = ["qiskit>=2.2,<3", "qiskit-qasm3-import>=0.6,<1"]
 
 [project.scripts]
 qiskit-rust = "qiskit_rust.qiskit_rust_adapter:main"

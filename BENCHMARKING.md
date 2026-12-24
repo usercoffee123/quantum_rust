@@ -2,34 +2,49 @@
 
 ## Larger practitioner circuits
 
-| Workload | What one layer applies | Why it is useful |
-| --- | --- | --- |
-| `maxcut_qaoa` | Weighted ZZ cost pass on a cycle with long-range matching edges, then an X mixer | Measures an optimization circuit with sparse nonlocal interactions. Complement amplitudes provide a symmetry check. [QAOA paper](https://arxiv.org/abs/1411.4028) |
-| `ising_quench` | Symmetric second-order Trotter step on an open 2D grid, starting from a checkerboard spin state | Models short-time spin dynamics and exercises both short- and long-stride gates. Validation probes include the initial basis state and single-spin flips. [Ising experiment](https://www.nature.com/articles/s41586-023-06096-3) |
-| `hardware_vqe` | Bound Y/Z rotations on every wire and an alternating nearest-neighbor CX matching | Measures state preparation for a hardware-efficient variational eigensolver. [Hardware-efficient VQE paper](https://arxiv.org/abs/1704.05018) |
-| `random_su4` | Random matching of wires and a Haar-random SU(4) matrix on each pair | Exercises native dense two-qubit updates with irregular wire positions using Quantum Volume–style circuit construction. [Randomized model circuit paper](https://arxiv.org/abs/1811.12926) |
+Run a small check, start the default 24-qubit comparison, or preview a custom sweep.
 
 ```sh
-./compare --practitioner-suite --qubits 24 26 28 --layers 4 12 --dry-run
-./compare --practitioner-suite --qubits 24 26 --layers 4 12 --workers 4 --repetitions 12 \
+./compare practitioner --preset smoke
+./compare practitioner
+./compare practitioner --circuits maxcut vqe --qubits 24 26 --layers 2 4 --dry-run
+```
+
+| Preset | Qubits | Layers | Threads | Timed trials per case |
+| --- | --- | --- | ---: | ---: |
+| `smoke` | 12 | 1, 3 | 2 | 3 |
+| `quick` (default) | 24 | 2 | 4 | 3 |
+| `sweep` | 24, 26, 28 | 4, 12 | 4 | 12 |
+
+Each preset uses all four circuits, FP32, and seed 101. Explicit options
+override the preset. Use `./compare practitioner --help` to see controls for
+threads, trials, precision, seeds, and memory. The original
+`./compare --practitioner-suite` command still defaults to the full sweep.
+
+| Workload | What one layer applies | Why it is useful |
+| --- | --- | --- |
+| MaxCut QAOA (`maxcut`) | Weighted ZZ cost pass on a cycle with long-range matching edges, then an X mixer | Measures an optimization circuit with sparse nonlocal interactions. Complement amplitudes provide a symmetry check. [QAOA paper](https://arxiv.org/abs/1411.4028) |
+| Ising quench (`ising`) | Symmetric second-order Trotter step on an open 2D grid, starting from a checkerboard spin state | Models short-time spin dynamics and exercises both short- and long-stride gates. Validation probes include the initial basis state and single-spin flips. [Ising experiment](https://www.nature.com/articles/s41586-023-06096-3) |
+| Hardware-efficient VQE (`vqe`) | Bound Y/Z rotations on every wire and an alternating nearest-neighbor CX matching | Measures state preparation for a hardware-efficient variational eigensolver. [Hardware-efficient VQE paper](https://arxiv.org/abs/1704.05018) |
+| Random SU(4) (`su4`) | Random matching of wires and a Haar-random SU(4) matrix on each pair | Exercises native dense two-qubit updates with irregular wire positions using Quantum Volume–style circuit construction. [Randomized model circuit paper](https://arxiv.org/abs/1811.12926) |
+
+```sh
+./compare practitioner --preset sweep --qubits 24 26 \
   --output benchmark-results/practitioner-run
 ```
 
-The practitioner preset uses FP32, 24/26/28 qubits, layers 4 and 12, seed
-101, and 12 timed trials per case. Add `--precisions f32 f64` or `--seeds 101
-202 303` to extend the sweep. At a fixed width and seed, increasing the layer
-count appends gates. The report gives both the layer count and the actual
-Qiskit circuit depth. Use `--quick --qubits 12 --layers 1 3` for a short
-verification run.
+At a fixed width and seed, increasing the layer count appends gates. The
+report gives both the layer count and the actual Qiskit circuit depth.
 
 Each trial interleaves native Rust, QBLAS SIMD, and Aer on the same circuit,
-with matched precision, thread count, fusion enabled, and output of 16
+with matched precision, thread count, fusion enabled, and output of up to 16
 amplitude probes. Times include the public backend call and result extraction.
 Circuit generation and full-state or probe validation happen outside the timer.
 Add `--kernel-backends native qblas_scalar qblas_simd` to compare the scalar
 path too. The suite saves the exact gate tape and its hash for replay, raw
-per-trial times and validation checks in `results.json`, and medians in
-`REPORT.md`. Runs with at least ten trials include paired bootstrap intervals.
+per-trial times and validation checks in `results.json`, and a comparison
+table in `REPORT.md`. The practitioner table and live progress show median
+times in seconds. Runs with at least ten trials include paired bootstrap intervals.
 
 Replay a saved case from the repository root by passing its job JSON and a
 new result path to the benchmark worker.
@@ -52,6 +67,27 @@ The [Apple M4 sweep](benchmark-results/practitioner-m4-2026-12-23/24-26q/REPORT.
 records 24- and 26-qubit FP32 measurements with four workers and three trials.
 The [VQE retest](benchmark-results/practitioner-m4-2026-12-23/26q-vqe-retry/REPORT.md)
 records the repeat measurements for the two cases flagged for swap activity.
+
+The [three-minute Apple M4 comparison](benchmark-results/practitioner-3min.lYsh6F/REPORT.md)
+uses 26 qubits, four threads, and 12 timed trials per backend. Layer counts
+are calibrated separately for each circuit to target three minutes of wall time.
+
+### Benchmark OpenQASM 3 files
+
+```sh
+./compare practitioner --qasm first.qasm second.qasm --dry-run
+./compare practitioner --qasm first.qasm second.qasm --precisions f32 f64 --trials 6
+```
+
+Each file defines its own qubit count and circuit. The benchmark uses
+Qiskit's importer and times bound unitary circuits on 1–32 qubits. It drops
+terminal measurements to compare the state before readout. Use the
+`qiskit-rust --qasm-version 3` simulator command for shot results.
+
+Import and gate decomposition happen before timing. Each saved case JSON
+embeds the OpenQASM source and circuit hash, so replay uses the same job
+format as the built-in cases. To refresh an existing checkout environment,
+run `.venv-rebuild/bin/python -m pip install -r tools/requirements-retry-aer.txt`.
 
 ## Compare QBLAS with Aer
 
@@ -82,9 +118,9 @@ and [prepared scalar and NEON kernels](benchmark-results/qblas-m4-2026-12-23/mat
 ## Matched statevector benchmark at 4, 8, 16, 24, and 30 qubits
 
 ```sh
-./compare --statevector-suite --quick --dry-run
-./compare --statevector-suite --quick
-./compare --statevector-suite
+./compare statevector --quick --dry-run
+./compare statevector --quick
+./compare statevector
 ```
 
 This suite times the public `RustBackend` and Qiskit `AerSimulator` APIs on the

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare RustBackend and Aer CPU on the same 4–30 qubit circuits."""
 import argparse
+from collections import Counter
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -11,6 +12,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import re
 from statistics import median, pvariance
 import subprocess
 import sys
@@ -26,6 +28,19 @@ ROOT = Path(__file__).resolve().parents[1]
 WIDTHS = (4, 8, 16, 24, 30)
 FAMILIES = ("brickwork", "random_matching", "qaoa_ring")
 PRACTITIONER_WIDTHS = (24, 26, 28)
+PRACTITIONER_CASES = (*PRACTITIONER_FAMILIES, "qasm3")
+PRACTITIONER_PRESETS = {
+    "smoke": dict(qubits=(12,), layers=(1, 3), workers=2, repetitions=3),
+    "quick": dict(qubits=(24,), layers=(2,), workers=4, repetitions=3),
+    "sweep": dict(qubits=PRACTITIONER_WIDTHS, layers=(4, 12), workers=4, repetitions=12),
+}
+CIRCUIT_ALIASES = dict(maxcut="maxcut_qaoa", ising="ising_quench", vqe="hardware_vqe", su4="random_su4")
+CIRCUIT_TITLES = {
+    "maxcut_qaoa": "MaxCut QAOA",
+    "ising_quench": "Ising quench",
+    "hardware_vqe": "Hardware-efficient VQE",
+    "random_su4": "Random SU(4)",
+}
 KERNEL_BACKENDS = ("native", "qblas_scalar", "qblas_simd")
 KERNEL_LABELS = {"native": "rust", "qblas_scalar": "qblas_scalar", "qblas_simd": "qblas_simd"}
 KERNEL_TITLES = {"native": "Rust", "qblas_scalar": "QBLAS scalar", "qblas_simd": "QBLAS SIMD"}
@@ -70,8 +85,15 @@ def gate_list(width, family, depth, seed):
     return gates
 
 
+def balanced_trials(repetitions, kernel_backends):
+    engines = len(set(kernel_backends)) + 1
+    if engines > 2:
+        # Give each backend the same number of each placement among timed trials.
+        return ((repetitions + engines - 1) // engines) * engines
+    return repetitions
+
+
 def cases(args):
-    engines = len(dict.fromkeys(args.kernel_backends)) + 1
     families = dict.fromkeys(args.families)
     for width in dict.fromkeys(args.qubits):
         precisions = args.precisions or (["f32"] if args.practitioner or width == 30 else ["f32", "f64"])
@@ -87,9 +109,7 @@ def cases(args):
             warmups, repetitions = 2, 7 if width >= 16 else 30
         if args.repetitions is not None:
             repetitions = args.repetitions
-        if engines > 2:
-            # Give each backend the same number of each placement among timed trials.
-            repetitions = ((repetitions + engines - 1) // engines) * engines
+        repetitions = balanced_trials(repetitions, args.kernel_backends)
         for precision in dict.fromkeys(precisions):
             if capacity:
                 yield case_spec(width, precision, workers, "analytic_ring", 0, SEEDS[0], 0, 0)
@@ -108,14 +128,44 @@ def case_spec(width, precision, workers, family, depth, seed, warmups, repetitio
                 warmups=warmups, repetitions=repetitions)
 
 
+def load_qasm_circuit(source):
+    from qiskit import qasm3
+    from qiskit.circuit import Barrier, Gate
+
+    circuit = qasm3.loads(source)
+    if not 1 <= circuit.num_qubits <= 32:
+        raise ValueError("OpenQASM benchmark circuits must have 1 through 32 qubits")
+    if circuit.parameters:
+        raise ValueError("OpenQASM benchmark circuits must have bound gate parameters")
+    circuit.remove_final_measurements()
+    for instruction in circuit.data:
+        if not isinstance(instruction.operation, (Gate, Barrier)):
+            raise ValueError(f"statevector benchmarks require unitary circuits; found {instruction.operation.name!r}")
+    return circuit
+
+
+def qasm_cases(args, sources):
+    repetitions = balanced_trials(args.repetitions, args.kernel_backends)
+    for number, (name, source, width) in enumerate(sources, 1):
+        for precision in dict.fromkeys(args.precisions or ("f32",)):
+            for seed in dict.fromkeys(args.seeds or SEEDS[:1]):
+                case = case_spec(width, precision, args.workers, "qasm3", None, seed, 1, repetitions)
+                case.update(id=f"{width}q-{precision}-qasm3-{number}-{seed}", source_name=name, qasm_source=source)
+                if args.max_state_gib is not None:
+                    case["max_state_bytes"] = int(args.max_state_gib * (1 << 30))
+                yield case
+
+
 def materialize(case):
-    case["gates"] = gate_list(case["qubits"], case["family"], case["depth"], case["seed"])
-    if case["family"] in PRACTITIONER_FAMILIES:
+    if case["family"] != "qasm3":
+        case["gates"] = gate_list(case["qubits"], case["family"], case["depth"], case["seed"])
+    if case["family"] in PRACTITIONER_CASES:
         case["circuit_sha256"] = circuit_digest(case)
 
 
 def circuit_digest(case):
-    fixture = json.dumps([case["qubits"], case["gates"]], separators=(",", ":"), allow_nan=False)
+    source = case["qasm_source"] if case["family"] == "qasm3" else case["gates"]
+    fixture = json.dumps([case["qubits"], source], separators=(",", ":"), allow_nan=False)
     return sha256(fixture.encode()).hexdigest()
 
 
@@ -163,7 +213,7 @@ def memory_check(case):
     if cap is not None and largest_state > cap:
         return f"largest state needs {largest_state / 1024**3:.2f} GiB, exceeds configured state cap"
     # Run one simulation at a time and keep only probe results at large widths.
-    practitioner = case["family"] in PRACTITIONER_FAMILIES
+    practitioner = case["family"] in PRACTITIONER_CASES
     needed = largest_state + (2048 if case["qubits"] == 30 else 512) * MIB
     available = memory.available
     if practitioner:
@@ -173,6 +223,21 @@ def memory_check(case):
             available = min(available, limit)
     if available < needed:
         return f"requires {needed / 1024**3:.2f} GiB available, sees {available / 1024**3:.2f} GiB"
+    return None
+
+
+def macos_swap_out_bytes():
+    if sys.platform != "darwin":
+        return None
+    try:
+        stats = subprocess.check_output(["/usr/bin/vm_stat"], text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    # psutil 7.x counts file-backed pageouts too on macOS.
+    page_size = re.search(r"page size of (\d+) bytes", stats)
+    swapouts = re.search(r"^Swapouts:\s*(\d+)", stats, re.MULTILINE)
+    if page_size and swapouts:
+        return int(page_size[1]) * int(swapouts[1])
     return None
 
 
@@ -213,27 +278,11 @@ def cpu_model():
     return platform.processor() or platform.machine()
 
 
-def worker(job_path, result_path):
-    job = json.loads(job_path.read_text())
-    case, width = job["case"], job["case"]["qubits"]
-    kernel_backends = job.get("kernel_backends", ("native",))
-    workers, precision = case["workers"], case["precision"]
-    os.environ.update(OMP_NUM_THREADS=str(workers), OMP_THREAD_LIMIT=str(workers),
-                      OMP_DYNAMIC="FALSE", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
-                      BLIS_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1")
+def generated_circuit(case):
     import numpy as np
-    import psutil
     from qiskit import QuantumCircuit
-    from qiskit.quantum_info import Statevector
-    from qiskit_aer import AerSimulator
-    from qiskit_rust_backend import RustBackend
 
-    practitioner = case["family"] in PRACTITIONER_FAMILIES
-    if practitioner:
-        computed_digest = circuit_digest(case)
-        if case.get("circuit_sha256", computed_digest) != computed_digest:
-            raise ValueError("saved gates do not match circuit_sha256")
-    circuit = QuantumCircuit(width)
+    circuit = QuantumCircuit(case["qubits"])
     for gate in case["gates"]:
         if gate["gate"] == "unitary2":
             pairs = np.asarray(gate["matrix"], dtype=np.float64)
@@ -248,6 +297,37 @@ def worker(job_path, result_path):
         if "theta" in gate:
             operands.insert(0, gate["theta"])
         getattr(circuit, gate["gate"])(*operands)
+    return circuit
+
+
+def case_result(case):
+    row = {key: case[key] for key in ("id", "qubits", "precision", "workers", "family", "depth", "seed")}
+    if case["family"] == "qasm3":
+        row["source_name"] = case["source_name"]
+    return row
+
+
+def worker(job_path, result_path):
+    job = json.loads(job_path.read_text())
+    case, width = job["case"], job["case"]["qubits"]
+    kernel_backends = job.get("kernel_backends", ("native",))
+    workers, precision = case["workers"], case["precision"]
+    os.environ.update(OMP_NUM_THREADS=str(workers), OMP_THREAD_LIMIT=str(workers),
+                      OMP_DYNAMIC="FALSE", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
+                      BLIS_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1")
+    import numpy as np
+    import psutil
+    from qiskit import transpile
+    from qiskit.quantum_info import Statevector
+    from qiskit_aer import AerSimulator
+    from qiskit_rust_backend import RustBackend
+
+    practitioner = case["family"] in PRACTITIONER_CASES
+    from_qasm = case["family"] == "qasm3"
+    if practitioner:
+        computed_digest = circuit_digest(case)
+        if case.get("circuit_sha256", computed_digest) != computed_digest:
+            raise ValueError("saved circuit does not match circuit_sha256")
 
     def aer_backend(mode):
         bytes_per_amplitude = 8 if mode == "f32" else 16
@@ -257,9 +337,12 @@ def worker(job_path, result_path):
                             statevector_parallel_threshold=0, enable_truncation=False,
                             max_memory_mb=max(256, (bytes_per_amplitude << width) // MIB), zero_threshold=0)
 
-    def execute(backend, query):
+    def ensure_memory():
         if (width == 30 or (practitioner and width >= 24)) and (reason := memory_check(case)):
             raise MemoryError(reason)
+
+    def execute(backend, query):
+        ensure_memory()
         start = perf_counter()
         result = backend.run(query, shots=1, seed_simulator=case["seed"]).result()
         if not result.success:
@@ -288,33 +371,53 @@ def worker(job_path, result_path):
             qc.save_amplitudes(indices, label="values")
         return qc
 
+    aer = aer_backend(precision)
+    if from_qasm:
+        original = load_qasm_circuit(case["qasm_source"])
+        if original.num_qubits != width:
+            raise ValueError("saved OpenQASM circuit does not match the requested qubit count")
+        circuit = transpile(original, backend=aer, optimization_level=0, seed_transpiler=0)
+    else:
+        circuit = original = generated_circuit(case)
+
     rng = random.Random(431 + width)
     size = 1 << width
     full = width <= 16
-    if full:
-        indices = list(range(size))
-    elif practitioner:
-        indices = validation_probes(width, case["family"], case["seed"], 256)
-    else:
-        indices = sorted(rng.sample(range(size), 256))
-    timed_slots = sorted(rng.sample(range(len(indices)), 16))
-    validation_query = query(None if full else indices)
-    aer = aer_backend(precision)
-    row = dict(id=case["id"], qubits=width, family=case["family"], depth=case["depth"],
-               seed=case["seed"], precision=precision, workers=workers)
+    row = case_result(case)
     if practitioner:
         row.update(gate_count=len(circuit.data), circuit_depth=circuit.depth(), state_bytes=state_bytes(case))
         row.update(two_qubit_gate_count=sum(len(item.qubits) == 2 for item in circuit.data),
                    circuit_sha256=computed_digest)
     swap_before = psutil.swap_memory()
+    native_swap_before = macos_swap_out_bytes()
     try:
+        if full:
+            indices = list(range(size))
+        elif from_qasm:
+            # Sample outside the timer so sparse circuits have nonzero validation probes.
+            sampled = circuit.copy()
+            sampled.measure_all()
+            ensure_memory()
+            result = aer.run(sampled, shots=16, seed_simulator=case["seed"]).result()
+            if not result.success:
+                raise RuntimeError(f"Aer could not sample OpenQASM circuit: {result.results[0].status}")
+            # measure_all adds the last register, which is printed first in each count key.
+            support = {int(bits.split()[0], 2) for bits in result.get_counts()}
+            candidates = [index for index in rng.sample(range(size), 256) if index not in support]
+            indices = sorted(support.union(candidates[:256 - len(support)]))
+        elif practitioner:
+            indices = validation_probes(width, case["family"], case["seed"], 256)
+        else:
+            indices = sorted(rng.sample(range(size), 256))
+        timed_slots = sorted(rng.sample(range(len(indices)), min(16, len(indices))))
+        validation_query = query(None if full else indices)
         if case["family"] == "analytic_ring":
             expected = np.array([(1 - 2 * (sum(
                 (i >> q & 1) * (i >> ((q + 1) % width) & 1) for q in range(width)
             ) % 2)) / math.sqrt(size) for i in indices])
             scope = "analytic FP64 probes"
         elif full:
-            expected = Statevector.from_instruction(circuit).data
+            expected = Statevector.from_instruction(original).data
             scope = "independent FP64 full state"
         elif width <= 24:
             expected, _, _ = execute(aer_backend("f64"), validation_query)
@@ -398,7 +501,13 @@ def worker(job_path, result_path):
         row.update(status="skipped", reason=str(exc))
 
     swap_after = psutil.swap_memory()
-    row["system_swap_out_bytes"] = max(0, swap_after.sout - swap_before.sout)
+    native_swap_after = macos_swap_out_bytes()
+    if native_swap_before is not None and native_swap_after is not None:
+        row["system_swap_out_bytes"] = max(0, native_swap_after - native_swap_before)
+        row["swap_out_counter"] = "vm_stat Swapouts"
+    else:
+        row["system_swap_out_bytes"] = max(0, swap_after.sout - swap_before.sout)
+        row["swap_out_counter"] = "psutil"
     if sys.platform in ("darwin", "linux"):
         import resource
         scale = 1 if sys.platform == "darwin" else 1024
@@ -415,56 +524,135 @@ def worker(job_path, result_path):
     atomic_json(result_path, row)
 
 
+def outcome_label(row):
+    reason = row.get("reason")
+    return f"{row['status']} ({reason})" if reason else row["status"]
+
+
+def case_label(case):
+    qubit_label = "qubit" if case["qubits"] == 1 else "qubits"
+    size = f"{case['qubits']} {qubit_label}"
+    if case["family"] == "qasm3":
+        circuit = f"{case['source_name']} | {size}"
+    else:
+        layer_label = "layer" if case["depth"] == 1 else "layers"
+        circuit = f"{CIRCUIT_TITLES[case['family']]} | {size} | {case['depth']} {layer_label}"
+    thread_label = "thread" if case["workers"] == 1 else "threads"
+    return (f"{circuit} | {case['precision'].upper()} | seed {case['seed']} | "
+            f"{case['workers']} {thread_label} | {case['repetitions']} trials")
+
+
 def write_report(directory, report):
     atomic_json(directory / "results.json", report)
     backends = report["configuration"].get("kernel_backends", ("native",))
     practitioner = report["configuration"].get("suite") == "practitioner"
     titles = [KERNEL_TITLES[kernel] for kernel in backends]
-    timings = [f"{title} (ms)" for title in titles] + ["Aer (ms)"]
-    detail = ["Layers", "Circuit depth", "Two-qubit gates", "State MiB"] if practitioner else []
-    header = ["Case", "Workers", *detail, *timings, *(f"Aer/{title}" for title in titles), "Outcome"]
+    unit = "s" if practitioner else "ms"
+    timings = [f"{title} ({unit})" for title in (*titles, "Aer")]
+    case_columns = ["Circuit", "Qubits", "Layers", "Precision", "Seed"] if practitioner else ["Case"]
+    detail = ["Circuit depth", "Two-qubit gates", "State MiB"] if practitioner else []
+    worker_column = "Threads" if practitioner else "Workers"
+    header = [*case_columns, worker_column, *detail, *timings, *(f"Aer/{title}" for title in titles), "Outcome"]
     alignment = ["---", *(["---:"] * (len(header) - 2)), "---"]
     lines = ["# RustBackend vs Qiskit Aer CPU", "",
-             "Times are median end-to-end request times. Ratios are medians of paired Aer/Rust times.", "",
+             "Times are median end-to-end request times. Ratios are medians of paired Aer/Rust times.",
+             "A ratio above 1× favors the listed Rust backend.", "",
              f"| {' | '.join(header)} |", f"| {' | '.join(alignment)} |"]
+    names = [KERNEL_LABELS[kernel] for kernel in backends]
+    scale, decimals = (1, 6) if practitioner else (1000, 3)
     for row in report["results"]:
-        medians = {name: f"{1000 * stats['median_seconds']:.3f}" for name, stats in row.get("timings", {}).items()}
+        samples = row.get("timings", {})
+        if practitioner and row["status"] != "passed":
+            samples = {}
+        medians = {name: f"{scale * stats['median_seconds']:.{decimals}f}" for name, stats in samples.items()}
         ratios_by_kernel = row.get("aer_over_kernel", {"rust": row.get("aer_over_rust")})
-        names = [KERNEL_LABELS[kernel] for kernel in backends]
         times = [medians.get(name, "—") for name in (*names, "aer")]
         speedups = []
         for name in names:
             ratio = ratios_by_kernel.get(name)
             speedups.append(f"{ratio['median']:.2f}×" if ratio else "—")
-        status = row["status"] + (f" ({row['reason']})" if row.get("reason") else "")
+        case_values = [row["id"]]
         counts = []
         if practitioner:
-            counts = [str(row["depth"]), str(row.get("circuit_depth", "—")),
+            title = row["source_name"] if row["family"] == "qasm3" else CIRCUIT_TITLES[row["family"]]
+            layers = "—" if row["depth"] is None else str(row["depth"])
+            case_values = [title.replace("|", "/").replace("\n", " "), str(row["qubits"]), layers,
+                           row["precision"].upper(), str(row["seed"])]
+            counts = [str(row.get("circuit_depth", "—")),
                       str(row.get("two_qubit_gate_count", "—")), f"{state_bytes(row) / MIB:g}"]
-        cells = [row["id"], str(row["workers"]), *counts, *times, *speedups, status.replace("|", "/")]
+        cells = [*case_values, str(row["workers"]), *counts, *times, *speedups,
+                 outcome_label(row).replace("|", "/")]
         lines.append(f"| {' | '.join(cells)} |")
     (directory / "REPORT.md").write_text("\n".join(lines) + "\n")
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--practitioner", action="store_true", help="Run the four scalable application workloads")
-    parser.add_argument("--qubits", type=int, nargs="+", help="Sweep these register sizes")
-    parser.add_argument("--layers", type=int, nargs="+", help="Sweep these workload layer counts")
-    parser.add_argument("--seeds", type=int, nargs="+", help="Sweep these deterministic circuit seeds")
-    parser.add_argument("--precisions", choices=("f32", "f64"), nargs="+")
-    parser.add_argument("--families", choices=FAMILIES + ("dense_local",) + PRACTITIONER_FAMILIES, nargs="+")
-    parser.add_argument("--kernel-backends", choices=KERNEL_BACKENDS, nargs="+")
-    parser.add_argument("--workers", type=int, help="Override the matched CPU worker count for every case")
-    parser.add_argument("--repetitions", type=int, help="Set timed trials per case before order balancing")
-    parser.add_argument("--quick", action="store_true", help="Use one seed, depth four, and three timed trials")
+def benchmark_parser(practitioner_command):
+    if practitioner_command:
+        parser = argparse.ArgumentParser(
+            prog="./compare practitioner",
+            description="Compare Rust, QBLAS SIMD, and Qiskit Aer on built-in or OpenQASM 3 circuits.",
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+            epilog="""Presets use FP32, seed 101, and all four built-in circuits. Explicit options override them.
+  smoke   12 qubits, layers 1 and 3, 2 threads, 3 trials
+  quick   24 qubits, 2 layers, 4 threads, 3 trials (default)
+  sweep   24, 26, and 28 qubits, layers 4 and 12, 4 threads, 12 trials
+
+Preview a custom run:
+  ./compare practitioner --circuits maxcut vqe --qubits 24 26 --layers 2 4 --dry-run
+  ./compare practitioner --qasm circuit.qasm --dry-run""",
+        )
+        parser.set_defaults(practitioner=True, quick=False)
+        parser.add_argument("--preset", choices=tuple(PRACTITIONER_PRESETS), default="quick",
+                            help="Choose a starting matrix")
+    else:
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.set_defaults(preset=None, qasm=None)
+        parser.add_argument("--practitioner", action="store_true", help="Run the four scalable application workloads")
+        parser.add_argument("--quick", action="store_true", help="Use one seed, depth four, and three timed trials")
+
     parser.add_argument("--dry-run", action="store_true", help="Show the matrix and live memory admission")
-    parser.add_argument("--binary", type=Path, help="Use an existing release statevector binary")
-    parser.add_argument("--output", type=Path, help="New or empty results directory")
-    parser.add_argument("--timeout", type=float, default=600, help="Maximum seconds per isolated case")
-    parser.add_argument("--max-state-gib", type=float, help="Skip cases whose largest state exceeds this GiB cap")
-    parser.add_argument("--strict", action="store_true", help="Exit nonzero if any case does not pass or validate")
-    args = parser.parse_args(argv)
+    parser.add_argument("--output", type=Path, metavar="DIR", help="New or empty results directory")
+    circuits = parser.add_argument_group("Circuits")
+    circuits.add_argument("--qubits", type=int, nargs="+", metavar="N", help="Sweep these register sizes")
+    circuits.add_argument("--layers", type=int, nargs="+", metavar="N", help="Sweep these workload layer counts")
+    if practitioner_command:
+        circuits.add_argument("--qasm", type=Path, nargs="+", metavar="FILE",
+                              help="Benchmark OpenQASM 3 files at their declared size")
+        circuits.add_argument("--circuits", "--families", dest="families", nargs="+", metavar="NAME",
+                              choices=PRACTITIONER_FAMILIES, type=lambda name: CIRCUIT_ALIASES.get(name, name),
+                              help="Choose from maxcut, ising, vqe, and su4")
+    else:
+        circuits.add_argument("--families", choices=FAMILIES + ("dense_local",) + PRACTITIONER_FAMILIES, nargs="+")
+    circuits.add_argument("--precisions", choices=("f32", "f64"), nargs="+", help="Statevector precision")
+    circuits.add_argument("--seeds", type=int, nargs="+", metavar="N", help="Deterministic circuit seeds")
+
+    timing = parser.add_argument_group("Timing")
+    timing.add_argument("--threads", "--workers", dest="workers", type=int, metavar="N",
+                        help="Use the same CPU thread count for each backend")
+    timing.add_argument("--trials", "--repetitions", dest="repetitions", type=int, metavar="N",
+                        help="Timed trials per case, rounded up to balance three or more backends")
+    timing.add_argument("--kernel-backends", choices=KERNEL_BACKENDS, nargs="+", metavar="NAME",
+                        help="Compare native, qblas_scalar, or qblas_simd with Aer")
+    timing.add_argument("--timeout", type=float, default=600, metavar="SECONDS",
+                        help="Maximum time per case (default: 600)")
+    timing.add_argument("--max-state-gib", type=float, metavar="GIB",
+                        help="Skip cases whose largest state exceeds this cap")
+    timing.add_argument("--binary", type=Path, metavar="PATH", help="Use an existing release statevector binary")
+    timing.add_argument("--strict", action="store_true", help="Require every case to pass or validate")
+    return parser
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    practitioner_command = argv[:1] == ["practitioner"]
+    parser = benchmark_parser(practitioner_command)
+    args = parser.parse_args(argv[1:] if practitioner_command else argv)
+    if args.qasm and any(value is not None for value in (args.qubits, args.layers, args.families)):
+        parser.error("--qasm takes the circuit shape from the file; remove --qubits, --layers, and --circuits")
+    if args.preset:
+        for key, value in PRACTITIONER_PRESETS[args.preset].items():
+            if getattr(args, key) is None:
+                setattr(args, key, value)
     allowed_families = PRACTITIONER_FAMILIES if args.practitioner else FAMILIES + ("dense_local",)
     args.families = args.families or (PRACTITIONER_FAMILIES if args.practitioner else FAMILIES)
     if set(args.families) - set(allowed_families):
@@ -488,11 +676,33 @@ def main(argv=None):
         parser.error("maximum state size must be finite and positive")
     args.kernel_backends = args.kernel_backends or (("native", "qblas_simd") if args.practitioner else ("native",))
     kernel_backends = tuple(dict.fromkeys(args.kernel_backends))
-    planned = cases(args)
+    if args.qasm:
+        from qiskit.exceptions import QiskitError
+
+        sources = []
+        for path in dict.fromkeys(args.qasm):
+            try:
+                source = path.read_bytes().decode("utf-8")
+                width = load_qasm_circuit(source).num_qubits
+            except (OSError, ValueError, QiskitError) as exc:
+                parser.error(f"{path}: {exc}")
+            sources.append((path.name, source, width))
+        planned = qasm_cases(args, sources)
+    else:
+        planned = cases(args)
+
+    if practitioner_command:
+        engines = [(KERNEL_LABELS[kernel], KERNEL_TITLES[kernel]) for kernel in kernel_backends]
+        engines.append(("aer", "Aer"))
+        engine_list = ", ".join(title for _, title in engines)
+        print(f"Practitioner benchmark ({args.preset} preset) | {engine_list}", flush=True)
     if args.dry_run:
         for case in planned:
             reason = memory_check(case)
-            print(case["id"], f"{case['workers']} workers", f"skip: {reason}" if reason else "admitted")
+            if practitioner_command:
+                print(case_label(case), f"| skipped ({reason})" if reason else "| ready")
+            else:
+                print(case["id"], f"{case['workers']} workers", f"skip: {reason}" if reason else "admitted")
         return 0
 
     date = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
@@ -509,6 +719,8 @@ def main(argv=None):
         parser.error(f"release worker does not exist: {binary}")
     case_dir = directory / "cases"
     case_dir.mkdir(parents=True, exist_ok=True)
+    if practitioner_command:
+        print(f"Results directory  {directory}", flush=True)
     config = dict(platform=platform.platform(), machine=platform.machine(), cpu=platform.processor(),
                   python=sys.version,
                   qiskit=version("qiskit"), aer=version("qiskit-aer"),
@@ -519,12 +731,18 @@ def main(argv=None):
         config.update(suite=suite, cpu=cpu_model(), logical_cpus=os.cpu_count(), workload_sha256=sha256(
             Path(__file__).with_name("practitioner_workloads.py").read_bytes(),
         ).hexdigest())
+    if args.preset:
+        config["preset"] = args.preset
+    if args.qasm:
+        config["qasm_importer"] = version("qiskit-qasm3-import")
     report = dict(configuration=config, complete=False, results=[])
     write_report(directory, report)
-    for case in planned:
+    for number, case in enumerate(planned, 1):
+        if practitioner_command:
+            print(f"[{number}] {case_label(case)}", flush=True)
         job = case_dir / f"{case['id']}.json"
         outcome = job.with_suffix(".result.json")
-        row = {key: case[key] for key in ("id", "qubits", "precision", "workers", "family", "depth", "seed")}
+        row = case_result(case)
         reason = memory_check(case)
         if reason:
             row.update(status="skipped", reason=reason)
@@ -544,11 +762,22 @@ def main(argv=None):
         atomic_json(outcome, row)
         report["results"].append(row)
         write_report(directory, report)
-        print(case["id"], row["status"], row.get("reason", ""), flush=True)
+        if practitioner_command:
+            status_text = outcome_label(row)
+            if row["status"] == "passed":
+                times = [f"{title} {row['timings'][name]['median_seconds']:.6f} s" for name, title in engines]
+                status_text = " | ".join([status_text, *times])
+            print(f"    {status_text}", flush=True)
+        else:
+            print(case["id"], row["status"], row.get("reason", ""), flush=True)
     report["complete"] = True
     write_report(directory, report)
-    print(directory / "REPORT.md")
-    statuses = [row["status"] for row in report["results"]]
+    statuses = Counter(row["status"] for row in report["results"])
+    if practitioner_command:
+        print(", ".join(f"{count} {status}" for status, count in statuses.items()))
+        print(f"Report  {directory / 'REPORT.md'}")
+    else:
+        print(directory / "REPORT.md")
     failed = any(status in ("error", "timeout", "accuracy failed") for status in statuses)
     if args.strict:
         failed |= any(status not in ("passed", "validated") for status in statuses)
