@@ -43,6 +43,8 @@ class RustSamplerV2(BaseSamplerV2):
         return self._backend
 
     def run(self, pubs, *, shots=None):
+        if self._backend.options.device != "CPU":
+            raise ValueError("RustSamplerV2 requires the CPU backend")
         shots = self._default_shots if shots is None else shots
         pubs = [SamplerPub.coerce(pub, shots) for pub in pubs]
         job = PrimitiveJob(self._run, pubs)
@@ -115,6 +117,8 @@ class RustEstimatorV2(BaseEstimatorV2):
             if any(not isinstance(item.operation, (Gate, Barrier, Delay)) for item in pub.circuit.data):
                 raise ValueError("RustEstimatorV2 requires an ideal circuit without measurement or reset")
         settings = dict(self._backend.options)
+        if settings.pop("device") != "CPU":
+            raise ValueError("RustEstimatorV2 requires the CPU backend")
         if settings["noise_model"] is not None:
             raise ValueError("RustEstimatorV2 requires a backend without a noise model")
         prepare = settings.pop("runtime_parameter_bind_enable")

@@ -43,6 +43,52 @@ impl ClassicalWord {
         width.div_ceil(64).saturating_sub(1)
     }
 
+    pub fn truncate(&mut self, width: usize) {
+        let chunks = Self::upper_chunks(width);
+        self.high.truncate(chunks);
+        if width < 64 {
+            self.low &= (1u64 << width) - 1;
+        } else if width % 64 != 0 && self.high.len() == chunks {
+            self.high[chunks - 1] &= (1u64 << (width % 64)) - 1;
+        }
+        while self.high.last() == Some(&0) {
+            self.high.pop();
+        }
+    }
+
+    pub fn hex(&self) -> String {
+        let Some((last, rest)) = self.high.split_last() else {
+            return format!("{:#x}", self.low);
+        };
+        let mut value = format!("{last:#x}");
+        for part in rest.iter().rev().chain(std::iter::once(&self.low)) {
+            write!(value, "{part:016x}").expect("writing to a string succeeds");
+        }
+        value
+    }
+
+    pub fn store(
+        &mut self,
+        bits: &[usize],
+        value: &ClassicalExpr,
+        index: Option<&ClassicalExpr>,
+    ) -> Result<(), SimError> {
+        let value = value.evaluate(self)?;
+        if let Some(index) = index {
+            let index = usize::try_from(index.evaluate(self)?)
+                .map_err(|_| error("store index outside destination"))?;
+            let target = bits
+                .get(index)
+                .ok_or_else(|| error("store index outside destination"))?;
+            self.write(*target, value & 1 != 0);
+        } else {
+            for (offset, &target) in bits.iter().enumerate() {
+                self.write(target, value >> offset & 1 != 0);
+            }
+        }
+        Ok(())
+    }
+
     pub fn upper_bytes(width: usize) -> usize {
         Self::upper_chunks(width).saturating_mul(size_of::<u64>())
     }

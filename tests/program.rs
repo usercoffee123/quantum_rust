@@ -346,9 +346,12 @@ fn conditionals_validate_both_branches_and_can_use_classical_bit_63() {
     reject(request.clone(), "qubit outside register");
     request["instructions"][0]["then_instructions"] =
         json!([{"op":"save","label":"branch","query":{"kind":"statevector"}}]);
-    reject(
-        request,
-        "snapshots inside conditional branches are not supported",
+    request["instructions"][0]["value"] = json!(0);
+    request["instructions"][0]["then_phase"] = json!(0.0);
+    let output = execute(request);
+    assert_eq!(
+        output["snapshots"]["branch"],
+        json!([[1.0, 0.0], [0.0, 0.0]])
     );
 }
 

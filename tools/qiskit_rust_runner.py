@@ -62,6 +62,11 @@ class RustRunner:
         result, _ = self._session.run(program)
         return result
 
+    def interrupt(self):
+        session = self._session
+        if session is not None:
+            session.interrupt()
+
     def run_programs(self, programs, *, response_count=None):
         """Submit a batch of native programs and return ordered results or request errors."""
         if self._session is None:

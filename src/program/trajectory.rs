@@ -1,6 +1,6 @@
 use super::classical::ClassicalWord;
 use super::measurement::{Rng, collapse, measure_into, sample_trajectory, valid_norm};
-use super::{Channel, InitialState, Plan, Program, Query, Step};
+use super::{Channel, InitialState, Plan, Program, Step};
 use crate::{
     Amplitude, Complex16, Complex32, Complex64, CpuExecutor, CpuPools, Precision, SimError,
     TypedStateVector, error,
@@ -57,11 +57,11 @@ impl Schedule {
                     && gates.stats().execution_operations > 0);
         // Charge state payloads to the state budget and in-flight result rows to
         // workspace. The public result budget is consumed only in shot order.
-        let word_bytes = if program.num_clbits <= 64 {
+        let word_bytes = if program.classical_width() <= 64 {
             size_of::<u64>()
         } else {
             size_of::<ClassicalWord>()
-                .saturating_add(ClassicalWord::upper_bytes(program.num_clbits))
+                .saturating_add(ClassicalWord::upper_bytes(program.classical_width()))
         };
         let row_bytes = plan
             .estimate_count()
@@ -74,10 +74,10 @@ impl Schedule {
             .min(buffers - usize::from(prefix))
             .min(rows)
             .max(1);
-        let workers = match program.trajectory_parallelism {
-            TrajectoryParallelism::Shots => available_workers,
-            TrajectoryParallelism::State => 1,
-            TrajectoryParallelism::Auto => {
+        let workers = match (plan.has_sampled_snapshots, program.trajectory_parallelism) {
+            (false, TrajectoryParallelism::Shots) => available_workers,
+            (true, _) | (_, TrajectoryParallelism::State) => 1,
+            (false, TrajectoryParallelism::Auto) => {
                 let candidate = available_workers.min(shots / MIN_AUTO_SHOTS_PER_WORKER);
                 if candidate > 1
                     && state_bytes.saturating_mul(shots) >= MIN_AUTO_SHOT_WORK_BYTES
@@ -172,6 +172,11 @@ fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
                 .max_by_key(|(s, g)| s + g)
                 .expect("a conditional has two branches"),
             Step::While { branch, .. } => state_passes(&branch.body),
+            Step::For(iterations) => iterations.iter().fold((0, 0), |(s, g), branch| {
+                let (serial, gates) = state_passes(&branch.body);
+                (s + serial, g + gates)
+            }),
+            Step::Store(..) | Step::Break | Step::Continue => (0, 0),
             Step::Save(..) => (0, 0), // Dynamic saves can run only for a single shot.
             Step::Estimate(..) => (2, 0),
         };
@@ -266,6 +271,13 @@ pub(super) struct Runner<'a, A: Amplitude> {
     pub joint_tail: bool,
 }
 
+#[derive(PartialEq)]
+enum Flow {
+    Next,
+    Break,
+    Continue,
+}
+
 impl<A: Amplitude> Runner<'_, A> {
     pub fn run_one(
         &self,
@@ -273,7 +285,11 @@ impl<A: Amplitude> Runner<'_, A> {
         state: &mut TypedStateVector<A>,
         shot: usize,
         observations: &mut [f64],
-        mut save: impl FnMut(&str, &Query, &TypedStateVector<A>) -> Result<(), SimError>,
+        mut save: impl FnMut(
+            &super::Snapshot<'_>,
+            &ClassicalWord,
+            &TypedStateVector<A>,
+        ) -> Result<(), SimError>,
     ) -> Result<ClassicalWord, SimError> {
         let body = if let Some(checkpoint) = self.checkpoint {
             state.data.copy_from_slice(&checkpoint.data);
@@ -334,8 +350,12 @@ impl<A: Amplitude> Runner<'_, A> {
         word: &mut ClassicalWord,
         rng: &mut Rng,
         observations: &mut [f64],
-        save: &mut impl FnMut(&str, &Query, &TypedStateVector<A>) -> Result<(), SimError>,
-    ) -> Result<(), SimError> {
+        save: &mut impl FnMut(
+            &super::Snapshot<'_>,
+            &ClassicalWord,
+            &TypedStateVector<A>,
+        ) -> Result<(), SimError>,
+    ) -> Result<Flow, SimError> {
         for step in body {
             match step {
                 Step::Gates(circuit) => executor.run_compiled(state, circuit)?,
@@ -345,13 +365,25 @@ impl<A: Amplitude> Runner<'_, A> {
                 Step::Reset(q) => {
                     collapse(executor, state, *q, rng, true)?;
                 }
+                Step::Store(bits, value, index) => word.store(bits, value, *index)?,
                 Step::Initialize(targets, initial) => {
                     super::initialize::apply(executor, state, targets, initial, rng)?;
                 }
                 Step::If { condition, yes, no } => {
                     let branch = if condition.evaluate(word)? { yes } else { no };
-                    self.run_steps(&branch.body, executor, state, word, rng, observations, save)?;
+                    let flow = self.run_steps(
+                        &branch.body,
+                        executor,
+                        state,
+                        word,
+                        rng,
+                        observations,
+                        save,
+                    )?;
                     apply_phase(state, branch.phase);
+                    if flow != Flow::Next {
+                        return Ok(flow);
+                    }
                 }
                 Step::While { condition, branch } => {
                     for iteration in 0.. {
@@ -361,7 +393,7 @@ impl<A: Amplitude> Runner<'_, A> {
                         if iteration == self.plan.max_loop_iterations {
                             return Err(error("while loop exceeds max_loop_iterations"));
                         }
-                        self.run_steps(
+                        let flow = self.run_steps(
                             &branch.body,
                             executor,
                             state,
@@ -371,9 +403,31 @@ impl<A: Amplitude> Runner<'_, A> {
                             save,
                         )?;
                         apply_phase(state, branch.phase);
+                        if flow == Flow::Break {
+                            break;
+                        }
                     }
                 }
-                Step::Save(label, query) => save(label, query, state)?,
+                Step::For(iterations) => {
+                    for branch in iterations {
+                        let flow = self.run_steps(
+                            &branch.body,
+                            executor,
+                            state,
+                            word,
+                            rng,
+                            observations,
+                            save,
+                        )?;
+                        apply_phase(state, branch.phase);
+                        if flow == Flow::Break {
+                            break;
+                        }
+                    }
+                }
+                Step::Break => return Ok(Flow::Break),
+                Step::Continue => return Ok(Flow::Continue),
+                Step::Save(snapshot) => save(snapshot, word, state)?,
                 Step::Estimate(index, observable) => {
                     observations[*index] =
                         observable.evaluate(state, valid_norm(state.norm_sqr())?)?;
@@ -381,7 +435,7 @@ impl<A: Amplitude> Runner<'_, A> {
                 Step::Channel(channel) => channel.apply(executor, state, rng)?,
             }
         }
-        Ok(())
+        Ok(Flow::Next)
     }
 
     pub fn run_parallel(

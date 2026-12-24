@@ -24,20 +24,23 @@ def save_query(operation, wires, width):
         SaveStatevector, SaveStatevectorDict,
     )
 
-    if isinstance(operation, (SaveStatevector, SaveStatevectorDict)) and operation._subtype == "single":
+    if isinstance(operation, (SaveStatevector, SaveStatevectorDict)) and operation._subtype in (
+        "single", "list", "c_single", "c_list",
+    ):
         if tuple(wires) != tuple(range(width)):
             raise ValueError("save_statevector requires all qubits in circuit order")
         return {"kind": "statevector"}
-    amplitudes = isinstance(operation, SaveAmplitudes) and operation._subtype == "single"
-    squared = isinstance(operation, SaveAmplitudesSquared) and operation._subtype == "average"
+    amplitudes = isinstance(operation, SaveAmplitudes) and operation._subtype in ("single", "list", "c_single", "c_list")
+    average_modes = ("average", "c_average", "list", "c_list")
+    squared = isinstance(operation, SaveAmplitudesSquared) and operation._subtype in average_modes
     if amplitudes or squared:
         if tuple(wires) != tuple(range(width)):
             raise ValueError(f"{operation.name} requires all qubits in circuit order")
         return {"kind": "amplitudes_squared" if squared else "amplitudes",
                 "indices": list(operation.params)}
-    if isinstance(operation, (SaveProbabilities, SaveProbabilitiesDict)) and operation._subtype == "average":
+    if isinstance(operation, (SaveProbabilities, SaveProbabilitiesDict)) and operation._subtype in average_modes:
         return {"kind": "probabilities", "qubits": list(wires)}
-    if isinstance(operation, SaveDensityMatrix) and operation._subtype == "average":
+    if isinstance(operation, SaveDensityMatrix) and operation._subtype in average_modes:
         query = {"kind": "density_matrix"}
         if list(wires) != list(range(width)):
             query["qubits"] = list(wires)
@@ -66,19 +69,17 @@ def saved_data(circuit, output, zero_threshold=1e-10):
     from qiskit.quantum_info import DensityMatrix, Statevector
 
     data, types, subtypes = {}, {}, {}
-    for item in circuit.data:
-        operation = item.operation
-        if operation.name not in SAVE_NAMES or operation.label not in values:
-            continue
-        label = operation.label
-        value = values[label]
+
+    def convert(operation, value):
+        if operation.name == "save_expval":
+            return float(value)
         if operation.name in ("save_probabilities", "save_amplitudes_sq"):
-            data[label] = np.asarray(value, dtype=np.float64)
+            return np.asarray(value, dtype=np.float64)
         elif operation.name == "save_probabilities_dict":
-            data[label] = {i: float(p) for i, p in enumerate(value) if p > zero_threshold}
+            return {i: float(p) for i, p in enumerate(value) if p > zero_threshold}
         elif operation.name == "save_density_matrix":
             pairs = np.asarray(value, dtype=np.float64)
-            data[label] = DensityMatrix(pairs[..., 0] + 1j * pairs[..., 1])
+            return DensityMatrix(pairs[..., 0] + 1j * pairs[..., 1])
         else:
             if isinstance(value, dict):
                 encoding = value.get("encoding")
@@ -96,15 +97,41 @@ def saved_data(circuit, output, zero_threshold=1e-10):
                 pairs = np.asarray(value, dtype=np.float64).reshape(-1, 2)
                 vector = pairs.view(np.complex128).reshape(-1)
             if operation.name == "save_statevector":
-                data[label] = Statevector(vector)
+                return Statevector(vector)
             elif operation.name == "save_statevector_dict":
                 # Aer removes small real and imaginary components before testing magnitude.
                 vector.real[np.abs(vector.real) < zero_threshold] = 0
                 vector.imag[np.abs(vector.imag) < zero_threshold] = 0
-                data[label] = {hex(int(i)): complex(vector[i])
-                               for i in np.flatnonzero(np.abs(vector) > zero_threshold)}
+                return {hex(int(i)): complex(vector[i]) for i in np.flatnonzero(np.abs(vector) > zero_threshold)}
             else:
-                data[label] = vector
+                return vector
+
+    for operation in save_operations(circuit):
+        label = operation.label
+        if label not in values:
+            continue
+        value = values[label]
+        subtype = operation._subtype
+        if subtype == "c_list":
+            data[label] = {word: [convert(operation, item) for item in items] for word, items in value.items()}
+        elif subtype in ("c_single", "c_average"):
+            data[label] = {word: convert(operation, item) for word, item in value.items()}
+        elif subtype == "list":
+            data[label] = [convert(operation, item) for item in value]
+        else:
+            data[label] = convert(operation, value)
         types[label] = operation.name
-        subtypes[label] = operation._subtype
+        subtypes[label] = subtype
     return data, types, subtypes
+
+
+def save_operations(circuit):
+    from qiskit.circuit import ControlFlowOp
+
+    for item in circuit.data:
+        operation = item.operation
+        if operation.name in SAVE_NAMES or operation.name == "save_expval":
+            yield operation
+        elif isinstance(operation, ControlFlowOp):
+            for block in operation.blocks:
+                yield from save_operations(block)

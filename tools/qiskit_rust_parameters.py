@@ -91,7 +91,7 @@ def prepared_request(circuit, rows, seeds, options):
     first_measurement = next(
         (i for i, item in enumerate(instructions) if item["op"] == "measure"), len(instructions)
     )
-    if any(item["op"] not in ("gate", "save", "save_estimate")
+    if any(item["op"] not in ("gate", "save", "save_sampled", "save_estimate")
            for item in instructions[:first_measurement]) or any(
         item["op"] != "measure" for item in instructions[first_measurement:]
     ):
@@ -123,7 +123,7 @@ def prepared_request(circuit, rows, seeds, options):
 
 
 def omit_unused_shots(program):
-    if all(item["op"] in ("gate", "save") for item in program["instructions"]):
+    if all(item["op"] in ("gate", "save", "save_sampled") for item in program["instructions"]):
         program.pop("shots", None)
         program.pop("memory", None)
 

@@ -3,13 +3,15 @@
 from operator import index as integer_index
 
 
-def _bit_indices(circuit, bits, operand):
+def _bit_indices(circuit, bits, operand, variables=None):
     from qiskit.circuit import ClassicalRegister, Clbit
 
     if isinstance(operand, Clbit):
         operand = (operand,)
     elif not isinstance(operand, ClassicalRegister):
-        raise ValueError("standalone classical variables are unsupported in conditions")
+        if variables is not None and operand in variables:
+            return variables[operand]
+        raise ValueError("classical variable has no local storage")
     return [bits[circuit.find_bit(bit).index] for bit in operand]
 
 
@@ -40,7 +42,7 @@ def _matches(indices, expected):
             "values": [bool(value >> i & 1) for i in range(len(indices))]}
 
 
-def _register_bits(circuit, bits, node):
+def _register_bits(circuit, bits, node, variables):
     from qiskit.circuit.classical import expr, types
 
     # Equality and truthiness are unchanged by an unsigned widening cast.
@@ -50,31 +52,31 @@ def _register_bits(circuit, bits, node):
         node = node.operand
     if not isinstance(node, expr.Var):
         raise ValueError("wide classical operands must be registers or exact integer literals")
-    return _bit_indices(circuit, bits, node.var)
+    return _bit_indices(circuit, bits, node.var, variables)
 
 
 def _logic_not(operand):
     return {"kind": "unary", "operator": "logic_not", "width": 1, "operand": operand}
 
 
-def lower_expression(circuit, bits, expression):
+def lower_expression(circuit, bits, expression, variables=None):
     from qiskit.circuit.classical import expr, types
 
     def lower(node):
-        return lower_expression(circuit, bits, node)
+        return lower_expression(circuit, bits, node, variables)
 
     if isinstance(expression, tuple):
         operand, expected = expression
-        return _matches(_bit_indices(circuit, bits, operand), expected)
+        return _matches(_bit_indices(circuit, bits, operand, variables), expected)
 
     if (isinstance(expression, expr.Cast) and isinstance(expression.type, types.Bool)
             and _wide_uint(expression.operand.type)):
-        indices = _register_bits(circuit, bits, expression.operand)
+        indices = _register_bits(circuit, bits, expression.operand, variables)
         return _logic_not(_matches(indices, 0))
     if (isinstance(expression, expr.Index) and isinstance(expression.target, expr.Var)
             and _wide_uint(expression.target.type)):
         return {"kind": "index_bits",
-                "bits": _register_bits(circuit, bits, expression.target),
+                "bits": _register_bits(circuit, bits, expression.target, variables),
                 "index": lower(expression.index)}
     if (isinstance(expression, expr.Binary)
             and expression.op in (expr.Binary.Op.EQUAL, expr.Binary.Op.NOT_EQUAL)
@@ -82,7 +84,7 @@ def lower_expression(circuit, bits, expression):
         left, right = expression.left, expression.right
         if isinstance(left, expr.Value):
             left, right = right, left
-        left_bits = _register_bits(circuit, bits, left)
+        left_bits = _register_bits(circuit, bits, left, variables)
         if isinstance(right, expr.Value):
             value = right.value
             # The common promoted type can hold values the narrower register never can.
@@ -91,14 +93,14 @@ def lower_expression(circuit, bits, expression):
                          else _matches(left_bits, value))
         else:
             condition = {"kind": "equal_bits", "left": left_bits,
-                         "right": _register_bits(circuit, bits, right)}
+                         "right": _register_bits(circuit, bits, right, variables)}
         return _logic_not(condition) if expression.op == expr.Binary.Op.NOT_EQUAL else condition
 
     width = _width(expression.type)
     if isinstance(expression, expr.Value):
         return {"kind": "literal", "value": int(integer_index(expression.value))}
     if isinstance(expression, expr.Var):
-        return {"kind": "bits", "bits": _bit_indices(circuit, bits, expression.var)}
+        return {"kind": "bits", "bits": _bit_indices(circuit, bits, expression.var, variables)}
     if isinstance(expression, expr.Cast):
         return {"kind": "cast", "width": width, "operand": lower(expression.operand),
                 "boolean": isinstance(expression.type, types.Bool)}
@@ -114,20 +116,17 @@ def lower_expression(circuit, bits, expression):
     raise ValueError(f"unsupported classical expression {type(expression).__name__}")
 
 
-def lower_switch(circuit, bits, operation, lower_block):
+def lower_switch(circuit, bits, operation, lower_block, variables=None):
     """Represent mutually exclusive cases with the worker's conditional branches."""
     from qiskit.circuit import CASE_DEFAULT
     from qiskit.circuit.classical import expr
 
     target = operation.target
-    if isinstance(target, expr.Var):
-        target = target.var
-
     def equal(value):
         if not isinstance(target, expr.Expr):
-            return lower_expression(circuit, bits, (target, value))
+            return lower_expression(circuit, bits, (target, value), variables)
         return {"kind": "binary", "operator": "equal", "width": 1,
-                "left": lower_expression(circuit, bits, target),
+                "left": lower_expression(circuit, bits, target, variables),
                 "right": {"kind": "literal", "value": int(value)}}
 
     def either(conditions):
@@ -178,3 +177,44 @@ def loop_parameters(circuit):
             for block in operation.blocks:
                 local.update(loop_parameters(block))
     return local
+
+
+def allocate_variables(circuit, variables, start):
+    for variable in circuit.iter_declared_vars():
+        if variable.var not in variables:
+            stop = start + _width(variable.type)
+            variables[variable.var] = list(range(start, stop))
+            start = stop
+    return start
+
+
+def lower_store(circuit, bits, operation, variables):
+    from qiskit.circuit.classical import expr
+
+    target = operation.lvalue
+    index = None
+    if isinstance(target, expr.Index):
+        index = lower_expression(circuit, bits, target.index, variables)
+        target = target.target
+    if not isinstance(target, expr.Var):
+        raise ValueError("store needs a variable, register, or indexed bit")
+    result = {
+        "op": "store", "bits": _bit_indices(circuit, bits, target.var, variables),
+        "value": lower_expression(circuit, bits, operation.rvalue, variables),
+    }
+    if index is not None:
+        result["index"] = index
+    return result
+
+
+def has_loop_exit(circuit):
+    from qiskit.circuit import BreakLoopOp, ContinueLoopOp, ControlFlowOp, ForLoopOp, WhileLoopOp
+
+    for item in circuit.data:
+        operation = item.operation
+        if isinstance(operation, (BreakLoopOp, ContinueLoopOp)):
+            return True
+        if (isinstance(operation, ControlFlowOp) and not isinstance(operation, (ForLoopOp, WhileLoopOp))
+                and any(has_loop_exit(block) for block in operation.blocks)):
+            return True
+    return False

@@ -20,6 +20,10 @@ _DEFAULT_STATE_MEMORY = 256 << 20
 _AMPLITUDE_BYTES = {"f16": 4, "f32": 8, "f64": 16}
 
 
+def statevector_bytes(qubits, precision):
+    return _AMPLITUDE_BYTES[precision] << qubits
+
+
 def normalize_backend_options(options, overrides=None):
     """Combine a backend_options mapping with direct executor options."""
     if options is not None and not isinstance(options, Mapping):
@@ -46,9 +50,12 @@ def normalize_backend_options(options, overrides=None):
 def normalize_options(source):
     options = dict(source)
     validate_method(options.get("method", "statevector"))
-    device = options.pop("device", "CPU")
-    if device != "CPU":
-        raise ValueError("RustBackend supports device='CPU'")
+    if "device" in options:
+        device = options["device"]
+        if device not in ("CPU", "Metal"):
+            raise ValueError("RustBackend supports device='CPU' or device='Metal'")
+        if device == "Metal" and sys.platform != "darwin":
+            raise ValueError("Metal execution requires macOS")
     if options.pop("meas_level", 2) != 2:
         raise ValueError("RustBackend supports meas_level=2 for classified measurements")
     if "precision" in options:

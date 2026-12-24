@@ -18,6 +18,9 @@ packages = ["qiskit_rust"]
 package-dir = {qiskit_rust = "tools"}
 include-package-data = false
 
+[tool.setuptools.package-data]
+qiskit_rust = ["metal_statevector.mm", "metal_statevector.metal"]
+
 [[tool.setuptools-rust.bins]]
 target = {statevector = "qiskit-rust-statevector"}
 args = ["--locked"]

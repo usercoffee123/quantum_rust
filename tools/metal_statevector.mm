@@ -137,7 +137,8 @@ static std::vector<Operation> compile_gates(NSArray *gates, NSInteger n, bool fu
                 @throw [NSException exceptionWithName:@"Invalid request" reason:@"control equals target" userInfo:nil];
             }
         } else if (![name isEqual:@"h"] && ![name isEqual:@"s"] && ![name isEqual:@"t"] &&
-                   ![name isEqual:@"x"] && ![name isEqual:@"unitary2"]) {
+                   ![name isEqual:@"x"] && ![name isEqual:@"y"] && ![name isEqual:@"z"] &&
+                   ![name isEqual:@"unitary2"]) {
             @throw [NSException exceptionWithName:@"Invalid request" reason:@"unsupported gate" userInfo:nil];
         }
     }
@@ -173,6 +174,13 @@ static std::vector<Operation> compile_gates(NSArray *gates, NSInteger n, bool fu
             operations.push_back({Kernel::Hadamard, p});
         } else if ([name isEqual:@"x"]) {
             operations.push_back({Kernel::SwapPair, p});
+        } else if ([name isEqual:@"y"] || [name isEqual:@"z"]) {
+            bool y = [name isEqual:@"y"];
+            p.c0 = y ? 0 : 1;
+            p.s0 = y ? 1 : 0;
+            p.coefficients[0] = y ? vector_float2{0, 1} : vector_float2{1, 0};
+            p.coefficients[1] = y ? vector_float2{0, 1} : vector_float2{-1, 0};
+            operations.push_back({Kernel::RotatePair, p});
         } else if ([name isEqual:@"cx"] || [name isEqual:@"cz"]) {
             uint32_t control = 1u << [gate[@"control"] integerValue];
             p.low = std::min(control, mask);
@@ -242,8 +250,15 @@ static NSDictionary *simulate(NSDictionary *request, id<MTLDevice> gpu,
     NSInteger n = index_field(request, @"num_qubits", 30);
     NSUInteger count = NSUInteger(1) << n;
     NSUInteger bytes = count * sizeof(vector_float2);
-    if (bytes > gpu.maxBufferLength || bytes > [request[@"memory_limit_bytes"] unsignedLongLongValue]) {
-        return @{@"error": @"state exceeds memory limit"};
+    if (bytes > [request[@"memory_limit_bytes"] unsignedLongLongValue]) {
+        return @{@"error": @"Metal state exceeds memory_limit_bytes"};
+    }
+    if (bytes > gpu.maxBufferLength) {
+        return @{@"error": @"Metal state exceeds the device's maximum buffer size"};
+    }
+    const NSUInteger workingSet = gpu.recommendedMaxWorkingSetSize;
+    if (workingSet && bytes > workingSet) {
+        return @{@"error": @"Metal state exceeds the device's recommended working set"};
     }
     auto operations = compile_gates(request[@"gates"], n, [request[@"fusion"] boolValue]);
     NSArray *probes = request[@"probe_indices"] ?: @[];

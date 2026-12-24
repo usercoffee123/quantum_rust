@@ -25,6 +25,7 @@ impl Schedule {
         let max_states = (program.memory_limit_bytes / state_bytes).min(shots);
         if !plan.dynamic
             || plan.has_loop
+            || plan.has_sampled_snapshots
             || shots < 2
             || max_states < 2
             || !program.results.is_empty()
@@ -40,7 +41,7 @@ impl Schedule {
             .estimate_count()
             .checked_mul(size_of::<f64>())?
             .checked_add(size_of::<Shot>())?
-            .checked_add(ClassicalWord::upper_bytes(program.num_clbits))?;
+            .checked_add(ClassicalWord::upper_bytes(program.classical_width()))?;
         let per_state =
             size_of::<TypedStateVector<Complex64>>() + size_of::<Job>() + size_of::<usize>();
         let max_states = max_states
@@ -435,6 +436,12 @@ impl<A: Amplitude> Batch<'_, '_, '_, '_, A> {
                 }
                 Node::Reset(qubit) => Some(Event::measure(state, qubit, None)?),
                 Node::Apply(Step::Channel(channel)) => Event::channel(state, channel)?,
+                Node::Apply(Step::Store(bits, value, index)) => {
+                    for shot in &mut *shots {
+                        shot.word.store(bits, value, *index)?;
+                    }
+                    None
+                }
                 Node::Conditional {
                     condition,
                     otherwise,

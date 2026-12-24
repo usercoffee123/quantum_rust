@@ -144,3 +144,7 @@ class RustSession:
             error = self._stop()
             if error is not None:
                 raise error
+
+    def interrupt(self):
+        """Terminate the worker. Its owning thread closes the protocol streams."""
+        self._proc.kill()

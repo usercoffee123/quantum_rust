@@ -110,12 +110,13 @@ support Pauli and one- or two-qubit Kraus channels in FP32 and FP64. Reduced
 density snapshots trace out qubits from the statevector at the save point.
 
 Dynamic circuits accept nested `if_else`, `switch_case`, static `for_loop`,
-and bounded `while_loop`. Conditions can use measured bits and register views.
-Expressions support Boolean operations, unsigned arithmetic, comparisons, bit
-operations, shifts, and casts through 64 bits. Wider registers support equality,
-inequality, direct indexing, and Boolean conversion. Standalone variables, stores, and
-loop `break` and `continue` are unsupported. Set `max_loop_iterations=n` to
-change the loop limit.
+and bounded `while_loop`, including `break` and `continue` in loops. Conditions
+can use measured bits, register views, and circuit-local `Bool` and `Uint`
+variables. `store` can write a variable, classical register, bit, or indexed
+element. Expressions support Boolean operations, unsigned arithmetic,
+comparisons, bit operations, shifts, and casts through 64 bits. Wider registers
+support equality, inequality, direct indexing, and Boolean conversion. Set
+`max_loop_iterations=n` to change the loop limit.
 
 The noise adapter applies one- and two-qubit Aer gate rules to the original
 operation and ordered operands, with local rules taking precedence. Set
@@ -137,10 +138,20 @@ by register when the registers cover contiguous slots in circuit order. For
 gaps or aliases, the bitstring retains all slots and `creg_memory_slots`
 in the experiment header records each register's view.
 
-Use unique save labels per circuit. Saves inside control-flow blocks and
-conditional or per-shot Aer save subtypes are unsupported. Dynamic multi-shot
-trajectories can return classical results and ensemble Pauli estimates. Exact
-state snapshots after stochastic operations require a single trajectory.
+Use unique save labels per circuit. Saves can appear inside control-flow blocks.
+For trajectory results, `pershot=True` returns the saved values in shot order,
+and `conditional=True` groups values by the classical word at the save point.
+Probability, squared-amplitude, density-matrix, and Pauli expectation saves
+can average across trajectories. A single exact final state after stochastic
+operations requires one shot. Use per-shot saves to inspect individual states
+from a multi-shot run. The result budget also covers snapshots.
+
+| Workflow | Installed interface exercised by CI |
+| --- | --- |
+| Parameterized circuits and batched measurements | `RustBackend.run`, `RustSamplerV2` |
+| Ideal circuits and Pauli observables | `RustRunner`, `RustEstimatorV2` |
+| OpenQASM 2, OpenQASM 3 measurement feedback and loop exits | `qiskit-rust` command |
+| A 26-qubit circuit with selected amplitude output | `qiskit-rust` command |
 
 ### Backend errors and options
 
@@ -163,6 +174,16 @@ use the same keywords in `set_options`, `run`, and the circuit adapter. The
 for the same option in one call raise an error. Per-run settings override the
 backend defaults for that run.
 
+Use `run_async` for cancellable jobs. Its `timeout` limits execution in
+seconds. The separate `job.result(timeout=...)` limits how long the caller
+waits. Each background job owns its worker, so cancellation preserves other
+jobs on the same backend.
+
+```python
+job = backend.run_async(circuit, shots=1024, timeout=60)
+result = job.result(timeout=65)
+```
+
 ### OpenQASM command line
 
 ```sh
@@ -171,8 +192,49 @@ qiskit-rust preparation.qasm --statevector
 ```
 
 Circuits with measurements default to 1,024 shots. Set `--shots` to override
-that count. For OpenQASM 3, pass `--qasm-version 3`. The package installs
-Qiskit's OpenQASM 3 importer.
+that count. For OpenQASM 3, pass `--qasm-version 3`. Qiskit's installed importer
+determines which source constructs the CLI accepts. Use a `QuantumCircuit` for
+standalone `Bool` and `Uint` variables and `store` assignments.
+
+```sh
+qiskit-rust large.qasm --qasm-version 3 --precision f32 --estimate-memory --amplitudes 0 1
+qiskit-rust large.qasm --qasm-version 3 --precision f32 --memory-limit-mib 512 --amplitudes 0 1 --timeout 180
+qiskit-rust preparation.qasm --statevector-output state.bin --result-limit-mib 512
+```
+
+`--estimate-memory` prints the dense state size for the declared circuit width
+and the final query's result-budget charge without running the circuit.
+Count-only CPU circuits may allocate less when they can omit idle wires.
+The default state, scratch, and result budgets are 256, 32, and 64 MiB.
+Override them with `--memory-limit-mib`, `--workspace-limit-mib`, and
+`--result-limit-mib`, respectively. `--amplitudes` returns `[real, imag]` pairs
+in the order you request. `--statevector-output` writes interleaved little-endian
+float64 real and imaginary values in basis-index order, using 16 bytes per
+amplitude at every simulation precision. The response contains the file path,
+format, and byte length. The destination must be a new file.
+
+### Opt-in Metal on macOS
+
+CPU is the default. On a Mac with the Apple Command Line Tools, select Metal
+with `RustBackend(device="Metal", precision="f32")` or the command below.
+The first Metal run builds and caches its worker. Metal accepts ideal bound
+circuits starting in the zero state and supports terminal amplitude and
+squared-amplitude queries. Use CPU execution for measurement, noise, dynamic
+control, and full-state exports.
+
+```sh
+qiskit-rust ideal.qasm --qasm-version 3 --device Metal --precision f32 --amplitudes 0 1
+```
+
+### CPU wheels
+
+The Tests workflow builds and smoke-tests Python 3.11 CPU wheels on Linux,
+macOS, and Windows. Extract the artifact for your platform and pass the wheel's
+path to `pip` inside a virtual environment. The wheel includes the native worker.
+
+```sh
+python -m pip install path/to/your-wheel.whl
+```
 
 ## Build and benchmark from the checkout
 
@@ -792,7 +854,7 @@ declared width as `num_qubits` and the actual allocation as `state_bytes`.
   `(classical_word & mask) == value`. Use `"mask":5,"value":4` to require bit 2
   to be one and bit 0 to be zero. `then_instructions` and optional
   `else_instructions` can include gates, measurement, reset, channels, and
-  nested conditionals (up to 32 levels), but not snapshots. Optional
+  snapshots, and nested conditionals (up to 32 levels). Optional
   `then_phase` and `else_phase` apply at the end of the selected branch.
   Version-1 gate-only `if` requests with `bit`, Boolean `value`, `then_gates`,
   and optional `else_gates` remain supported.
@@ -832,7 +894,10 @@ declared width as `num_qubits` and the actual allocation as `state_bytes`.
   `terms`. For example, `{"kind":"expectation","terms":[{"pauli":"ZI","weight":2}]}`
   asks for twice the Z expectation on qubit one of a two-qubit register.
   The first requested qubit is the low output bit for subset probabilities.
-  Output is bounded by `result_limit_bytes` (default 64 MiB).
+  Output is bounded by `result_limit_bytes` (default 64 MiB). A final query
+  `{"kind":"statevector_file","path":"state.bin"}` writes a binary statevector
+  to a new file. A `save_sampled` instruction accepts `conditional`, `per_shot`,
+  and `average` flags alongside its `label` and `query`.
 - An `estimates` entry such as `{"label":"energy","terms":[{"pauli":"ZI","weight":2}]}`
   requests a weighted Pauli expectation averaged across trajectories. It takes
   `shots` but needs no measurements. The estimate sees the state before trailing
@@ -847,9 +912,8 @@ declared width as `num_qubits` and the actual allocation as `state_bytes`.
   reports ensemble statistics at its position in the circuit.
 
 Use `shots` for measurement, reset, classical control, channels, or estimates.
-Omit it when none apply. A dynamic multi-shot request can return counts and
-estimates, without a single resulting state or per-shot snapshots. A single
-dynamic shot can also request exact results and snapshots. For an ideal
+Omit it when none apply. Dynamic multi-shot requests can return counts,
+estimates, and sampled snapshots. Use one shot for exact final results. For an ideal
 circuit sampled once at the end, exact results describe the state before
 measurement. Fusion and CX compression are on by default for this API, with
 no fusion across measurement, reset, classical control, noise, or snapshot

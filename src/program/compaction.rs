@@ -195,6 +195,12 @@ fn visit_instructions(
             Instruction::While { instructions, .. } => {
                 visit_instructions(instructions, depth + 1, visit)?;
             }
+            Instruction::For { iterations } => {
+                for iteration in iterations {
+                    visit_instructions(&mut iteration.instructions, depth + 1, visit)?;
+                }
+            }
+            Instruction::Store { .. } | Instruction::Break | Instruction::Continue => {}
             Instruction::Channel { channel } => match channel {
                 Channel::Pauli { target, .. }
                 | Channel::AmplitudeDamping { target, .. }
@@ -204,7 +210,9 @@ fn visit_instructions(
                 }
                 Channel::Kraus { targets, .. } => targets.iter_mut().try_for_each(&mut *visit)?,
             },
-            Instruction::Save { .. } | Instruction::SaveEstimate { .. } => return None,
+            Instruction::Save { .. }
+            | Instruction::SaveSampled { .. }
+            | Instruction::SaveEstimate { .. } => return None,
         }
     }
     Some(())

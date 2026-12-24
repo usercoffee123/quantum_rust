@@ -1,5 +1,7 @@
 """Run Qiskit circuits on the Rust simulator through BackendV2."""
 
+from contextlib import ExitStack
+from copy import deepcopy
 from math import isfinite
 from operator import index
 from pathlib import Path
@@ -49,7 +51,7 @@ class _RustJob(BasicProviderJob):
 
 
 class RustBackend(BackendV2):
-    """Synchronous local backend using the Rust statevector worker.
+    """Local statevector backend with synchronous and background execution.
 
     Use the backend as a context manager to reuse one worker across jobs.
     A single job can submit a batch of circuits through one worker.
@@ -69,13 +71,14 @@ class RustBackend(BackendV2):
         self._binary = Path(binary).resolve()
         self._targets = {}
         self._runner = None
+        self._metal_runner = None
         self._runner_lock = None
 
     @classmethod
     def _default_options(cls):
         return Options(
             shots=DEFAULT_SHOTS, memory=False, seed_simulator=None, precision="f64", threads=1,
-            method="statevector", noise_model=None, backend_options=None,
+            method="statevector", device="CPU", noise_model=None, backend_options=None,
             runtime_parameter_bind_enable=True, zero_threshold=1e-10,
         )
 
@@ -153,19 +156,44 @@ class RustBackend(BackendV2):
         return self._targets[key]
 
     def __enter__(self):
-        if self._runner is not None:
+        if self._runner_lock is not None:
             raise RuntimeError("RustBackend is already active")
-        self._runner = RustRunner(binary=self._binary, hex_counts=True).__enter__()
+        if self.options.device == "CPU":
+            self._runner = RustRunner(binary=self._binary, hex_counts=True).__enter__()
         self._runner_lock = Lock()
         return self
 
     def __exit__(self, *exc):
         with self._runner_lock:
             runner, self._runner = self._runner, None
+            metal, self._metal_runner = self._metal_runner, None
             self._runner_lock = None
-            return runner.__exit__(*exc)
+            stack = ExitStack()
+            if runner is not None:
+                stack.push(runner)
+            if metal is not None:
+                stack.push(metal)
+            return stack.__exit__(*exc)
 
-    def _execute(self, programs, extra_responses=0, packed_saves=(), unitary_pairs=()):
+    def _execute(self, programs, extra_responses=0, packed_saves=(), unitary_pairs=(), job=None, device="CPU"):
+        if device == "Metal":
+            if __package__:
+                from .qiskit_rust_metal import MetalRunner
+            else:
+                from qiskit_rust_metal import MetalRunner
+
+            lock = self._runner_lock
+            if lock is not None and job is None:
+                with lock:
+                    if lock is self._runner_lock:
+                        if self._metal_runner is None:
+                            self._metal_runner = MetalRunner().__enter__()
+                        return self._metal_runner.run_programs(programs)
+            with MetalRunner() as runner:
+                if job is not None:
+                    with job.worker(runner):
+                        return runner.run_programs(programs)
+                return runner.run_programs(programs)
         response_count = {"response_count": len(programs) + extra_responses} if extra_responses else {}
 
         def execute(runner):
@@ -176,18 +204,45 @@ class RustBackend(BackendV2):
                     query["kind"] = "binary_statevector"
             return runner.run_programs(programs, **response_count)
 
+        if job is not None:
+            with RustRunner(binary=self._binary, hex_counts=True) as runner, job.worker(runner):
+                return execute(runner)
         lock = self._runner_lock
         if lock is not None:
             # Primitives may run jobs on different Python threads. Each batch
             # must receive its complete response before the next is submitted.
             with lock:
-                if lock is self._runner_lock:
+                if lock is self._runner_lock and self._runner is not None:
                     return execute(self._runner)
         with RustRunner(binary=self._binary, hex_counts=True) as runner:
             return execute(runner)
 
     def run(self, run_input, parameter_binds=None, **run_options):
         """Run a circuit or a batch of circuits and return a completed Qiskit job."""
+        return self._run(run_input, parameter_binds, run_options, dict(self.options))
+
+    def run_async(self, run_input, parameter_binds=None, *, timeout=None, **run_options):
+        """Submit to a dedicated worker, with optional execution timeout and cancellation."""
+        if __package__:
+            from .qiskit_rust_jobs import RustAsyncJob
+        else:
+            from qiskit_rust_jobs import RustAsyncJob
+
+        if timeout is not None and (not isfinite(timeout) or timeout <= 0):
+            raise ValueError("timeout must be positive and finite")
+        circuits = [run_input] if isinstance(run_input, QuantumCircuit) else list(run_input)
+        if not circuits or any(not isinstance(circuit, QuantumCircuit) for circuit in circuits):
+            raise ValueError("run_async requires one or more QuantumCircuit instances")
+        circuits = [circuit.copy() for circuit in circuits]
+        binds = deepcopy(parameter_binds)
+        options = dict(self.options)
+        run_options = dict(run_options)
+        return RustAsyncJob(
+            self, str(uuid4()),
+            lambda job: self._run(circuits, binds, run_options, options, job=job), timeout,
+        )
+
+    def _run(self, run_input, parameter_binds, run_options, options, *, job=None):
         started = perf_counter()
         circuits = [run_input] if isinstance(run_input, QuantumCircuit) else list(run_input)
         if not circuits or any(not isinstance(circuit, QuantumCircuit) for circuit in circuits):
@@ -195,7 +250,6 @@ class RustBackend(BackendV2):
         if self._width is not None and any(circuit.num_qubits > self._width for circuit in circuits):
             raise ValueError(f"circuit exceeds the backend width of {self._width} qubits")
 
-        options = dict(self.options)
         run_options = normalize_options(run_options)
         unknown = run_options.keys() - options.keys()
         if unknown:
@@ -205,6 +259,7 @@ class RustBackend(BackendV2):
                 **(options["backend_options"] or {}), **run_options["backend_options"],
             }
         options.update(run_options)
+        device = options.pop("device")
         zero_threshold = float(options.pop("zero_threshold"))
         if not isfinite(zero_threshold) or zero_threshold < 0:
             raise ValueError("zero_threshold must be finite and nonnegative")
@@ -233,7 +288,7 @@ class RustBackend(BackendV2):
                 (seed + 2113 * (len(experiments) + i)) % (1 << 64)
                 for i in range(num_rows)
             ]
-            if rows is not None and runtime_parameter_bind and (
+            if rows is not None and device == "CPU" and runtime_parameter_bind and (
                 prepared := prepared_request(circuit, rows, seeds, options)
             ) is not None:
                 programs.append(prepared)
@@ -241,25 +296,26 @@ class RustBackend(BackendV2):
                 continue
             bound = (circuit,) if rows is None else (circuit.assign_parameters(row) for row in rows)
             for operation_circuit, job_seed in zip(bound, seeds):
-                program = to_program(operation_circuit, seed=job_seed, _deferred_pairs=unitary_pairs, **options)
+                deferred = unitary_pairs if device == "CPU" else None
+                program = to_program(operation_circuit, seed=job_seed, _deferred_pairs=deferred, **options)
                 omit_unused_shots(program)
                 programs.append(program)
                 experiments.append((operation_circuit, job_seed))
-        packed_saves = [query for program in programs for query in pack_statevector_saves(program)]
-        outputs = self._execute(programs, len(experiments) - len(programs), packed_saves, unitary_pairs)
+        packed_saves = [query for program in programs for query in pack_statevector_saves(program)] if device == "CPU" else []
+        outputs = self._execute(programs, len(experiments) - len(programs), packed_saves, unitary_pairs, job, device)
 
         results = [
             _experiment(circuit, output, options, job_seed, zero_threshold)
             for (circuit, job_seed), output in zip(experiments, outputs)
         ]
         success = all(result["success"] for result in results)
-        job_id = str(uuid4())
+        job_id = str(uuid4()) if job is None else job.job_id()
         result = Result.from_dict({
             "backend_name": self.name, "backend_version": self.backend_version,
             "job_id": job_id, "success": success, "results": results,
             "status": "COMPLETED" if success else "ERROR", "time_taken": perf_counter() - started,
         })
-        return _RustJob(self, job_id, result)
+        return _RustJob(self, job_id, result) if job is None else result
 
 
 def _experiment(circuit, output, options, seed, zero_threshold):
@@ -300,7 +356,7 @@ def _experiment(circuit, output, options, seed, zero_threshold):
         key: output[key] for key in (
             "execution_mode", "state_bytes", "compilation_seconds", "execution_seconds",
             "precision", "threads", "trajectory", "prepared_parameter_bind", "kernel_backend",
-            "qblas_wide_blocks",
+            "qblas_wide_blocks", "device", "gpu_seconds",
         ) if key in output
     })
     metadata["selected_method"] = requested_method

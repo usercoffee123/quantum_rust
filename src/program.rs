@@ -76,6 +76,9 @@ pub struct Program {
     pub num_qubits: usize,
     #[serde(default)]
     pub num_clbits: usize,
+    /// Internal classical storage beyond the visible output register.
+    #[serde(default)]
+    pub num_scratch_bits: usize,
     pub instructions: Vec<Instruction>,
     #[serde(default)]
     pub initial_state: InitialState,
@@ -157,6 +160,12 @@ pub enum Instruction {
     Reset {
         qubit: usize,
     },
+    Store {
+        bits: Vec<usize>,
+        value: ClassicalExpr,
+        #[serde(default)]
+        index: Option<ClassicalExpr>,
+    },
     Initialize {
         targets: Vec<usize>,
         state: InitialState,
@@ -200,9 +209,24 @@ pub enum Instruction {
         #[serde(default)]
         phase: f64,
     },
+    For {
+        iterations: Vec<LoopBody>,
+    },
+    Break,
+    Continue,
     Save {
         label: String,
         query: Query,
+    },
+    SaveSampled {
+        label: String,
+        query: Query,
+        #[serde(default)]
+        conditional: bool,
+        #[serde(default)]
+        per_shot: bool,
+        #[serde(default)]
+        average: bool,
     },
     SaveEstimate {
         label: String,
@@ -211,6 +235,14 @@ pub enum Instruction {
     Channel {
         channel: Channel,
     },
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoopBody {
+    pub instructions: Vec<Instruction>,
+    #[serde(default)]
+    pub phase: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -246,6 +278,7 @@ enum Step<'a> {
     Gates(CompiledCircuit),
     Measure(Measurement),
     Reset(usize),
+    Store(&'a [usize], &'a ClassicalExpr, Option<&'a ClassicalExpr>),
     Initialize(&'a [usize], &'a InitialState),
     If {
         condition: Condition<'a>,
@@ -256,9 +289,91 @@ enum Step<'a> {
         condition: &'a ClassicalExpr,
         branch: Branch<'a>,
     },
-    Save(&'a str, &'a Query),
+    For(Vec<Branch<'a>>),
+    Break,
+    Continue,
+    Save(Snapshot<'a>),
     Estimate(usize, Observable),
     Channel(&'a Channel),
+}
+
+struct Snapshot<'a> {
+    label: &'a str,
+    query: &'a Query,
+    conditional: bool,
+    per_shot: bool,
+    average: bool,
+}
+
+type SnapshotMeans = BTreeMap<(String, String), (usize, usize)>;
+
+impl Snapshot<'_> {
+    fn record<A: Amplitude>(
+        &self,
+        snapshots: &mut BTreeMap<String, ResultValue>,
+        word: &ClassicalWord,
+        width: usize,
+        state: &TypedStateVector<A>,
+        budget: &mut Budget,
+        means: &mut SnapshotMeans,
+    ) -> Result<(), SimError> {
+        let mut key = self.label.to_owned();
+        let destination = if self.conditional {
+            let mut visible = word.clone();
+            visible.truncate(width);
+            key = visible.hex();
+            if !snapshots.contains_key(self.label) {
+                budget.take(self.label.len().saturating_add(64))?;
+            }
+            let grouped = snapshots
+                .entry(self.label.to_owned())
+                .or_insert_with(|| ResultValue::Conditional(BTreeMap::new()));
+            let ResultValue::Conditional(grouped) = grouped else {
+                return Err(error("snapshot label was used with a different mode"));
+            };
+            grouped
+        } else {
+            snapshots
+        };
+        if self.per_shot {
+            budget.take(key.len().saturating_add(64))?;
+            append_sample(destination, &key, self.query.evaluate(state, budget)?)?;
+        } else {
+            let entry = means
+                .entry((self.label.to_owned(), key.clone()))
+                .or_default();
+            if let Some(value) = destination.get_mut(&key) {
+                let sample = self.query.evaluate(state, &mut Budget::new(entry.1))?;
+                if self.average {
+                    entry.0 += 1;
+                    value.update_mean(sample, entry.0)?;
+                } else {
+                    *value = sample;
+                }
+            } else {
+                budget.take(key.len().saturating_add(64))?;
+                let before = budget.remaining();
+                destination.insert(key, self.query.evaluate(state, budget)?);
+                *entry = (1, before - budget.remaining());
+            }
+        }
+        Ok(())
+    }
+}
+
+fn append_sample(
+    values: &mut BTreeMap<String, ResultValue>,
+    label: &str,
+    value: ResultValue,
+) -> Result<(), SimError> {
+    let samples = values
+        .entry(label.to_owned())
+        .or_insert_with(|| ResultValue::Samples(Vec::new()));
+    let ResultValue::Samples(samples) = samples else {
+        return Err(error("snapshot label was used with a different mode"));
+    };
+    samples.push(value);
+    Ok(())
 }
 
 struct Branch<'a> {
@@ -271,6 +386,7 @@ struct Plan<'a> {
     terminal: Vec<Measurement>,
     dynamic: bool,
     has_loop: bool,
+    has_sampled_snapshots: bool,
     max_loop_iterations: usize,
     counts: bool,
     hex_counts: bool,
@@ -310,6 +426,7 @@ struct PlanCompiler<'a> {
     labels: BTreeSet<&'a str>,
     counts: bool,
     has_snapshots: bool,
+    has_sampled_snapshots: bool,
     has_loop: bool,
     dynamic: bool,
     positioned_estimates: Vec<&'a str>,
@@ -343,6 +460,7 @@ impl<'a> PlanCompiler<'a> {
         program: &'a Program,
         instructions: &'a [Instruction],
         depth: usize,
+        in_loop: bool,
     ) -> Result<Vec<Step<'a>>, SimError> {
         let mut body = Vec::new();
         let mut pending = Vec::new();
@@ -367,6 +485,24 @@ impl<'a> PlanCompiler<'a> {
                     program.validate_qubit(*qubit)?;
                     self.dynamic = true;
                     Step::Reset(*qubit)
+                }
+                Instruction::Store { bits, value, index } => {
+                    let width = program.classical_width();
+                    if bits.is_empty()
+                        || (index.is_none() && bits.len() > 64)
+                        || bits.iter().any(|&bit| bit >= width)
+                        || bits.iter().collect::<BTreeSet<_>>().len() != bits.len()
+                    {
+                        return Err(error(
+                            "store needs distinct destinations inside classical storage",
+                        ));
+                    }
+                    value.validate(width)?;
+                    if let Some(index) = index {
+                        index.validate(width)?;
+                    }
+                    self.dynamic = true;
+                    Step::Store(bits, value, index.as_ref())
                 }
                 Instruction::Initialize { targets, state } => {
                     initialize::validate(program, targets, state)?;
@@ -422,11 +558,21 @@ impl<'a> PlanCompiler<'a> {
                             value: *value,
                         },
                         yes: Branch {
-                            body: self.compile_body(program, then_instructions, depth + 1)?,
+                            body: self.compile_body(
+                                program,
+                                then_instructions,
+                                depth + 1,
+                                in_loop,
+                            )?,
                             phase: *then_phase,
                         },
                         no: Branch {
-                            body: self.compile_body(program, else_instructions, depth + 1)?,
+                            body: self.compile_body(
+                                program,
+                                else_instructions,
+                                depth + 1,
+                                in_loop,
+                            )?,
                             phase: *else_phase,
                         },
                     }
@@ -439,15 +585,25 @@ impl<'a> PlanCompiler<'a> {
                     else_phase,
                 } => {
                     self.conditional(depth, [*then_phase, *else_phase])?;
-                    condition.validate(program.num_clbits)?;
+                    condition.validate(program.classical_width())?;
                     Step::If {
                         condition: Condition::Expression(condition),
                         yes: Branch {
-                            body: self.compile_body(program, then_instructions, depth + 1)?,
+                            body: self.compile_body(
+                                program,
+                                then_instructions,
+                                depth + 1,
+                                in_loop,
+                            )?,
                             phase: *then_phase,
                         },
                         no: Branch {
-                            body: self.compile_body(program, else_instructions, depth + 1)?,
+                            body: self.compile_body(
+                                program,
+                                else_instructions,
+                                depth + 1,
+                                in_loop,
+                            )?,
                             phase: *else_phase,
                         },
                     }
@@ -458,26 +614,98 @@ impl<'a> PlanCompiler<'a> {
                     phase,
                 } => {
                     self.conditional(depth, [*phase, 0.])?;
-                    condition.validate(program.num_clbits)?;
+                    condition.validate(program.classical_width())?;
                     self.has_loop = true;
                     Step::While {
                         condition,
                         branch: Branch {
-                            body: self.compile_body(program, instructions, depth + 1)?,
+                            body: self.compile_body(program, instructions, depth + 1, true)?,
                             phase: *phase,
                         },
                     }
                 }
+                Instruction::For { iterations } => {
+                    self.conditional(depth, [0.; 2])?;
+                    if iterations.len() > program.max_loop_iterations {
+                        return Err(error("for loop exceeds max_loop_iterations"));
+                    }
+                    self.has_loop = true;
+                    Step::For(
+                        iterations
+                            .iter()
+                            .map(|iteration| {
+                                if !iteration.phase.is_finite() {
+                                    return Err(error("loop phase must be finite"));
+                                }
+                                Ok(Branch {
+                                    body: self.compile_body(
+                                        program,
+                                        &iteration.instructions,
+                                        depth + 1,
+                                        true,
+                                    )?,
+                                    phase: iteration.phase,
+                                })
+                            })
+                            .collect::<Result<_, SimError>>()?,
+                    )
+                }
+                Instruction::Break | Instruction::Continue => {
+                    if !in_loop {
+                        return Err(error("break and continue require an enclosing loop"));
+                    }
+                    if matches!(instruction, Instruction::Break) {
+                        Step::Break
+                    } else {
+                        Step::Continue
+                    }
+                }
                 Instruction::Save { label, query } => {
-                    if depth != 0 {
+                    self.register_label(label)?;
+                    query.validate(program.num_qubits)?;
+                    if matches!(query, Query::StatevectorFile { .. }) {
+                        return Err(error("file output requires a final result query"));
+                    }
+                    self.has_snapshots = true;
+                    Step::Save(Snapshot {
+                        label,
+                        query,
+                        conditional: false,
+                        per_shot: false,
+                        average: false,
+                    })
+                }
+                Instruction::SaveSampled {
+                    label,
+                    query,
+                    conditional,
+                    per_shot,
+                    average,
+                } => {
+                    if !conditional && !per_shot && !average {
                         return Err(error(
-                            "snapshots inside conditional branches are not supported",
+                            "sampled snapshots require conditional, per-shot, or average output",
                         ));
+                    }
+                    if *average && (*per_shot || !query.supports_average()) {
+                        return Err(error("snapshot query does not support this average mode"));
+                    }
+                    if matches!(
+                        query,
+                        Query::BinaryStatevector | Query::StatevectorFile { .. }
+                    ) {
+                        return Err(error("sampled snapshots require an in-memory JSON result"));
                     }
                     self.register_label(label)?;
                     query.validate(program.num_qubits)?;
-                    self.has_snapshots = true;
-                    Step::Save(label, query)
+                    self.has_sampled_snapshots = true;
+                    Step::Save(Snapshot {
+                        label,
+                        query,
+                        conditional: *conditional,
+                        per_shot: *per_shot,
+                        average: *average,
+                    })
                 }
                 Instruction::SaveEstimate { label, terms } => {
                     if depth != 0 {
@@ -526,6 +754,7 @@ impl Program {
             method: SimulationMethod::default(),
             num_qubits,
             num_clbits,
+            num_scratch_bits: 0,
             instructions,
             initial_state: InitialState::default(),
             global_phase: 0.,
@@ -561,7 +790,9 @@ impl Program {
     fn outcome_queries(&self) -> impl Iterator<Item = &Query> {
         self.results.iter().map(|request| &request.query).chain(
             self.instructions.iter().filter_map(|instruction| {
-                if let Instruction::Save { query, .. } = instruction {
+                if let Instruction::Save { query, .. } | Instruction::SaveSampled { query, .. } =
+                    instruction
+                {
                     Some(query)
                 } else {
                     None
@@ -683,7 +914,16 @@ impl Program {
             return Err(error("shots must be positive"));
         }
         let mut compiler = PlanCompiler::default();
-        let body = compiler.compile_body(self, &self.instructions[..tail_start], 0)?;
+        self.num_clbits
+            .checked_add(self.num_scratch_bits)
+            .ok_or_else(|| error("classical storage width overflows address space"))?;
+        if ClassicalWord::upper_bytes(self.classical_width())
+            .saturating_sub(ClassicalWord::upper_bytes(self.num_clbits))
+            > self.workspace_limit_bytes
+        {
+            return Err(error("classical scratch exceeds workspace_limit_bytes"));
+        }
+        let body = compiler.compile_body(self, &self.instructions[..tail_start], 0, false)?;
         let mut terminal = Vec::new();
         for instruction in &self.instructions[tail_start..] {
             let Instruction::Measure { qubit, bit } = instruction else {
@@ -710,7 +950,7 @@ impl Program {
             ));
         }
         if dynamic && self.shots.unwrap() > 1 {
-            if !counts && !estimates_requested {
+            if !counts && !estimates_requested && !compiler.has_sampled_snapshots {
                 return Err(error(
                     "multiple dynamic shots require at least one measurement or estimate",
                 ));
@@ -736,6 +976,7 @@ impl Program {
             terminal,
             dynamic,
             has_loop: compiler.has_loop,
+            has_sampled_snapshots: compiler.has_sampled_snapshots,
             max_loop_iterations: self.max_loop_iterations,
             counts,
             hex_counts: false,
@@ -751,6 +992,10 @@ impl Program {
             return Err(error("qubit outside register"));
         }
         Ok(())
+    }
+
+    fn classical_width(&self) -> usize {
+        self.num_clbits.saturating_add(self.num_scratch_bits)
     }
 
     fn validate_bit(&self, bit: usize) -> Result<(), SimError> {
@@ -825,6 +1070,7 @@ impl Program {
             .with_parallel_threshold(self.parallel_threshold)
             .with_kernel_backend(self.kernel_backend);
         let mut snapshots = BTreeMap::new();
+        let mut snapshot_means = SnapshotMeans::new();
         let mut trajectory = schedule
             .as_ref()
             .filter(|_| plan.dynamic)
@@ -895,7 +1141,13 @@ impl Program {
                     stats.push(value)?;
                 }
                 if plan.dynamic && plan.counts {
-                    shot_results.record(shot, word, budget)?;
+                    if self.num_scratch_bits == 0 {
+                        shot_results.record(shot, word, budget)?;
+                    } else {
+                        let mut visible = word.clone();
+                        visible.truncate(self.num_clbits);
+                        shot_results.record(shot, &visible, budget)?;
+                    }
                 }
                 Ok(())
             };
@@ -925,11 +1177,15 @@ impl Program {
                             &mut state,
                             shot,
                             &mut values,
-                            |label, query, state| {
-                                budget.take(label.len() + 64)?;
-                                snapshots
-                                    .insert(label.to_owned(), query.evaluate(state, &mut budget)?);
-                                Ok(())
+                            |snapshot, word, state| {
+                                snapshot.record(
+                                    &mut snapshots,
+                                    word,
+                                    self.num_clbits,
+                                    state,
+                                    &mut budget,
+                                    &mut snapshot_means,
+                                )
                             },
                         )?;
                         accumulate(shot, &word, &values, &mut budget)?;

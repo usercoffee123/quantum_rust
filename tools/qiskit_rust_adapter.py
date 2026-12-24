@@ -3,30 +3,33 @@
 
 import argparse
 from base64 import b64encode
+from contextlib import ExitStack
 import json
 import math
+import os
 from functools import cached_property
 from itertools import islice
 from operator import index as integer_index
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
 if __package__:
-    from .qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
+    from .qiskit_rust_classical import allocate_variables, has_loop_exit, loop_parameters, lower_expression, lower_store, lower_switch
     from .qiskit_rust_options import (
         DEFAULT_SHOTS, KERNEL_BACKENDS, LEGACY_BLAS_BACKENDS, PRECISIONS,
-        normalize_backend_options, validate_method,
+        normalize_backend_options, statevector_bytes, validate_method,
     )
     from .qiskit_rust_runner import DEFAULT_BINARY
-    from .qiskit_rust_saves import SAVE_NAMES, save_query
+    from .qiskit_rust_saves import SAVE_NAMES, save_operations, save_query
 else:
-    from qiskit_rust_classical import loop_parameters, lower_expression, lower_switch
+    from qiskit_rust_classical import allocate_variables, has_loop_exit, loop_parameters, lower_expression, lower_store, lower_switch
     from qiskit_rust_options import (
         DEFAULT_SHOTS, KERNEL_BACKENDS, LEGACY_BLAS_BACKENDS, PRECISIONS,
-        normalize_backend_options, validate_method,
+        normalize_backend_options, statevector_bytes, validate_method,
     )
     from qiskit_rust_runner import DEFAULT_BINARY
-    from qiskit_rust_saves import SAVE_NAMES, save_query
+    from qiskit_rust_saves import SAVE_NAMES, save_operations, save_query
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -218,9 +221,11 @@ class _Lower:
         return {"kind": "basis", "index": physical_index}
 
     def lower(self, circuit, wires, bits, *, gates_only=False, basis_only=False, start=0,
-              allow_saves=False):
+              allow_saves=False, branch=False):
+        from qiskit.circuit import BreakLoopOp, ContinueLoopOp, ControlFlowOp, Store
         from qiskit.exceptions import QiskitError
 
+        self.classical_end = allocate_variables(circuit, self.variables, self.classical_end)
         phase = circuit.global_phase
         phase = (
             0.0 if self.angle_expressions is not None and getattr(phase, "parameters", ())
@@ -229,11 +234,20 @@ class _Lower:
         if not math.isfinite(phase):
             raise UnsupportedInstruction("circuit global phase must be finite")
         result = []
-        complex_saved = False
+        complex_saved = has_loop_exit(circuit)
+        if branch and phase and any(op.name in _COMPLEX_SAVES for op in save_operations(circuit)):
+            scalar = complex(math.cos(phase), math.sin(phase))
+            result.append({"op": "gate", "gate": self.matrix_gate(
+                0, ((scalar, 0), (0, scalar)),
+            )})
+            phase = 0.0
         for index, item in enumerate(islice(circuit.data, start, None), start):
             op = item.operation
             qargs = [wires[circuit.find_bit(q).index] for q in item.qubits]
             cargs = [bits[circuit.find_bit(c).index] for c in item.clbits]
+            complex_saved |= isinstance(op, ControlFlowOp) and any(
+                save.name in _COMPLEX_SAVES for block in op.blocks for save in save_operations(block)
+            )
             try:
                 extra_phase = 0.0
                 noop = isinstance(op, self.noops)
@@ -313,6 +327,10 @@ class _Lower:
                     channel = None
                 elif not gates_only and isinstance(op, self.reset_type):
                     result.append({"op": "reset", "qubit": qargs[0]})
+                elif not gates_only and isinstance(op, Store):
+                    result.append(lower_store(circuit, bits, op, self.variables))
+                elif not gates_only and isinstance(op, (BreakLoopOp, ContinueLoopOp)):
+                    result.append({"op": "break" if isinstance(op, BreakLoopOp) else "continue"})
                 elif not gates_only and isinstance(op, self.delay_type):
                     if self.noise is not None:
                         if channel is not None:
@@ -321,23 +339,37 @@ class _Lower:
                         result.extend({"op": "channel", "channel": error}
                                       for error in self.noise.delay_channels(op, qargs))
                 elif allow_saves and op.name in SAVE_NAMES:
-                    query = save_query(op, qargs, len(wires))
-                    result.append({"op": "save", "label": op.label, "query": query})
+                    query = save_query(op, qargs, self.num_qubits)
+                    save = {"op": "save", "label": op.label, "query": query}
+                    if op._subtype in ("list", "c_single", "c_list", "average", "c_average"):
+                        save.update(op="save_sampled", conditional=op._subtype.startswith("c_"),
+                                    per_shot=op._subtype.endswith("list"), average=op._subtype.endswith("average"))
+                    result.append(save)
                     complex_saved |= op.name in _COMPLEX_SAVES
                 elif allow_saves and op.name == "save_expval":
                     from qiskit_aer.library import SaveExpectationValue
 
-                    if not isinstance(op, SaveExpectationValue) or op._subtype != "average":
-                        raise UnsupportedInstruction("expected an unconditional average Pauli save")
+                    if not isinstance(op, SaveExpectationValue) or op._subtype not in (
+                        "average", "c_average", "list", "c_list",
+                    ):
+                        raise UnsupportedInstruction("unsupported Pauli save subtype")
                     terms = []
                     for local, (real, imag) in op.params:
                         if imag != 0:
                             raise UnsupportedInstruction("Pauli save weights must be real")
-                        label = ["I"] * len(wires)
+                        label = ["I"] * self.num_qubits
                         for wire, factor in zip(qargs, reversed(local)):
-                            label[len(wires) - 1 - wire] = factor
+                            label[self.num_qubits - 1 - wire] = factor
                         terms.append({"pauli": "".join(label), "weight": float(real)})
-                    result.append({"op": "save_estimate", "label": op.label, "terms": terms})
+                    if op._subtype == "average" and not branch:
+                        result.append({"op": "save_estimate", "label": op.label, "terms": terms})
+                    else:
+                        result.append({
+                            "op": "save_sampled", "label": op.label,
+                            "query": {"kind": "expectation", "terms": terms},
+                            "conditional": op._subtype.startswith("c_"),
+                            "per_shot": op._subtype.endswith("list"), "average": op._subtype.endswith("average"),
+                        })
                 elif not gates_only and isinstance(op, self.if_type):
                     if isinstance(op.condition, tuple):
                         mask, value = self.condition(circuit, bits, op.condition)
@@ -347,31 +379,41 @@ class _Lower:
                         candidate = {"op": "if_else", "mask": mask, "value": value}
                     else:
                         candidate = {"op": "if_expr",
-                                     "condition": lower_expression(circuit, bits, op.condition)}
-                    for branch, block in zip(("then", "else"), op.blocks):
-                        instructions, branch_phase = self.lower(block, qargs, cargs)
-                        candidate[f"{branch}_instructions"] = instructions
-                        candidate[f"{branch}_phase"] = branch_phase
+                                     "condition": lower_expression(circuit, bits, op.condition, self.variables)}
+                    for arm, block in zip(("then", "else"), op.blocks):
+                        instructions, branch_phase = self.lower(block, qargs, cargs, allow_saves=allow_saves, branch=True)
+                        candidate[f"{arm}_instructions"] = instructions
+                        candidate[f"{arm}_phase"] = branch_phase
                     result.append(candidate)
                 elif not gates_only and isinstance(op, self.switch_type):
                     instructions, block_phase = lower_switch(
-                        circuit, bits, op, lambda block: self.lower(block, qargs, cargs),
+                        circuit, bits, op,
+                        lambda block: self.lower(block, qargs, cargs, allow_saves=allow_saves, branch=True),
+                        self.variables,
                     )
                     result.extend(instructions)
                     extra_phase = block_phase
                 elif not gates_only and isinstance(op, self.for_type):
                     values, parameter, block = op.params
+                    with_exit = has_loop_exit(block)
+                    iterations = []
                     for value in values:
                         bound = block
                         if parameter is not None and parameter in block.parameters:
                             bound = block.assign_parameters({parameter: value})
-                        instructions, block_phase = self.lower(bound, qargs, cargs)
-                        result.extend(instructions)
-                        extra_phase += block_phase
+                        instructions, block_phase = self.lower(bound, qargs, cargs, allow_saves=allow_saves, branch=True)
+                        if with_exit:
+                            iterations.append({"instructions": instructions, "phase": block_phase})
+                        else:
+                            result.extend(instructions)
+                            extra_phase += block_phase
+                    if iterations:
+                        result.append({"op": "for", "iterations": iterations})
                 elif not gates_only and isinstance(op, self.while_type):
-                    instructions, block_phase = self.lower(op.blocks[0], qargs, cargs)
+                    instructions, block_phase = self.lower(op.blocks[0], qargs, cargs,
+                                                           allow_saves=allow_saves, branch=True)
                     result.append({
-                        "op": "while", "condition": lower_expression(circuit, bits, op.condition),
+                        "op": "while", "condition": lower_expression(circuit, bits, op.condition, self.variables),
                         "instructions": instructions, "phase": block_phase,
                     })
                 elif (not basis_only and not cargs
@@ -426,6 +468,9 @@ def _measured_wires(instructions):
             yield from _measured_wires(item.get("else_instructions", ()))
         elif item["op"] == "while":
             yield from _measured_wires(item["instructions"])
+        elif item["op"] == "for":
+            for iteration in item["iterations"]:
+                yield from _measured_wires(iteration["instructions"])
 
 
 def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", threads=1,
@@ -446,6 +491,9 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
     # Keep the previous decomposition when noise rules depend on gate names or arity.
     lower = _Lower(angle_expressions=_angle_expressions,
                    native_pairs=_native_pairs and noise_model is None, deferred_pairs=_deferred_pairs)
+    lower.variables = {}
+    lower.classical_end = circuit.num_clbits
+    lower.num_qubits = circuit.num_qubits
     if noise_model is not None:
         if __package__:
             from .qiskit_rust_noise import AerPauliNoise
@@ -478,6 +526,8 @@ def to_program(circuit, *, shots=None, memory=False, seed=0, precision="f64", th
         "threads": threads, "seed": seed, "results": list(results),
         "readout_errors": readout_errors,
     }
+    if lower.classical_end > circuit.num_clbits:
+        program["num_scratch_bits"] = lower.classical_end - circuit.num_clbits
     if correlated_readout:
         program["correlated_readout"] = correlated_readout
     if shots is not None:
@@ -572,11 +622,11 @@ def format_counts(circuit, counts):
     return counts if labels is None else {labels[bits]: count for bits, count in counts.items()}
 
 
-def run_program(program, *, binary=DEFAULT_BINARY):
+def run_program(program, *, binary=DEFAULT_BINARY, timeout=None, worker_args=()):
     """Run one versioned request with the existing JSON-lines executable."""
     done = subprocess.run(
-        [str(binary)], input=json.dumps(program, allow_nan=False) + "\n",
-        capture_output=True, text=True, check=False,
+        [str(binary), *map(str, worker_args)], input=json.dumps(program, allow_nan=False) + "\n",
+        capture_output=True, text=True, check=False, timeout=timeout,
     )
     if not done.stdout.strip():
         raise RuntimeError(done.stderr.strip() or "Rust simulator returned no result")
@@ -586,9 +636,9 @@ def run_program(program, *, binary=DEFAULT_BINARY):
     return result
 
 
-def simulate(circuit, *, binary=DEFAULT_BINARY, gate_errors=None, **options):
+def simulate(circuit, *, binary=DEFAULT_BINARY, gate_errors=None, timeout=None, **options):
     """Run a Qiskit circuit and return Rust results with Qiskit-style count groups."""
-    return _simulate(circuit, lambda program: run_program(program, binary=binary),
+    return _simulate(circuit, lambda program: run_program(program, binary=binary, timeout=timeout),
                      gate_errors=gate_errors, **options)
 
 
@@ -608,7 +658,9 @@ def _simulate(circuit, execute, *, gate_errors=None, **options):
     return result
 
 
-def main():
+def main(argv=None):
+    from qiskit.exceptions import QiskitError
+
     parser = argparse.ArgumentParser(description="Simulate an OpenQASM circuit with the Rust backend.")
     parser.add_argument("circuit", type=Path, help="OpenQASM circuit")
     parser.add_argument("--qasm-version", type=int, choices=(2, 3), default=2)
@@ -617,32 +669,116 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--precision", choices=PRECISIONS, default="f64")
+    parser.add_argument("--device", choices=("CPU", "Metal"), default="CPU")
     parser.add_argument("--method", choices=("statevector",), default="statevector")
     parser.add_argument("--blas-backend", choices=LEGACY_BLAS_BACKENDS, help=argparse.SUPPRESS)
     parser.add_argument("--kernel-backend", choices=KERNEL_BACKENDS)
-    parser.add_argument("--statevector", action="store_true", help="return the final statevector")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--statevector", action="store_true", help="return the final statevector as JSON")
+    output.add_argument("--amplitudes", type=int, nargs="+", metavar="INDEX", help="return selected amplitudes in order")
+    output.add_argument("--statevector-output", type=Path, metavar="FILE",
+                        help="write the final state as interleaved complex float64, little-endian")
+    parser.add_argument("--memory-limit-mib", type=int, default=256, help="state allocation budget (default: 256)")
+    parser.add_argument("--workspace-limit-mib", type=int, default=32, help="scratch allocation budget (default: 32)")
+    parser.add_argument("--result-limit-mib", type=int, default=64, help="result size budget (default: 64)")
+    parser.add_argument("--estimate-memory", action="store_true", help="print declared-width storage estimates")
+    parser.add_argument("--timeout", type=float, metavar="SECONDS", help="limit native execution time")
     parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if min(args.memory_limit_mib, args.workspace_limit_mib, args.result_limit_mib) < 0:
+        parser.error("memory budgets must be nonnegative")
+    if args.timeout is not None and (not math.isfinite(args.timeout) or args.timeout <= 0):
+        parser.error("--timeout must be positive and finite")
     if args.qasm_version == 3:
         from qiskit import qasm3 as qasm
     else:
         from qiskit import qasm2 as qasm
 
     def execute(program):
-        if args.shots is None and next(_measured_wires(program["instructions"]), None) is not None:
-            program["shots"] = DEFAULT_SHOTS
-        return run_program(program, binary=args.binary)
+        if args.shots is None:
+            instructions = program["instructions"]
+            if next(_measured_wires(instructions), None) is not None:
+                program["shots"] = DEFAULT_SHOTS
+            elif any(step["op"] not in ("gate", "save", "save_sampled") for step in instructions):
+                program["shots"] = 1
+        if args.device == "Metal":
+            if __package__:
+                from .qiskit_rust_metal import SHADER, build_worker, prepare
+            else:
+                from qiskit_rust_metal import SHADER, build_worker, prepare
 
-    results = [{"label": "final", "query": {"kind": "statevector"}}] if args.statevector else []
+            request, restore = prepare(program)
+            from time import perf_counter
+
+            binary = build_worker()
+            start = perf_counter()
+            result = run_program(request, binary=binary, worker_args=(SHADER,), timeout=args.timeout)
+            return restore(result, perf_counter() - start)
+        return run_program(program, binary=args.binary, timeout=args.timeout)
+
+    query = None
+    if args.statevector:
+        query = {"kind": "statevector"}
+    elif args.amplitudes is not None:
+        query = {"kind": "amplitudes", "indices": args.amplitudes}
+    elif args.statevector_output is not None:
+        query = {"kind": "statevector_file", "path": str(args.statevector_output)}
+    results = [{"label": "final", "query": query}] if query else []
     executor_options = {
         name: getattr(args, name) for name in ("blas_backend", "kernel_backend")
         if getattr(args, name) is not None
     }
-    print(json.dumps(_simulate(
-        qasm.load(str(args.circuit)), execute, shots=args.shots, memory=args.memory,
-        seed=args.seed, threads=args.threads, precision=args.precision, method=args.method,
-        results=results, **executor_options,
-    ), indent=2))
+    budgets = {
+        "memory_limit_bytes": args.memory_limit_mib << 20,
+        "workspace_limit_bytes": args.workspace_limit_mib << 20,
+        "result_limit_bytes": args.result_limit_mib << 20,
+    }
+    try:
+        circuit = qasm.load(str(args.circuit))
+        width = circuit.num_qubits
+        state_size = statevector_bytes(width, args.precision)
+        if args.amplitudes is not None and any(not 0 <= i < 1 << width for i in args.amplitudes):
+            parser.error("amplitude index outside state")
+        output_size = 0
+        if args.statevector:
+            output_size = 96 << width
+        elif args.statevector_output is not None:
+            output_size = 16 << width
+        elif args.amplitudes is not None:
+            output_size = 96 * len(args.amplitudes)
+        if query:
+            output_size += len(results[0]["label"]) + 64
+        if args.estimate_memory:
+            print(json.dumps(dict(num_qubits=width, precision=args.precision, dense_state_bytes=state_size,
+                                  final_query_budget_bytes=output_size, **budgets), indent=2))
+            return
+        if query and state_size > budgets["memory_limit_bytes"]:
+            parser.error(f"the state needs {state_size} bytes. Increase --memory-limit-mib")
+        if output_size > budgets["result_limit_bytes"]:
+            parser.error(f"the final query needs {output_size} result-budget bytes. Increase --result-limit-mib")
+        with ExitStack() as stack:
+            if args.statevector_output is not None:
+                target = args.statevector_output
+                if target.exists() or target.is_symlink():
+                    parser.error("--statevector-output requires a new file")
+                temporary = Path(stack.enter_context(TemporaryDirectory(prefix=".statevector-", dir=target.parent)))
+                staging = temporary / "state.bin"
+                query["path"] = str(staging)
+            result = _simulate(
+                circuit, execute, shots=args.shots, memory=args.memory, seed=args.seed,
+                threads=args.threads, precision=args.precision, method=args.method, results=results,
+                **budgets, **executor_options,
+            )
+            if args.statevector_output is not None:
+                os.link(staging, target)
+                result["results"]["final"]["path"] = str(target)
+    except subprocess.TimeoutExpired:
+        parser.exit(1, f"qiskit-rust: simulation exceeded {args.timeout:g} seconds\n")
+    except subprocess.CalledProcessError as exc:
+        parser.exit(1, f"qiskit-rust: worker build failed. {exc.stderr or exc}\n")
+    except (OSError, ValueError, RuntimeError, QiskitError) as exc:
+        parser.exit(1, f"qiskit-rust: {exc}\n")
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

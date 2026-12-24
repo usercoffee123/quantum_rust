@@ -2,6 +2,11 @@ use super::measurement::Sum;
 use crate::{Amplitude, Complex64, SimError, TypedStateVector, error};
 use base64::{Engine, encoded_len, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
+use std::{
+    fs::OpenOptions,
+    io::{BufWriter, Write},
+    path::PathBuf,
+};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -16,6 +21,9 @@ pub enum Query {
     Statevector,
     PackedStatevector,
     BinaryStatevector,
+    StatevectorFile {
+        path: PathBuf,
+    },
     DensityMatrix {
         #[serde(default)]
         qubits: Option<Vec<usize>>,
@@ -118,8 +126,37 @@ pub enum ResultValue {
         #[serde(skip)]
         bytes: Vec<u8>,
     },
+    StatevectorFile {
+        path: PathBuf,
+        format: &'static str,
+        byte_length: usize,
+    },
+    Samples(Vec<ResultValue>),
+    Conditional(std::collections::BTreeMap<String, ResultValue>),
     Probabilities(Vec<f64>),
     Scalar(f64),
+}
+
+impl ResultValue {
+    pub(super) fn update_mean(&mut self, sample: Self, count: usize) -> Result<(), SimError> {
+        let update = |mean: &mut f64, value| *mean += (value - *mean) / count as f64;
+        match (self, sample) {
+            (Self::Scalar(mean), Self::Scalar(value)) => update(mean, value),
+            (Self::Probabilities(mean), Self::Probabilities(values)) => {
+                for (mean, value) in mean.iter_mut().zip(values) {
+                    update(mean, value);
+                }
+            }
+            (Self::DensityMatrix(mean), Self::DensityMatrix(values)) => {
+                for (mean, values) in mean.iter_mut().flatten().zip(values.into_iter().flatten()) {
+                    update(&mut mean[0], values[0]);
+                    update(&mut mean[1], values[1]);
+                }
+            }
+            _ => return Err(error("snapshot query does not support averaging")),
+        }
+        Ok(())
+    }
 }
 
 pub(super) struct Budget(usize);
@@ -143,6 +180,17 @@ impl Budget {
 }
 
 impl Query {
+    pub(super) fn supports_average(&self) -> bool {
+        matches!(
+            self,
+            Self::DensityMatrix { .. }
+                | Self::Probabilities { .. }
+                | Self::AmplitudesSquared { .. }
+                | Self::Expectation { .. }
+                | Self::NormSquared
+        )
+    }
+
     pub(super) fn is_density_matrix(&self) -> bool {
         matches!(self, Self::DensityMatrix { .. })
     }
@@ -211,6 +259,45 @@ impl Query {
                     encoding: "complex_f64_le",
                     byte_length,
                     bytes,
+                }
+            }
+            Self::StatevectorFile { path } => {
+                let byte_length = state
+                    .data
+                    .len()
+                    .checked_mul(16)
+                    .ok_or_else(|| error("statevector file size overflows address space"))?;
+                budget.take(byte_length)?;
+                let file = OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(path)
+                    .map_err(|err| {
+                        error(format!(
+                            "cannot create statevector file {}: {err}",
+                            path.display()
+                        ))
+                    })?;
+                let written = (|| -> std::io::Result<()> {
+                    let mut file = BufWriter::new(file);
+                    for &amplitude in &state.data {
+                        let z = amplitude.as_complex64();
+                        file.write_all(&z.re.to_le_bytes())?;
+                        file.write_all(&z.im.to_le_bytes())?;
+                    }
+                    file.flush()
+                })();
+                if let Err(err) = written {
+                    let _ = std::fs::remove_file(path);
+                    return Err(error(format!(
+                        "cannot write statevector file {}: {err}",
+                        path.display()
+                    )));
+                }
+                ResultValue::StatevectorFile {
+                    path: path.clone(),
+                    format: "complex-f64-le",
+                    byte_length,
                 }
             }
             Self::Amplitudes { indices } => {

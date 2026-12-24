@@ -36,10 +36,14 @@ jobs:
       - name: Run Python tests
         run: python -B -m unittest discover -s tools/tests -v
 
-  linux-wheel:
-    name: Linux wheel smoke test
-    runs-on: ubuntu-24.04
+  cpu-wheel:
+    name: CPU wheel (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15, windows-2022]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,11 +55,9 @@ jobs:
 
       - name: Build and verify the installed wheel
         run: |
-          source_dir="$PWD"
-          smoke_dir="$(mktemp -d)"
-          python -m pip wheel --no-deps --wheel-dir "$smoke_dir/wheels" .
-          python -m venv "$smoke_dir/venv"
-          cd "$smoke_dir"
-          venv/bin/python -m pip install -c "$source_dir/tools/requirements-rebuild.txt" wheels/qiskit_rust-*.whl
-          venv/bin/python -I "$source_dir/tools/smoke_installed_wheel.py"
-          venv/bin/qiskit-rust --help
+          python -m pip wheel --no-deps --wheel-dir dist .
+          python tools/smoke_installed_wheel.py --wheel-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpu-wheel-${{ matrix.runner }}
+          path: dist/*.whl

@@ -181,11 +181,11 @@ class AerFacingTests(unittest.TestCase):
             np.testing.assert_array_equal(np.flatnonzero(state), [index])
             self.assertEqual(state[index], 1)
 
-    def test_pershot_save_is_rejected(self):
+    def test_pershot_save_preserves_state(self):
         circuit = QuantumCircuit(1)
         circuit.save_statevector(pershot=True)
-        with self.assertRaisesRegex(UnsupportedInstruction, "result subtype"):
-            RustBackend(num_qubits=1).run(circuit)
+        state, = RustBackend(num_qubits=1).run(circuit).result().data()["statevector"]
+        np.testing.assert_array_equal(state.data, [1, 0])
 
     def test_parameter_binds_reuses_native_plan_and_preserves_batch_order(self):
         angle, phase = Parameter("angle"), Parameter("phase")

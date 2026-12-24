@@ -505,15 +505,18 @@ class QiskitRustAdapterTests(unittest.TestCase):
         self.assertEqual(legacy["instructions"][0]["op"], "if")
         self.assertEqual(adapter.run_program(with_noise)["counts"], {"0": 16})
 
-    def test_reject_unsupported_control_flow_by_position(self):
+    def test_break_inside_for_loop(self):
         from qiskit import QuantumCircuit
 
         qc = QuantumCircuit(1, 1)
         qc.h(0)
-        with qc.for_loop(range(1)):
+        with qc.for_loop(range(3)):
             qc.break_loop()
-        with self.assertRaisesRegex(adapter.UnsupportedInstruction, "instruction 1 .*for_loop.*break_loop"):
-            adapter.to_program(qc, shots=1)
+            qc.x(0)
+        qc.measure(0, 0)
+        program = adapter.to_program(qc, shots=32)
+        self.assertEqual(program["instructions"][1]["iterations"][0]["instructions"][0], {"op": "break"})
+        self.assertEqual(sum(adapter.run_program(program)["counts"].values()), 32)
 
     def test_qasm2_cli_defaults_to_shots_for_measurements(self):
         source = """OPENQASM 2.0;
