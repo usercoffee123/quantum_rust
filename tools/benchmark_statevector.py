@@ -605,19 +605,29 @@ def write_report(directory, report):
 def benchmark_parser(practitioner_command, default_preset="quick"):
     if practitioner_command:
         command = "three-minute" if default_preset == "three-minute" else "practitioner"
+        if command == "three-minute":
+            examples = """Run the comparison:
+  ./compare three-minute
+  ./compare three-minute --dry-run
+  ./compare three-minute --qubits 12 --threads 2 --trials 3
+
+Results go to benchmark-results/three-minute-<timestamp>/.
+Use --output DIR for a new or empty directory of your choosing."""
+        else:
+            examples = """Preview a custom run:
+  ./compare practitioner --circuits maxcut vqe --qubits 24 26 --layers 2 4 --dry-run
+  ./compare practitioner --qasm circuit.qasm --dry-run"""
         parser = argparse.ArgumentParser(
             prog=f"./compare {command}",
             description="Compare Rust, QBLAS SIMD, and Qiskit Aer on built-in or OpenQASM 3 circuits.",
             formatter_class=argparse.RawDescriptionHelpFormatter,
-            epilog="""Presets use FP32, seed 101, and all four built-in circuits. Explicit options override them.
+            epilog=f"""Presets use FP32, seed 101, and all four built-in circuits. Explicit options override them.
   smoke          12 qubits, layers 1 and 3, 2 threads, 3 trials
   quick          24 qubits, 2 layers, 4 threads, 3 trials
   sweep          24, 26, and 28 qubits, layers 4 and 12, 4 threads, 12 trials
   three-minute   26 qubits, layers 4/4/9/7 by circuit, 4 threads, 12 trials
 
-Preview a custom run:
-  ./compare practitioner --circuits maxcut vqe --qubits 24 26 --layers 2 4 --dry-run
-  ./compare practitioner --qasm circuit.qasm --dry-run""",
+{examples}""",
         )
         parser.set_defaults(practitioner=True, quick=False)
         parser.add_argument("--preset", choices=tuple(PRACTITIONER_PRESETS), default=default_preset,
@@ -730,8 +740,8 @@ def main(argv=None):
     suite = "practitioner" if args.practitioner else "statevector"
     prefix = "three-minute" if three_minute else suite
     directory = (args.output or ROOT / "benchmark-results" / f"{prefix}-{date}").resolve()
-    if directory.exists() and any(directory.iterdir()):
-        parser.error("output directory must be empty")
+    if directory.exists() and (not directory.is_dir() or any(directory.iterdir())):
+        parser.error("--output requires a new or empty directory")
     if args.binary is None:
         from compare_qiskit import binary as build_binary
         binary = build_binary().resolve()
@@ -817,4 +827,8 @@ if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "--worker":
         worker(Path(sys.argv[2]), Path(sys.argv[3]))
     else:
-        sys.exit(main())
+        try:
+            sys.exit(main())
+        except KeyboardInterrupt:
+            print("\nBenchmark stopped.", file=sys.stderr)
+            sys.exit(130)

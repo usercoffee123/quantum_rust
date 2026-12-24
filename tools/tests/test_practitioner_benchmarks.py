@@ -4,6 +4,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -88,6 +89,21 @@ class PractitionerWorkloadTests(unittest.TestCase):
 
 
 class PractitionerSuiteTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "requires the shell launcher")
+    def test_metal_launcher_rejects_linux_before_starting_python(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            uname = root / "uname"
+            uname.write_text("#!/bin/sh\nprintf '%s\\n' Linux\n")
+            uname.chmod(0o755)
+            env = dict(os.environ, PATH=f"{root}{os.pathsep}{os.environ['PATH']}",
+                       QISKIT_BENCH_PYTHON=str(root / "missing-python"))
+            result = subprocess.run([str(suite.ROOT / "compare"), "metal"],
+                                    env=env, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Metal requires macOS", result.stderr)
+        self.assertIn("./compare three-minute", result.stderr)
+
     def test_macos_swap_counter_uses_swapouts_in_native_page_sizes(self):
         stats = ("Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
                  "Pageouts: 22618.\n"

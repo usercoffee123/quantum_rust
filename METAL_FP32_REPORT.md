@@ -1,12 +1,84 @@
 # Metal FP32 statevector prototype on Apple M4
 
+## December 24, 2026 comparison with QBLAS SIMD
+
+Metal is a candidate for **FP32 MaxCut QAOA and dense random SU(4)** on this M4.
+QBLAS SIMD is faster on the measured Ising and hardware-efficient VQE circuits.
+
+| 26-qubit workload | Layers | Native Rust (s) | QBLAS SIMD (s) | Metal (s) | SIMD / Metal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| MaxCut QAOA | 4 | 2.180 | 2.153 | 1.700 | 1.26× |
+| Ising quench | 4 | 2.586 | 1.535 | 2.761 | 0.55× |
+| Hardware-efficient VQE | 9 | 1.817 | 1.599 | 1.933 | 0.83× |
+| Random SU(4) | 7 | 3.371 | 1.184 | 0.991 | 1.20× |
+
+These are median JSONL request times with one warmup and three rotated timed
+trials, four CPU threads, and 256 amplitude probes per request. SIMD / Metal
+is the median paired ratio. All four cases passed the probe checks and
+recorded zero new swap-outs. A 12-qubit check compared every amplitude against
+Qiskit FP64. CPU was faster at 12 qubits. MaxCut also favored Metal at 20 and
+24 qubits. Random SU(4) favored SIMD at 20 qubits and Metal at 24 and 26 qubits.
+
+Grouping consecutive RZZ gates into phase lookup tables for up to eight
+wires reduced 26-qubit MaxCut from 286 GPU dispatches to 158 and cut its
+Metal time from 3.07 s to 1.70 s. Ising improved from 4.08 s to 2.76 s and
+still favors SIMD. The Metal backend multiplies each dense SU(4) matrix
+against disjoint amplitude quads with the circuit's original wire order.
+
+The integration candidate is an opt-in executor for bound FP32 circuits
+with supported gates and small outputs. Keep one shared state buffer resident
+across the circuit and read the probes after the command buffer completes.
+Check available memory, the device buffer limit, and its recommended working
+set before selecting the GPU. One 26-qubit FP32 state occupies 512 MiB.
+[Apple shared resource storage](https://developer.apple.com/documentation/metal/mtlstoragemode/shared)
+· [Metal working-set limit](https://developer.apple.com/documentation/metal/mtldevice/recommendedmaxworkingsetsize)
+
+Run a single workload with the [Metal benchmark commands](BENCHMARKING.md#metal-fp32-prototype).
+
+## Wider states and deeper circuits
+
+Doubling the layer count at 26 qubits improved Metal's measured advantage on
+MaxCut and random SU(4). Increasing the width to 28 qubits kept the advantage
+on random SU(4). VQE and Ising still favored QBLAS SIMD.
+
+| Workload | Qubits | Layers | QBLAS SIMD (s) | Metal (s) | SIMD / Metal |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| MaxCut QAOA | 26 | 8 | 5.037 | 3.069 | 1.64× |
+| MaxCut QAOA | 27 | 4 | 4.982 | 3.513 | 1.42× |
+| Random SU(4) | 26 | 14 | 2.688 | 1.950 | 1.38× |
+| Random SU(4) | 28 | 7 | 5.198 | 4.278 | 1.21× |
+| Hardware-efficient VQE | 28 | 9 | 7.438 | 8.294 | 0.89× |
+| Ising quench | 28 | 4 | 7.075 | 11.825 | 0.60× |
+
+Each row used FP32, four CPU threads, one warmup, three rotated measured
+requests, and 256 amplitude probes. All listed runs passed validation with
+zero new swap-outs. Request times are medians and speedups are medians of
+paired trials.
+
+A 28-qubit FP32 state occupies 2 GiB. Both 28-qubit MaxCut attempts recorded
+new swap-outs, so the largest validated MaxCut comparison here is 27 qubits.
+The host-memory check declined the 29-qubit case before any timed allocation.
+The M4 reported an 8.88 GiB maximum Metal buffer and an 11.84 GiB recommended
+working set. The benchmark checks host headroom as well as both Metal limits
+before allocating a large state. [Metal buffer limit](https://developer.apple.com/documentation/metal/mtldevice/maxbufferlength)
+· [Metal working-set guidance](https://developer.apple.com/documentation/metal/mtldevice/recommendedmaxworkingsetsize)
+
+To reproduce the deeper MaxCut case, run from the repository root.
+
+```sh
+.venv-rebuild/bin/python tools/benchmark_metal.py --family maxcut_qaoa --qubits 26 \
+  --layers 8 --output benchmark-results/metal-maxcut-deep
+```
+
+## November baseline against native Rust
+
 November 20, 2026. The Metal prototype ran the 27-qubit, 3,243-gate random-matching circuit in **22.17 seconds**. Rust CPU took **33.83 seconds** in the paired FP32 run, and Qiskit Aer CPU took **100.98 seconds** in a separate FP32 run of the same circuit. Metal was **1.53× as fast as Rust CPU** and **4.55× as fast as Aer CPU** on this workload. [Metal and Rust timings](benchmark-results/metal-fp32-27q-long/results.json) · [Aer timing](benchmark-results/metal-fp32-27q-long/aer.json)
 
 ## Why start with fused rotations
 
 The Instruments profile of the 26-qubit Rust FP64 random-matching circuit attributed **62.8% of sampled CPU time** to fused execution. A structured two-qubit rotation updates independent groups of four amplitudes, so the same operation can run across many GPU threads. Metal's shading language supports FP32 arithmetic, and the prior FP64 comparison stays on the CPU because Metal has no native `double` arithmetic. [CPU profile](benchmark-results/profile-suite-random26-f64/REPORT.md) · [Metal Shading Language specification](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf)
 
-## What was built
+## Original prototype
 
 - A standalone Metal host executable reads FP32 probe-only JSON requests. It compiles the kernels at startup and translates H, CX, Ry, and Rz into dispatches. It combines adjacent Ry/Rz operations on one wire and pairs those combinations on two wires when the gate sequence permits. [Metal host](tools/metal_statevector.mm)
 - Metal kernels update disjoint pairs or quads of complex FP32 amplitudes in place. The host initializes one shared buffer to the zero basis state, schedules the gates in order, and reads the requested amplitudes after the GPU finishes. At 27 qubits the buffer holds 134,217,728 complex amplitudes and occupies **1 GiB**. [Metal kernels](tools/metal_statevector.metal)
@@ -61,9 +133,8 @@ Run from the repository root with Xcode, access to a Metal GPU, and the benchmar
   --warmup 0 --repetitions 1 --output benchmark-results/metal-fp32-27q-long
 ```
 
-## Remaining work
+## Further Metal experiments
 
-1. **Measure when Metal pays off.** Repeat the 48-layer comparison with warmups and at least three samples per engine. Sweep qubit count and circuit depth using the same FP32 source requests. The current measurements show a CPU win at 12 qubits and a GPU win at 27 qubits.
-2. **Find the GPU bottleneck.** Use Metal GPU profiling to measure time per kernel family, effective memory traffic, and GPU occupancy. Test threadgroup size and index layout first, then consider fusing more operations per statevector pass if the measurements show memory traffic dominates.
-3. **Expand numerical coverage.** Compare full states for a broader set of small circuits, including reversed CX wires and rotations on widely separated wire pairs. For deep 27-qubit cases, compare additional deterministic probes and check norm drift against an independent FP64 reference.
-4. **Integrate a supported backend if the gains hold.** Extend gate and output coverage, share circuit compilation where practical, and expose an opt-in Metal backend through the Rust CLI. Define when to select CPU based on measured crossover, precision, gate coverage and available GPU memory. The current entry point is the standalone FP32 benchmark.
+1. Repeat the long 27-qubit comparison against current QBLAS SIMD and sweep circuit depth. The crossover depends on circuit shape as well as width.
+2. Profile the remaining rotation and CX dispatches in Ising and VQE. Compare effective memory traffic before deciding whether to fuse more gates per pass.
+3. Expand gate and output coverage and share lowering for an opt-in Rust backend. Add full-state tests for additional gate combinations and check norm drift on deeper circuits.

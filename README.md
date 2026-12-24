@@ -1,5 +1,25 @@
 # Qiskit Rust simulator
 
+## Run the 26-qubit comparison
+
+Open a terminal in the repository root, with `python3` and `cargo` available.
+
+```sh
+./compare three-minute
+```
+
+The launcher sets up Python dependencies, builds Rust in release mode, and
+times native Rust, QBLAS SIMD, and Qiskit Aer CPU on four circuits. It prints
+the results table and the path to `REPORT.md`. Allow about 12 minutes on
+the tested Apple M4, plus first-run setup.
+
+See the [step-by-step benchmark guide](BENCHMARKING.md#run-the-26-qubit-comparison)
+for a quick check, output locations, and how to read the timings.
+
+On macOS with Xcode, opt in to the experimental GPU comparison with
+`./compare metal`. The package, default Rust build, and regular comparison
+commands use the portable CPU backend. [Run Metal](BENCHMARKING.md#metal-fp32-prototype)
+
 ## Use as a Qiskit backend
 
 Install from a Git checkout with Rust and Cargo available.
@@ -156,17 +176,14 @@ Qiskit's OpenQASM 3 importer.
 
 ## Build and benchmark from the checkout
 
-Run `./compare three-minute` for the four-circuit 26-qubit comparison
-against Qiskit Aer. The launcher prepares the Python environment, builds
-Rust, and prints the timing table.
-
-Set up the wheel-based environment and run the comparison from the repository
-root. The pinned dependencies were tested with Python 3.9.6 on ARM64 macOS.
+To run the general runtime comparison, set up the wheel-based environment
+from the repository root. The pinned dependencies were tested with Python
+3.9.6 on ARM64 macOS.
 
 ```sh
 python3 -m venv .venv-rebuild
 .venv-rebuild/bin/python -m pip install -r tools/requirements-retry-aer.txt
-./compare
+./compare general
 ```
 
 The runner builds the Rust release binary, compares it with Python Qiskit

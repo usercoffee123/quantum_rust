@@ -1,28 +1,77 @@
 # Compare Python and Rust runtimes
 
-## Reproduce the three-minute comparison
+## Run the 26-qubit comparison
+
+### 1. Open the checkout
+
+Run the commands below from the repository root, the directory containing
+`compare` and `Cargo.toml`. Check that Python 3 and Cargo are available.
+
+```sh
+python3 --version
+cargo --version
+```
+
+On the first run, the launcher creates `.venv-rebuild` if needed, installs
+the pinned Python packages, and builds the Rust release binary. Package
+downloads need an internet connection.
+
+### 2. Run the benchmark
 
 ```sh
 ./compare three-minute
 ```
 
-This runs the four calibrated circuits at 26 qubits and FP32 with four
-threads and 12 timed trials per backend. MaxCut QAOA and the Ising quench
-use four layers, VQE uses nine, and random SU(4) uses seven. The full
-comparison took about 12 minutes on the Apple M4.
+The preset targets roughly three minutes per circuit. The full run took
+about 12 minutes on the tested Apple M4, plus first-run setup. The launcher
+prints each circuit as it starts and its timings when it finishes. Each
+case compares native Rust, QBLAS SIMD, and Qiskit Aer CPU at 26 qubits,
+FP32, four threads, and 12 timed trials per backend. The layer counts are
+4 for MaxCut QAOA, 4 for the Ising quench, 9 for VQE, and 7 for random SU(4).
 
-With Python and Cargo installed, the launcher creates `.venv-rebuild` and
-installs the pinned Python dependencies when needed, then builds the Rust
-release binary. It prints the timing table in seconds and writes
-`REPORT.md`, `results.json`, and replayable case files to a fresh
-`benchmark-results/three-minute-*` directory. Use `--output` to choose a
-directory or `--dry-run` to preview the cases and check memory.
+For a shorter test, run the same four workloads at 12 qubits. To preview
+which 26-qubit cases fit in available memory, use `--dry-run`.
 
 ```sh
 ./compare three-minute --qubits 12 --threads 2 --trials 3
+./compare three-minute --dry-run
 ```
 
-This smaller run exercises all four circuits and the same reporting path.
+### 3. Read the results
+
+Look for `4 passed`, the timing table, and the `Report` path at the end.
+Each run gets a new `benchmark-results/three-minute-<timestamp>/` directory.
+
+| File | Contents |
+| --- | --- |
+| `REPORT.md` | Timing and speedup table |
+| `results.json` | Raw trial times, validation results, and machine settings |
+| `cases/` | Saved circuits for replay and worker logs |
+
+`Rust (s)`, `QBLAS SIMD (s)`, and `Aer (s)` are median seconds per simulation
+request. Aer runs on the CPU through Python's `AerSimulator` API.
+`Aer/QBLAS SIMD` above `1×` means QBLAS SIMD was faster in the paired trials.
+`Wall (s)` covers the entire case across all three backends, including
+validation, warmup, and the timed trials.
+
+To choose a predictable report path, give `--output` a new or empty directory.
+
+```sh
+./compare three-minute --output benchmark-results/my-26q-run
+cat benchmark-results/my-26q-run/REPORT.md
+```
+
+Press `Ctrl+C` to stop a run. Results from completed cases remain in
+`results.json`. If a case was skipped or flagged for swap, its outcome is
+in the report. Rerun a single circuit with `--circuits`.
+
+```sh
+./compare three-minute --circuits ising
+./compare three-minute --help
+```
+
+The [saved Apple M4 report](benchmark-results/practitioner-3min.lYsh6F/REPORT.md)
+includes the calibrated timings, raw runs, and replay commands.
 
 ## Larger practitioner circuits
 
@@ -91,10 +140,6 @@ The [Apple M4 sweep](benchmark-results/practitioner-m4-2026-12-23/24-26q/REPORT.
 records 24- and 26-qubit FP32 measurements with four workers and three trials.
 The [VQE retest](benchmark-results/practitioner-m4-2026-12-23/26q-vqe-retry/REPORT.md)
 records the repeat measurements for the two cases flagged for swap activity.
-
-The [three-minute Apple M4 comparison](benchmark-results/practitioner-3min.lYsh6F/REPORT.md)
-uses 26 qubits, four threads, and 12 timed trials per backend. Layer counts
-are calibrated separately for each circuit to target three minutes of wall time.
 
 ### Benchmark OpenQASM 3 files
 
@@ -306,22 +351,46 @@ ranges overlapped. The default remains 4,096 amplitudes.
 
 ## Metal FP32 prototype
 
-On a Mac with Metal and Xcode, compare the FP32 Rust CPU engine with the Metal
-prototype on a random-matching circuit. [Metal results and remaining work](METAL_FP32_REPORT.md)
+Metal is an opt-in benchmark on macOS with Xcode. The regular comparison
+commands use the portable CPU backend. From the repository root, run the
+calibrated 26-qubit MaxCut case against native Rust and QBLAS SIMD.
 
 ```sh
-.venv-rebuild/bin/python tools/benchmark_metal.py --qubits 27 --layers 8 \
-  --output benchmark-results/metal-fp32-27q
+./compare metal
 ```
 
-The prototype implements H, CX, Ry and Rz and combines adjacent rotations into
-one- or two-qubit kernels. It keeps one state buffer on the GPU between
-dispatches and reads only the requested amplitudes after execution. Request
-timings include allocation, initialization, gate processing and probe output.
-The CPU and GPU binaries build before timing, and Metal pipeline compilation
-happens before warmups. The runner checks every amplitude through 14 qubits
-and 67 deterministic probes at larger sizes against the Rust FP32 result.
-Use a terminal with GPU access if the current execution sandbox denies Metal.
+The launcher prepares the benchmark Python environment and builds the
+standalone Metal executable when you select this command. It prints a
+summary and saves `REPORT.md`, `results.json`, and the replay requests
+in `benchmark-results/metal-<timestamp>/`.
+
+```sh
+./compare metal --qubits 12 --trials 3
+./compare metal --circuit su4 --qubits 28
+./compare metal --help
+```
+
+Choose `maxcut`, `ising`, `vqe`, or `su4` with `--circuit`. Use `--output` for
+a new or empty results directory. Use `--replay` to run just the saved Metal
+request and print its amplitudes as JSON.
+
+```sh
+./compare metal --output benchmark-results/metal-maxcut-26q
+./compare metal --replay benchmark-results/metal-maxcut-26q/metal-request.json
+```
+
+The prototype holds one FP32 state buffer across Metal dispatches and reads
+the requested amplitudes at the end. Request timings include allocation,
+initialization, gate processing, and probe output. Both builds and Metal
+pipeline compilation happen before timing. The practitioner circuits use a
+full-state FP64 reference through 14 qubits and 256 deterministic probes at
+larger sizes. [Measured speedups and integration notes](METAL_FP32_REPORT.md)
+
+Use `--layers` to increase depth or `--qubits 28` to test a wider state.
+The 28-qubit FP32 case uses a 2 GiB buffer and the launcher checks for about
+5 GiB of available host memory before running it. It also checks the Metal
+buffer limit and recommended working set. Use the outcomes and swap counters
+in `results.json` to identify valid timings.
 
 ## Python environment
 

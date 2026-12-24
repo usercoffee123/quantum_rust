@@ -7,13 +7,17 @@ Compare Rust and Qiskit simulation runtimes.
 Usage: ./compare [command] [options]
 
 Commands:
-  three-minute  Run the calibrated four-circuit, 26-qubit comparison
+  three-minute  Compare Rust, QBLAS SIMD, and Aer on four 26-qubit circuits
   practitioner  Compare Rust, QBLAS SIMD, and Aer on built-in or OpenQASM 3 circuits
+  metal         Opt in to the FP32 Metal comparison on macOS
   statevector   Run the matched statevector suite
   general       Compare Rust, Qiskit Statevector, and Aer (default)
 
 Examples:
   ./compare three-minute
+  ./compare three-minute --help
+  ./compare metal
+  ./compare metal --circuit su4 --qubits 28
   ./compare practitioner --preset smoke
   ./compare practitioner --qasm circuit.qasm
   ./compare practitioner --qubits 24 26 --layers 2 4 --dry-run
@@ -33,24 +37,44 @@ elif [ -x "$project_dir/.venv-rebuild/bin/python" ]; then
 else
     python_bin=python3
 fi
+
+prepare_benchmark_python() {
+    case "${1:-}" in
+        -h|--help) return 0 ;;
+    esac
+    if [ -n "${QISKIT_BENCH_PYTHON:-}" ]; then
+        return 0
+    fi
+    if [ ! -x "$project_dir/.venv-rebuild/bin/python" ]; then
+        printf '%s\n' "Creating the benchmark Python environment"
+        "$python_bin" -m venv "$project_dir/.venv-rebuild" || return $?
+        python_bin="$project_dir/.venv-rebuild/bin/python"
+    fi
+    if ! "$python_bin" -c 'import psutil, qiskit, qiskit_aer' >/dev/null 2>&1; then
+        printf '%s\n' "Installing the benchmark Python dependencies"
+        "$python_bin" -m pip install -r "$project_dir/tools/requirements-retry-aer.txt" || return $?
+    fi
+}
+
 case "${1:-}" in
-    practitioner|three-minute)
-        if [ "$1" = three-minute ] && [ -z "${QISKIT_BENCH_PYTHON:-}" ]; then
-            case "${2:-}" in
-                -h|--help) ;;
-                *)
-                    if [ ! -x "$project_dir/.venv-rebuild/bin/python" ]; then
-                        printf '%s\n' "Creating the benchmark Python environment"
-                        "$python_bin" -m venv "$project_dir/.venv-rebuild" || exit $?
-                        python_bin="$project_dir/.venv-rebuild/bin/python"
-                    fi
-                    if ! "$python_bin" -c 'import psutil, qiskit, qiskit_aer' >/dev/null 2>&1; then
-                        printf '%s\n' "Installing the benchmark Python dependencies"
-                        "$python_bin" -m pip install -r "$project_dir/tools/requirements-retry-aer.txt" || exit $?
-                    fi
-                    ;;
-            esac
-        fi
+    metal)
+        case "${2:-}" in
+            -h|--help) ;;
+            *)
+                if [ "$(uname -s)" != Darwin ]; then
+                    printf '%s\n' "Metal requires macOS. Run ./compare three-minute for the CPU comparison." >&2
+                    exit 2
+                fi
+                prepare_benchmark_python "${2:-}" >&2 || exit $?
+                ;;
+        esac
+        exec "$python_bin" "$project_dir/tools/benchmark_metal.py" "$@"
+        ;;
+    three-minute)
+        prepare_benchmark_python "${2:-}" || exit $?
+        exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" "$@"
+        ;;
+    practitioner)
         exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" "$@"
         ;;
     statevector|--statevector-suite)
