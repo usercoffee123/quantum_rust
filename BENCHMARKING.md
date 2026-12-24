@@ -1,5 +1,29 @@
 # Compare Python and Rust runtimes
 
+## Reproduce the three-minute comparison
+
+```sh
+./compare three-minute
+```
+
+This runs the four calibrated circuits at 26 qubits and FP32 with four
+threads and 12 timed trials per backend. MaxCut QAOA and the Ising quench
+use four layers, VQE uses nine, and random SU(4) uses seven. The full
+comparison took about 12 minutes on the Apple M4.
+
+With Python and Cargo installed, the launcher creates `.venv-rebuild` and
+installs the pinned Python dependencies when needed, then builds the Rust
+release binary. It prints the timing table in seconds and writes
+`REPORT.md`, `results.json`, and replayable case files to a fresh
+`benchmark-results/three-minute-*` directory. Use `--output` to choose a
+directory or `--dry-run` to preview the cases and check memory.
+
+```sh
+./compare three-minute --qubits 12 --threads 2 --trials 3
+```
+
+This smaller run exercises all four circuits and the same reporting path.
+
 ## Larger practitioner circuits
 
 Run a small check, start the default 24-qubit comparison, or preview a custom sweep.

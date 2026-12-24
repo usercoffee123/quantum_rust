@@ -7,11 +7,13 @@ Compare Rust and Qiskit simulation runtimes.
 Usage: ./compare [command] [options]
 
 Commands:
+  three-minute  Run the calibrated four-circuit, 26-qubit comparison
   practitioner  Compare Rust, QBLAS SIMD, and Aer on built-in or OpenQASM 3 circuits
   statevector   Run the matched statevector suite
   general       Compare Rust, Qiskit Statevector, and Aer (default)
 
 Examples:
+  ./compare three-minute
   ./compare practitioner --preset smoke
   ./compare practitioner --qasm circuit.qasm
   ./compare practitioner --qubits 24 26 --layers 2 4 --dry-run
@@ -32,7 +34,23 @@ else
     python_bin=python3
 fi
 case "${1:-}" in
-    practitioner)
+    practitioner|three-minute)
+        if [ "$1" = three-minute ] && [ -z "${QISKIT_BENCH_PYTHON:-}" ]; then
+            case "${2:-}" in
+                -h|--help) ;;
+                *)
+                    if [ ! -x "$project_dir/.venv-rebuild/bin/python" ]; then
+                        printf '%s\n' "Creating the benchmark Python environment"
+                        "$python_bin" -m venv "$project_dir/.venv-rebuild" || exit $?
+                        python_bin="$project_dir/.venv-rebuild/bin/python"
+                    fi
+                    if ! "$python_bin" -c 'import psutil, qiskit, qiskit_aer' >/dev/null 2>&1; then
+                        printf '%s\n' "Installing the benchmark Python dependencies"
+                        "$python_bin" -m pip install -r "$project_dir/tools/requirements-retry-aer.txt" || exit $?
+                    fi
+                    ;;
+            esac
+        fi
         exec "$python_bin" "$project_dir/tools/benchmark_statevector.py" "$@"
         ;;
     statevector|--statevector-suite)

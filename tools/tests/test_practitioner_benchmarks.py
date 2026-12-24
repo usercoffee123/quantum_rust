@@ -159,6 +159,18 @@ class PractitionerSuiteTests(unittest.TestCase):
                     self.assertIn(f"MaxCut QAOA | {widths[0]} qubits | {layers[0]} layer", stdout.getvalue())
                     self.assertIn(f"| {trials} trials | ready", stdout.getvalue())
 
+    def test_three_minute_preset_reproduces_the_four_calibrated_cases(self):
+        with mock.patch.object(suite, "memory_check", return_value=None) as admission, redirect_stdout(io.StringIO()):
+            self.assertEqual(suite.main(["three-minute", "--dry-run"]), 0)
+        cases = [call.args[0] for call in admission.call_args_list]
+        self.assertEqual([case["id"] for case in cases], [
+            "26q-f32-maxcut_qaoa-4d-101",
+            "26q-f32-ising_quench-4d-101",
+            "26q-f32-hardware_vqe-9d-101",
+            "26q-f32-random_su4-7d-101",
+        ])
+        self.assertTrue(all((case["workers"], case["warmups"], case["repetitions"]) == (4, 1, 12) for case in cases))
+
     @unittest.skipUnless(HAVE_QASM, "requires Qiskit's OpenQASM 3 importer")
     def test_qasm_preview_uses_file_width_and_rejects_dynamic_circuits(self):
         with tempfile.TemporaryDirectory() as directory:

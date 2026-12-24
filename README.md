@@ -156,6 +156,10 @@ Qiskit's OpenQASM 3 importer.
 
 ## Build and benchmark from the checkout
 
+Run `./compare three-minute` for the four-circuit 26-qubit comparison
+against Qiskit Aer. The launcher prepares the Python environment, builds
+Rust, and prints the timing table.
+
 Set up the wheel-based environment and run the comparison from the repository
 root. The pinned dependencies were tested with Python 3.9.6 on ARM64 macOS.
 

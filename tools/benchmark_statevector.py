@@ -33,6 +33,13 @@ PRACTITIONER_PRESETS = {
     "smoke": dict(qubits=(12,), layers=(1, 3), workers=2, repetitions=3),
     "quick": dict(qubits=(24,), layers=(2,), workers=4, repetitions=3),
     "sweep": dict(qubits=PRACTITIONER_WIDTHS, layers=(4, 12), workers=4, repetitions=12),
+    "three-minute": dict(qubits=(26,), workers=4, repetitions=12),
+}
+THREE_MINUTE_LAYERS = {
+    "maxcut_qaoa": (4,),
+    "ising_quench": (4,),
+    "hardware_vqe": (9,),
+    "random_su4": (7,),
 }
 CIRCUIT_ALIASES = dict(maxcut="maxcut_qaoa", ising="ising_quench", vqe="hardware_vqe", su4="random_su4")
 CIRCUIT_TITLES = {
@@ -95,6 +102,7 @@ def balanced_trials(repetitions, kernel_backends):
 
 def cases(args):
     families = dict.fromkeys(args.families)
+    calibrated = THREE_MINUTE_LAYERS if args.preset == "three-minute" and args.layers is None else {}
     for width in dict.fromkeys(args.qubits):
         precisions = args.precisions or (["f32"] if args.practitioner or width == 30 else ["f32", "f64"])
         capacity = width == 30 and not args.practitioner
@@ -114,7 +122,7 @@ def cases(args):
             if capacity:
                 yield case_spec(width, precision, workers, "analytic_ring", 0, SEEDS[0], 0, 0)
             for family in families:
-                for depth in dict.fromkeys(depths):
+                for depth in dict.fromkeys(calibrated.get(family, depths)):
                     for seed in dict.fromkeys(seeds):
                         case = case_spec(width, precision, workers, family, depth, seed, warmups, repetitions)
                         if args.max_state_gib is not None:
@@ -546,18 +554,23 @@ def write_report(directory, report):
     atomic_json(directory / "results.json", report)
     backends = report["configuration"].get("kernel_backends", ("native",))
     practitioner = report["configuration"].get("suite") == "practitioner"
+    show_wall = report["configuration"].get("preset") == "three-minute"
     titles = [KERNEL_TITLES[kernel] for kernel in backends]
     unit = "s" if practitioner else "ms"
     timings = [f"{title} ({unit})" for title in (*titles, "Aer")]
     case_columns = ["Circuit", "Qubits", "Layers", "Precision", "Seed"] if practitioner else ["Case"]
     detail = ["Circuit depth", "Two-qubit gates", "State MiB"] if practitioner else []
     worker_column = "Threads" if practitioner else "Workers"
-    header = [*case_columns, worker_column, *detail, *timings, *(f"Aer/{title}" for title in titles), "Outcome"]
+    wall_column = ["Wall (s)"] if show_wall else []
+    header = [*case_columns, worker_column, *detail, *timings, *(f"Aer/{title}" for title in titles),
+              *wall_column, "Outcome"]
     alignment = ["---", *(["---:"] * (len(header) - 2)), "---"]
     lines = ["# RustBackend vs Qiskit Aer CPU", "",
              "Times are median end-to-end request times. Ratios are medians of paired Aer/Rust times.",
-             "A ratio above 1× favors the listed Rust backend.", "",
-             f"| {' | '.join(header)} |", f"| {' | '.join(alignment)} |"]
+             "A ratio above 1× favors the listed Rust backend."]
+    if show_wall:
+        lines.append("Wall time includes circuit setup, validation, warmup, and all timed trials.")
+    lines.extend(("", f"| {' | '.join(header)} |", f"| {' | '.join(alignment)} |"))
     names = [KERNEL_LABELS[kernel] for kernel in backends]
     scale, decimals = (1, 6) if practitioner else (1000, 3)
     for row in report["results"]:
@@ -580,30 +593,35 @@ def write_report(directory, report):
                            row["precision"].upper(), str(row["seed"])]
             counts = [str(row.get("circuit_depth", "—")),
                       str(row.get("two_qubit_gate_count", "—")), f"{state_bytes(row) / MIB:g}"]
-        cells = [*case_values, str(row["workers"]), *counts, *times, *speedups,
+        wall_time = [f"{row['wall_seconds']:.1f}"] if show_wall else []
+        cells = [*case_values, str(row["workers"]), *counts, *times, *speedups, *wall_time,
                  outcome_label(row).replace("|", "/")]
         lines.append(f"| {' | '.join(cells)} |")
-    (directory / "REPORT.md").write_text("\n".join(lines) + "\n")
+    markdown = "\n".join(lines) + "\n"
+    (directory / "REPORT.md").write_text(markdown)
+    return markdown
 
 
-def benchmark_parser(practitioner_command):
+def benchmark_parser(practitioner_command, default_preset="quick"):
     if practitioner_command:
+        command = "three-minute" if default_preset == "three-minute" else "practitioner"
         parser = argparse.ArgumentParser(
-            prog="./compare practitioner",
+            prog=f"./compare {command}",
             description="Compare Rust, QBLAS SIMD, and Qiskit Aer on built-in or OpenQASM 3 circuits.",
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog="""Presets use FP32, seed 101, and all four built-in circuits. Explicit options override them.
-  smoke   12 qubits, layers 1 and 3, 2 threads, 3 trials
-  quick   24 qubits, 2 layers, 4 threads, 3 trials (default)
-  sweep   24, 26, and 28 qubits, layers 4 and 12, 4 threads, 12 trials
+  smoke          12 qubits, layers 1 and 3, 2 threads, 3 trials
+  quick          24 qubits, 2 layers, 4 threads, 3 trials
+  sweep          24, 26, and 28 qubits, layers 4 and 12, 4 threads, 12 trials
+  three-minute   26 qubits, layers 4/4/9/7 by circuit, 4 threads, 12 trials
 
 Preview a custom run:
   ./compare practitioner --circuits maxcut vqe --qubits 24 26 --layers 2 4 --dry-run
   ./compare practitioner --qasm circuit.qasm --dry-run""",
         )
         parser.set_defaults(practitioner=True, quick=False)
-        parser.add_argument("--preset", choices=tuple(PRACTITIONER_PRESETS), default="quick",
-                            help="Choose a starting matrix")
+        parser.add_argument("--preset", choices=tuple(PRACTITIONER_PRESETS), default=default_preset,
+                            help="Choose a starting matrix (default: %(default)s)")
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.set_defaults(preset=None, qasm=None)
@@ -644,9 +662,12 @@ Preview a custom run:
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    practitioner_command = argv[:1] == ["practitioner"]
-    parser = benchmark_parser(practitioner_command)
+    command = argv[0] if argv else None
+    practitioner_command = command in ("practitioner", "three-minute")
+    default_preset = "three-minute" if command == "three-minute" else "quick"
+    parser = benchmark_parser(practitioner_command, default_preset)
     args = parser.parse_args(argv[1:] if practitioner_command else argv)
+    three_minute = args.preset == "three-minute"
     if args.qasm and any(value is not None for value in (args.qubits, args.layers, args.families)):
         parser.error("--qasm takes the circuit shape from the file; remove --qubits, --layers, and --circuits")
     if args.preset:
@@ -707,7 +728,8 @@ def main(argv=None):
 
     date = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
     suite = "practitioner" if args.practitioner else "statevector"
-    directory = (args.output or ROOT / "benchmark-results" / f"{suite}-{date}").resolve()
+    prefix = "three-minute" if three_minute else suite
+    directory = (args.output or ROOT / "benchmark-results" / f"{prefix}-{date}").resolve()
     if directory.exists() and any(directory.iterdir()):
         parser.error("output directory must be empty")
     if args.binary is None:
@@ -740,6 +762,7 @@ def main(argv=None):
     for number, case in enumerate(planned, 1):
         if practitioner_command:
             print(f"[{number}] {case_label(case)}", flush=True)
+        started = perf_counter()
         job = case_dir / f"{case['id']}.json"
         outcome = job.with_suffix(".result.json")
         row = case_result(case)
@@ -759,6 +782,8 @@ def main(argv=None):
                     row.update(status="error", reason=f"worker exited {status}, see {job.with_suffix('.log').name}")
             except subprocess.TimeoutExpired:
                 row.update(status="timeout", reason=f"exceeded {args.timeout:g} seconds")
+        if three_minute:
+            row["wall_seconds"] = perf_counter() - started
         atomic_json(outcome, row)
         report["results"].append(row)
         write_report(directory, report)
@@ -771,15 +796,17 @@ def main(argv=None):
         else:
             print(case["id"], row["status"], row.get("reason", ""), flush=True)
     report["complete"] = True
-    write_report(directory, report)
+    markdown = write_report(directory, report)
     statuses = Counter(row["status"] for row in report["results"])
+    if three_minute:
+        print(f"\n{markdown}")
     if practitioner_command:
         print(", ".join(f"{count} {status}" for status, count in statuses.items()))
         print(f"Report  {directory / 'REPORT.md'}")
     else:
         print(directory / "REPORT.md")
     failed = any(status in ("error", "timeout", "accuracy failed") for status in statuses)
-    if args.strict:
+    if args.strict or three_minute:
         failed |= any(status not in ("passed", "validated") for status in statuses)
     if args.practitioner:
         failed |= "passed" not in statuses
