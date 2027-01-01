@@ -1,9 +1,12 @@
 """Share simulator defaults and normalize Rust and Aer option names."""
 
 from collections.abc import Mapping
+from math import isfinite
 import os
 from operator import index
+from secrets import randbits
 import sys
+from typing import NamedTuple
 
 
 DEFAULT_SHOTS = 1024
@@ -47,6 +50,12 @@ def normalize_backend_options(options, overrides=None):
     return nested
 
 
+def _nonnegative(name, value):
+    if isinstance(value, bool) or (number := index(value)) < 0:
+        raise ValueError(f"{name} must be a nonnegative integer")
+    return number
+
+
 def normalize_options(source):
     options = dict(source)
     validate_method(options.get("method", "statevector"))
@@ -63,10 +72,8 @@ def normalize_options(source):
             options["precision"], options["precision"]
         )
     if "max_parallel_threads" in options:
-        value = options.pop("max_parallel_threads")
-        if isinstance(value, bool) or index(value) < 0:
-            raise ValueError("max_parallel_threads must be a nonnegative integer")
-        _option(options, "threads", index(value) or os.cpu_count() or 1)
+        threads = _nonnegative("max_parallel_threads", options.pop("max_parallel_threads"))
+        _option(options, "threads", threads or os.cpu_count() or 1)
 
     executor = {name: options.pop(name) for name in sorted(_EXECUTOR_OPTIONS & options.keys())}
     aliases = {
@@ -81,9 +88,7 @@ def normalize_options(source):
             if not isinstance(value, bool):
                 raise ValueError(f"{name} must be a Boolean")
         else:
-            if isinstance(value, bool) or index(value) < 0:
-                raise ValueError(f"{name} must be a nonnegative integer")
-            value = index(value)
+            value = _nonnegative(name, value)
             if name == "max_memory_mb":
                 value = (value << 20) or _DEFAULT_STATE_MEMORY
             else:
@@ -94,11 +99,54 @@ def normalize_options(source):
     return options
 
 
+class RunSettings(NamedTuple):
+    """Job options that are consumed by the backend, plus the options sent to Rust."""
+
+    program: dict
+    device: str
+    zero_threshold: float
+    runtime_parameter_bind: bool
+    seed: int
+
+
+def run_settings(defaults, run_options):
+    """Validate a private copy of backend defaults and separate job-level options."""
+    run_options = normalize_options(run_options)
+    unknown = run_options.keys() - defaults.keys()
+    if unknown:
+        raise ValueError(f"unsupported Rust backend options: {', '.join(sorted(unknown))}")
+    if run_options.get("backend_options") is not None:
+        run_options["backend_options"] = {
+            **(defaults["backend_options"] or {}), **run_options["backend_options"],
+        }
+    options = {**defaults, **run_options}
+    device = options.pop("device")
+    zero_threshold = float(options.pop("zero_threshold"))
+    if not isfinite(zero_threshold) or zero_threshold < 0:
+        raise ValueError("zero_threshold must be finite and nonnegative")
+    runtime_parameter_bind = options.pop("runtime_parameter_bind_enable")
+    if not isinstance(runtime_parameter_bind, bool):
+        raise ValueError("runtime_parameter_bind_enable must be a Boolean")
+    for name in ("shots", "threads"):
+        if isinstance(options[name], bool) or index(options[name]) < 1:
+            raise ValueError(f"{name} must be a positive integer")
+        options[name] = index(options[name])
+    if not isinstance(options["memory"], bool):
+        raise ValueError("memory must be a Boolean")
+    configured_seed = options.pop("seed_simulator")
+    try:
+        seed = randbits(64) if configured_seed is None else index(configured_seed)
+    except TypeError as exc:
+        raise ValueError("seed_simulator must be an unsigned 64-bit integer") from exc
+    if not 0 <= seed < 1 << 64:
+        raise ValueError("seed_simulator must be an unsigned 64-bit integer")
+
+    return RunSettings(options, device, zero_threshold, runtime_parameter_bind, seed)
+
+
 def _memory_budget(backend_options):
     value = (backend_options or {}).get("memory_limit_bytes", _DEFAULT_STATE_MEMORY)
-    if isinstance(value, bool) or index(value) < 0:
-        raise ValueError("memory_limit_bytes must be a nonnegative integer")
-    return min(index(value), sys.maxsize)
+    return min(_nonnegative("memory_limit_bytes", value), sys.maxsize)
 
 
 def statevector_capacity(precision, backend_options):

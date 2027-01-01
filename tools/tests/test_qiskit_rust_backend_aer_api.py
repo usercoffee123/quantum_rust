@@ -11,7 +11,7 @@ from qiskit.circuit import Parameter
 from qiskit_aer import AerSimulator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from qiskit_rust_adapter import UnsupportedInstruction, to_program
+from qiskit_rust_adapter import to_program
 from qiskit_rust_backend import RustBackend
 from qiskit_rust_runner import RustRequestError, RustRunner
 from qiskit_rust_saves import pack_statevector_saves

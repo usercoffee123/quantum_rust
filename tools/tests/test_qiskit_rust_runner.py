@@ -6,10 +6,24 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import qiskit_rust_adapter as adapter
 from qiskit_rust_runner import DEFAULT_BINARY, RustRequestError, RustRunner, RustWorkerError
+
+
+class RunnerProbes(unittest.TestCase):
+    def test_capability_probes_cache_rejections_but_propagate_transport_errors(self):
+        runner = RustRunner()
+        for probe in (runner.supports_binary_statevectors, runner.supports_packed_unitary2):
+            with self.subTest(probe=probe), patch.object(runner, "run_program") as run:
+                run.side_effect = [RustWorkerError("closed"), RustRequestError("unsupported")]
+                with self.assertRaises(RustWorkerError):
+                    probe()
+                self.assertFalse(probe())
+                self.assertFalse(probe())
+                self.assertEqual(run.call_count, 2)
 
 
 @unittest.skipUnless(DEFAULT_BINARY.exists(), "requires a release statevector binary")

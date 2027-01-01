@@ -14,6 +14,7 @@ else:
 
 __all__ = ["RustRunner", "RustRequestError", "RustWorkerError"]
 
+
 def _default_binary():
     suffix = ".exe" if os.name == "nt" else ""
     if __package__ == "qiskit_rust":
@@ -55,11 +56,14 @@ class RustRunner:
         session, self._session = self._session, None
         return session.__exit__(*exc)
 
-    def run_program(self, program):
-        """Execute one native request without changing its numeric or bit ordering."""
+    def _active_session(self):
         if self._session is None:
             raise RustWorkerError("Use RustRunner inside a with block")
-        result, _ = self._session.run(program)
+        return self._session
+
+    def run_program(self, program):
+        """Execute one native request without changing its numeric or bit ordering."""
+        result, _ = self._active_session().run(program)
         return result
 
     def interrupt(self):
@@ -69,21 +73,22 @@ class RustRunner:
 
     def run_programs(self, programs, *, response_count=None):
         """Submit a batch of native programs and return ordered results or request errors."""
-        if self._session is None:
-            raise RustWorkerError("Use RustRunner inside a with block")
-        return self._session.run_batch(programs, response_count=response_count)
+        return self._active_session().run_batch(programs, response_count=response_count)
+
+    def _supports(self, request):
+        # Older binaries reject unsupported requests. Transport errors must still propagate.
+        try:
+            self.run_program(request)
+        except RustRequestError:
+            return False
+        return True
 
     def supports_binary_statevectors(self):
         if self._binary_statevectors is None:
-            try:
-                self.run_program({
-                    "schema_version": 1, "num_qubits": 1, "instructions": [],
-                    "results": [{"label": "probe", "query": {"kind": "binary_statevector"}}],
-                })
-            except RustRequestError:
-                self._binary_statevectors = False
-            else:
-                self._binary_statevectors = True
+            self._binary_statevectors = self._supports({
+                "schema_version": 1, "num_qubits": 1, "instructions": [],
+                "results": [{"label": "probe", "query": {"kind": "binary_statevector"}}],
+            })
         return self._binary_statevectors
 
     def supports_packed_unitary2(self):
@@ -93,13 +98,9 @@ class RustRunner:
                 pack_into("<d", identity, index * 80, 1.0)
             gate = {"gate": "unitary2", "targets": [0, 1],
                     "matrix": b64encode(identity).decode("ascii")}
-            try:
-                self.run_program({"schema_version": 1, "num_qubits": 2,
-                                  "instructions": [{"op": "gate", "gate": gate}]})
-            except RustRequestError:
-                self._packed_unitary2 = False
-            else:
-                self._packed_unitary2 = True
+            self._packed_unitary2 = self._supports({
+                "schema_version": 1, "num_qubits": 2, "instructions": [{"op": "gate", "gate": gate}],
+            })
         return self._packed_unitary2
 
     def simulate(self, circuit, *, gate_errors=None, **options):

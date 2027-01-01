@@ -45,17 +45,20 @@ def binding_rows(circuits, parameter_binds):
 
 def _phase_after_snapshot(circuit, gate_basis, translate):
     """Check whether translation would move a phase across a complex save."""
+    def adds_phase(segment):
+        return segment is not None and bool(segment.data) and translate.run(segment).global_phase != 0
+
     segment = None
     for item in circuit.data:
         name = item.operation.name
         if name in ("save_statevector", "save_statevector_dict", "save_amplitudes"):
-            if segment is not None and segment.data and translate.run(segment).global_phase != 0:
+            if adds_phase(segment):
                 return True
             segment = circuit.copy_empty_like()
             segment.global_phase = 0
         elif segment is not None and isinstance(item.operation, Gate) and name not in gate_basis:
             segment.append(item.operation, item.qubits)
-    return segment is not None and bool(segment.data) and translate.run(segment).global_phase != 0
+    return adds_phase(segment)
 
 
 def prepared_request(circuit, rows, seeds, options):
@@ -87,15 +90,14 @@ def prepared_request(circuit, rows, seeds, options):
         except (TranspilerError, UnsupportedInstruction):
             return None
 
-    instructions = program["instructions"]
-    first_measurement = next(
-        (i for i, item in enumerate(instructions) if item["op"] == "measure"), len(instructions)
-    )
-    if any(item["op"] not in ("gate", "save", "save_sampled", "save_estimate")
-           for item in instructions[:first_measurement]) or any(
-        item["op"] != "measure" for item in instructions[first_measurement:]
-    ):
-        return None
+    # Prepared sweeps only support a terminal block of measurements.
+    measuring = False
+    for instruction in program["instructions"]:
+        op = instruction["op"]
+        if op == "measure":
+            measuring = True
+        elif measuring or op not in ("gate", "save", "save_sampled", "save_estimate"):
+            return None
     omit_unused_shots(program)
 
     phase = circuit.global_phase

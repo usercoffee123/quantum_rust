@@ -2,7 +2,6 @@
 
 import cmath
 from hashlib import sha256
-import os
 from pathlib import Path
 import platform
 import subprocess

@@ -15,6 +15,23 @@ HAS_AER = importlib.util.find_spec("qiskit_aer") is not None
 
 @unittest.skipUnless(HAS_QISKIT and DEFAULT_BINARY.exists(), "requires Qiskit and release binary")
 class RustBackendTests(unittest.TestCase):
+    def test_async_and_failed_requests_leave_the_shared_worker_and_defaults_intact(self):
+        from qiskit import QuantumCircuit
+        from qiskit_rust_backend import RustBackend
+
+        circuit = QuantumCircuit(1, 1)
+        circuit.x(0)
+        circuit.measure(0, 0)
+        with RustBackend(shots=5, seed_simulator=123, fusion=True) as backend:
+            shared = backend._runner
+            job = backend.run_async(circuit, shots=7, fusion=False)
+            with self.assertRaisesRegex(ValueError, "shots"):
+                backend.run(circuit, shots=0)
+            self.assertEqual(backend.run(circuit).result().get_counts(), {"1": 5})
+            self.assertEqual(job.result().get_counts(), {"1": 7})
+            self.assertIs(shared, backend._runner)
+            self.assertTrue(backend.options.backend_options["fusion"])
+
     def test_two_qubit_matrix_transport_preserves_operand_order_and_counts(self):
         import numpy as np
         from qiskit import QuantumCircuit

@@ -62,7 +62,7 @@ class StatevectorContractTests(unittest.TestCase):
     @unittest.skipUnless(HAS_AER, "requires Aer save instructions")
     def test_conditional_per_shot_saves_and_async_completion(self):
         from qiskit import QuantumCircuit
-        import qiskit_aer  # Registers the save_statevector method.
+        import qiskit_aer  # noqa: F401 - Registers the save_statevector method.
         from qiskit_rust_backend import RustBackend
 
         circuit = QuantumCircuit(1, 1)
@@ -83,7 +83,7 @@ class StatevectorContractTests(unittest.TestCase):
         import numpy as np
         from qiskit import QuantumCircuit
         from qiskit.quantum_info import Pauli
-        import qiskit_aer  # Registers the save methods.
+        import qiskit_aer  # noqa: F401 - Registers the save methods.
         from qiskit_rust_backend import RustBackend
 
         circuit = QuantumCircuit(1, 1)
