@@ -268,3 +268,19 @@ fn prepared_sweep_streams_rows_including_a_rejected_binding() {
     assert_eq!(rows[2]["seed"], 9);
     assert_eq!(rows[3]["amplitudes"][1], json!([1.0, 0.0]));
 }
+
+#[test]
+fn invalid_prepared_program_keeps_batch_responses_aligned() {
+    let batch = json!([
+        {"prepared_program": {"schema_version": "invalid"}, "rotation_instructions": [],
+         "bindings": [{}, {}, {}]},
+        {"num_qubits": 0, "gates": []},
+        {"schema_version": 1, "num_qubits": 1, "instructions": []}
+    ]);
+    let (ok, rows) = run(&format!("{batch}\n"));
+    assert!(!ok);
+    assert_eq!(rows.len(), 5);
+    assert!(rows[..3].iter().all(|row| row["error"].is_string()));
+    assert_eq!(rows[3]["norm_sqr"], 1.0);
+    assert_eq!(rows[4]["execution_mode"], "ideal");
+}

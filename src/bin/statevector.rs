@@ -24,6 +24,7 @@ fn threshold() -> usize {
 fn budget() -> usize {
     qiskit_rust::DEFAULT_STATE_MEMORY_BYTES
 }
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Benchmark {
@@ -31,6 +32,7 @@ struct Benchmark {
     #[serde(default)]
     warmup: usize,
 }
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -63,23 +65,47 @@ struct Request {
     #[serde(default)]
     benchmark: Option<Benchmark>,
 }
-fn run<A: Amplitude>(
-    r: Request,
-    pools: &mut CpuPools,
-) -> Result<Value, Box<dyn std::error::Error>> {
-    if r.threads == 0 {
+type RequestResult<T> = Result<T, Box<dyn std::error::Error>>;
+
+impl Benchmark {
+    fn measure<A: Amplitude>(
+        &self,
+        state: &mut TypedStateVector<A>,
+        execute: impl Fn(&mut TypedStateVector<A>) -> Result<(), SimError>,
+    ) -> RequestResult<Vec<f64>> {
+        if self.repetitions == 0 || self.repetitions > 10_000 || self.warmup > 10_000 {
+            return Err("invalid benchmark repetitions/warmup".into());
+        }
+        execute(state)?; // Validate before collecting any timings.
+        let mut seconds = Vec::with_capacity(self.repetitions);
+        for i in 0..self.warmup + self.repetitions {
+            state.reset();
+            let start = Instant::now();
+            execute(state)?;
+            let elapsed = start.elapsed().as_secs_f64();
+            if i >= self.warmup {
+                seconds.push(elapsed);
+            }
+        }
+        Ok(seconds)
+    }
+}
+
+fn run_legacy<A: Amplitude>(request: Request, pools: &mut CpuPools) -> RequestResult<Value> {
+    if request.threads == 0 {
         return Err("threads must be positive".into());
     }
     let start = Instant::now();
-    let fusion = r
+    let fusion = request
         .fusion
-        .unwrap_or(r.blas_backend == Some(BlasBackend::Auto));
-    let compiled = if r.optimize || fusion || r.kernel_backend != KernelBackend::Native {
+        .unwrap_or(request.blas_backend == Some(BlasBackend::Auto));
+    let compiled = if request.optimize || fusion || request.kernel_backend != KernelBackend::Native
+    {
         Some(CompiledCircuit::with_options(
-            r.num_qubits,
-            &r.gates,
+            request.num_qubits,
+            &request.gates,
             CompileOptions {
-                optimize_cx: r.optimize,
+                optimize_cx: request.optimize,
                 fusion,
             },
         )?)
@@ -87,61 +113,63 @@ fn run<A: Amplitude>(
         None
     };
     let compilation_seconds = start.elapsed().as_secs_f64();
-    let mut state = TypedStateVector::<A>::with_memory_limit(r.num_qubits, r.memory_limit_bytes)?;
-    if r.probe_indices
+    let mut state =
+        TypedStateVector::<A>::with_memory_limit(request.num_qubits, request.memory_limit_bytes)?;
+    if request
+        .probe_indices
         .iter()
         .any(|&i| i >= state.amplitudes().len())
     {
         return Err("probe index outside state".into());
     }
     // Small states run serially even when the request asks for multiple threads.
-    let gate_workers = if state.amplitudes().len() < r.parallel_threshold {
+    let gate_workers = if state.amplitudes().len() < request.parallel_threshold {
         1
     } else {
-        r.threads
+        request.threads
     };
     let executor = pools
         .executor(gate_workers)?
-        .with_parallel_threshold(r.parallel_threshold)
-        .with_kernel_backend(r.kernel_backend);
+        .with_parallel_threshold(request.parallel_threshold)
+        .with_kernel_backend(request.kernel_backend);
     let execute = |s: &mut TypedStateVector<A>| -> Result<(), SimError> {
         if let Some(c) = &compiled {
             executor.run_compiled(s, c)
         } else {
-            executor.run(s, &r.gates)
+            executor.run(s, &request.gates)
         }
     };
-    let mut seconds = Vec::new();
-    if let Some(b) = &r.benchmark {
-        if b.repetitions == 0 || b.repetitions > 10000 || b.warmup > 10000 {
-            return Err("invalid benchmark repetitions/warmup".into());
-        }
-        execute(&mut state)?; // preflight validates before collecting any timings
-        for i in 0..b.warmup + b.repetitions {
-            state.reset();
-            let start = Instant::now();
-            execute(&mut state)?;
-            let t = start.elapsed().as_secs_f64();
-            if i >= b.warmup {
-                seconds.push(t);
-            }
-        }
+    let seconds = if let Some(benchmark) = &request.benchmark {
+        benchmark.measure(&mut state, execute)?
     } else {
         let start = Instant::now();
         execute(&mut state)?;
-        seconds.push(start.elapsed().as_secs_f64());
-    }
+        vec![start.elapsed().as_secs_f64()]
+    };
     let pair = |a: A| {
         let c = a.as_complex64();
         [c.re, c.im]
     };
-    let mut result = json!({"precision":r.precision,"num_qubits":r.num_qubits,"state_bytes":state.state_bytes(),
-        "compute_bits":if r.precision==Precision::F64 {64}else{32},"accumulation_bits":64,
-        "threads":r.threads,"parallel_threshold":r.parallel_threshold,"seconds":seconds,
-        "kernel_backend":executor.kernel_name(A::PRECISION),"qblas_wide_blocks":executor.qblas_wide_blocks(),
-        "norm_sqr":if r.include_norm {Some(state.norm_sqr())}else{None},
-        "probes":r.probe_indices.iter().map(|&i|pair(state.amplitudes()[i])).collect::<Vec<_>>()});
-    if r.include_state {
+    let probes: Vec<_> = request
+        .probe_indices
+        .iter()
+        .map(|&i| pair(state.amplitudes()[i]))
+        .collect();
+    let mut result = json!({
+        "precision": request.precision,
+        "num_qubits": request.num_qubits,
+        "state_bytes": state.state_bytes(),
+        "compute_bits": if request.precision == Precision::F64 { 64 } else { 32 },
+        "accumulation_bits": 64,
+        "threads": request.threads,
+        "parallel_threshold": request.parallel_threshold,
+        "seconds": seconds,
+        "kernel_backend": executor.kernel_name(A::PRECISION),
+        "qblas_wide_blocks": executor.qblas_wide_blocks(),
+        "norm_sqr": request.include_norm.then(|| state.norm_sqr()),
+        "probes": probes,
+    });
+    if request.include_state {
         result["amplitudes"] = json!(
             state
                 .amplitudes()
@@ -155,7 +183,7 @@ fn run<A: Amplitude>(
     if let Some(c) = compiled {
         result["compilation"] = json!({"seconds":compilation_seconds,"stats":c.stats()});
     }
-    if let Some(path) = r.amplitudes_output {
+    if let Some(path) = request.amplitudes_output {
         let mut file = BufWriter::new(std::fs::File::create(&path)?);
         state.write_complex_f64_le(&mut file)?;
         file.flush()?;
@@ -164,6 +192,7 @@ fn run<A: Amplitude>(
     }
     Ok(result)
 }
+
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Response {
@@ -194,43 +223,39 @@ impl Response {
     }
 }
 
-fn process(
-    line: &str,
-    pools: &mut CpuPools,
-    hex_counts: bool,
-) -> Result<Response, Box<dyn std::error::Error>> {
-    // Do not buffer or reparse successful legacy gate requests.
-    let r: Request = match serde_json::from_str(line) {
-        Ok(r) => r,
-        Err(legacy_error) => {
-            #[derive(Deserialize)]
-            struct ProgramHeader {
-                #[serde(default, deserialize_with = "present")]
-                schema_version: bool,
-            }
-            fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
-                IgnoredAny::deserialize(d).map(|_| true)
-            }
-            if serde_json::from_str::<ProgramHeader>(line).is_ok_and(|h| h.schema_version) {
-                let program: qiskit_rust::program::Program = serde_json::from_str(line)?;
-                // Stream large versioned results directly without a JSON value tree.
-                let output = if hex_counts {
-                    program.run_with_hex_counts(pools)?
-                } else {
-                    program.run_with_pools(pools)?
-                };
-                return Ok(Response::Program(Box::new(output)));
-            }
-            return Err(legacy_error.into());
-        }
-    };
-    match r.precision {
-        Precision::F64 => run::<Complex64>(r, pools),
-        Precision::F32 => run::<Complex32>(r, pools),
-        Precision::F16 => run::<Complex16>(r, pools),
-    }
-    .map(Response::Legacy)
+#[derive(Deserialize)]
+struct ProgramHeader {
+    #[serde(default, deserialize_with = "present")]
+    schema_version: bool,
 }
+
+// A malformed schema_version still belongs to the versioned program parser.
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    IgnoredAny::deserialize(d).map(|_| true)
+}
+
+fn process(line: &str, pools: &mut CpuPools, hex_counts: bool) -> RequestResult<Response> {
+    // Successful legacy gate requests only need one pass over the input.
+    match serde_json::from_str::<Request>(line) {
+        Ok(request) => match request.precision {
+            Precision::F64 => run_legacy::<Complex64>(request, pools),
+            Precision::F32 => run_legacy::<Complex32>(request, pools),
+            Precision::F16 => run_legacy::<Complex16>(request, pools),
+        }
+        .map(Response::Legacy),
+        Err(_) if serde_json::from_str::<ProgramHeader>(line).is_ok_and(|h| h.schema_version) => {
+            let program: Program = serde_json::from_str(line)?;
+            let output = if hex_counts {
+                program.run_with_hex_counts(pools)?
+            } else {
+                program.run_with_pools(pools)?
+            };
+            Ok(Response::Program(Box::new(output)))
+        }
+        Err(err) => Err(err.into()),
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PreparedRequest<'a> {
@@ -245,44 +270,47 @@ fn write_request(
     line: &str,
     pools: &mut CpuPools,
     hex_counts: bool,
-    mut write: impl FnMut(Result<Response, Box<dyn std::error::Error>>) -> io::Result<()>,
+    mut write: impl FnMut(RequestResult<Response>) -> io::Result<()>,
 ) -> io::Result<()> {
     if line.contains("\"prepared_program\"")
         && let Ok(request) = serde_json::from_str::<PreparedRequest<'_>>(line)
     {
-        if request.bindings.is_empty() {
-            return write(Err("prepared sweep requires at least one binding".into()));
-        }
-        let program = match serde_json::from_str::<Program>(request.prepared_program.get()) {
-            Ok(program) => program,
-            Err(err) => {
-                for _ in &request.bindings {
-                    write(Err(err.to_string().into()))?;
-                }
-                return Ok(());
-            }
-        };
-        let bindings = request.bindings.into_iter().map(|row| {
-            serde_json::from_str::<ParameterBinding>(row.get())
-                .map_err(|err| SimError(err.to_string()))
-        });
-        return program.run_parameter_sweep(
-            &request.rotation_instructions,
-            bindings,
-            pools,
-            |result| {
-                write(
-                    result
-                        .map(|output| Response::Prepared {
-                            output: Box::new(output),
-                            prepared_parameter_bind: true,
-                        })
-                        .map_err(Into::into),
-                )
-            },
-        );
+        write_sweep(request, pools, write)
+    } else {
+        write(process(line, pools, hex_counts))
     }
-    write(process(line, pools, hex_counts))
+}
+
+fn write_sweep(
+    request: PreparedRequest<'_>,
+    pools: &mut CpuPools,
+    mut write: impl FnMut(RequestResult<Response>) -> io::Result<()>,
+) -> io::Result<()> {
+    if request.bindings.is_empty() {
+        return write(Err("prepared sweep requires at least one binding".into()));
+    }
+    let program = match serde_json::from_str::<Program>(request.prepared_program.get()) {
+        Ok(program) => program,
+        Err(err) => {
+            for _ in &request.bindings {
+                write(Err(err.to_string().into()))?;
+            }
+            return Ok(());
+        }
+    };
+    let bindings = request.bindings.into_iter().map(|row| {
+        serde_json::from_str::<ParameterBinding>(row.get()).map_err(|err| SimError(err.to_string()))
+    });
+    program.run_parameter_sweep(&request.rotation_instructions, bindings, pools, |result| {
+        write(
+            result
+                .map(|output| Response::Prepared {
+                    output: Box::new(output),
+                    prepared_parameter_bind: true,
+                })
+                .map_err(Into::into),
+        )
+    })
 }
 
 fn main() {
@@ -291,7 +319,7 @@ fn main() {
     let mut pools = CpuPools::default();
     let mut out = BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
-        let mut write = |result: Result<Response, Box<dyn std::error::Error>>| -> io::Result<()> {
+        let mut write = |result: RequestResult<Response>| -> io::Result<()> {
             let value = match result {
                 Ok(v) => v,
                 Err(e) => {
