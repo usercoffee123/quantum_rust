@@ -7,6 +7,7 @@ Compare Rust and Qiskit simulation runtimes.
 Usage: ./compare [command] [options]
 
 Commands:
+  qasm          Profile bundled or supplied OpenQASM 3 files against Aer
   three-minute  Compare Rust, QBLAS SIMD, and Aer on four 26-qubit circuits
   practitioner  Compare Rust, QBLAS SIMD, and Aer on built-in or OpenQASM 3 circuits
   metal         Opt in to the FP32 Metal comparison on macOS
@@ -14,6 +15,8 @@ Commands:
   general       Compare Rust, Qiskit Statevector, and Aer (default)
 
 Examples:
+  ./compare qasm
+  ./compare qasm --qasm circuits/*.qasm
   ./compare three-minute
   ./compare three-minute --help
   ./compare metal
@@ -50,13 +53,21 @@ prepare_benchmark_python() {
         "$python_bin" -m venv "$project_dir/.venv-rebuild" || return $?
         python_bin="$project_dir/.venv-rebuild/bin/python"
     fi
-    if ! "$python_bin" -c 'import psutil, qiskit, qiskit_aer' >/dev/null 2>&1; then
+    if ! "$python_bin" -c 'import psutil, qiskit, qiskit_aer, qiskit_qasm3_import' >/dev/null 2>&1; then
         printf '%s\n' "Installing the benchmark Python dependencies"
         "$python_bin" -m pip install -r "$project_dir/tools/requirements-retry-aer.txt" || return $?
     fi
 }
 
 case "${1:-}" in
+    qasm)
+        shift
+        if ! command -v cargo >/dev/null && [ -x "$HOME/.cargo/bin/cargo" ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        prepare_benchmark_python "$@" || exit $?
+        exec "$python_bin" "$project_dir/tools/profile_qasm.py" "$@"
+        ;;
     metal)
         case "${2:-}" in
             -h|--help) ;;

@@ -143,6 +143,57 @@ records the repeat measurements for the two cases flagged for swap activity.
 
 ### Benchmark OpenQASM 3 files
 
+From the repository root with Python and Cargo installed, run the bundled
+QAOA ring and rotation circuits in `examples/qasm` at 8, 16 and 22 qubits.
+You can also supply individual files or a directory of `.qasm` and `.qasm3`
+files. Directory search is nonrecursive. Give each file a distinct name.
+
+```sh
+./compare qasm --all-sizes --dry-run
+./compare qasm --sizes 24 26 28 --threads 1 2 4 --precisions f32 --trials 3
+./compare qasm
+./compare qasm --qasm examples/qasm/08-qaoa.qasm examples/qasm/16-qaoa.qasm
+./compare qasm --qasm examples/qasm --threads 2 --precisions f32 f64 --trials 9 --wait 30
+```
+
+The default comparison uses FP64, 1, 2 and 4 threads, one warmup, six timed trials
+and a 4 GiB state limit. Add `--all-sizes` for all 12 bundled files through 28 qubits.
+Each backend uses the same requested thread count. Small states may execute serially.
+The chart and CSV compare each engine against its lowest requested thread count
+for the same file and precision. A flagged baseline leaves scaling ratios blank.
+Expand a chart row for median Rust compilation, execution and remaining request
+time. The remainder includes allocation, transport and Python work. It is
+computed per trial before taking the median.
+
+Trials round up to a multiple of three to balance
+engine order. Use `--max-state-gib` to change the cap. The memory check
+includes the FP64 reference through 24 qubits. The dry run checks inputs
+and memory only. Use `--output DIR` for a new or empty results directory.
+
+Before each case the profiler samples CPU usage for one second. It waits
+up to ten seconds by default if host usage reaches 80%, the visible Linux
+cgroup v2 reports throttling, or the remaining quota cannot fit the requested
+threads. It skips busy cases. During a case, throttling or average host use
+of at least 80% marks the result contended. The measurement window includes
+worker startup and validation. These checks cannot detect all interference.
+Rerun any affected files when the machine is quieter. Skipped, contended,
+swapped or failed cases give a nonzero exit code.
+
+Open `comparison.html` for median latency bars, or `comparison.csv` for
+milliseconds, gate counts, load and paired speedups. A paired speedup is
+the median of Aer time divided by Rust time in each trial. Above 1 favors
+Rust. The report excludes timings for flagged cases. Raw samples, checks
+and CPU counters are in `results.json`. Saved jobs include the QASM source.
+
+The timer covers the backend call through retrieval of up to 16 amplitudes.
+Validation compares full states with Qiskit Statevector through 16 qubits,
+then checks 256 amplitudes against FP64 Aer through 24 qubits and matching
+precision Aer above that. Final measurements are removed. Bind parameters
+first and omit mid-circuit measurements, resets and control flow.
+
+The original practitioner command also accepts QASM inputs without the
+additional CPU load checks or chart.
+
 ```sh
 ./compare practitioner --qasm first.qasm second.qasm --dry-run
 ./compare practitioner --qasm first.qasm second.qasm --precisions f32 f64 --trials 6

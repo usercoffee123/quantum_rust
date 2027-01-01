@@ -1,5 +1,14 @@
 # Qiskit Rust simulator
 
+## Profile OpenQASM 3 files
+
+Run `./compare qasm` to compare native Rust, QBLAS SIMD and Qiskit Aer on
+8-, 16- and 22-qubit circuits at 1, 2 and 4 threads. Add `--all-sizes` to
+include 24, 26 and 28 qubits. Open `comparison.html` in the printed results
+directory for the chart. To use your own files, run
+`./compare qasm --qasm path/to/circuits/`.
+[Inputs, load checks and output formats](BENCHMARKING.md#benchmark-openqasm-3-files)
+
 ## Run the 26-qubit comparison
 
 Open a terminal in the repository root, with `python3` and `cargo` available.

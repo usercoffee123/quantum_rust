@@ -152,7 +152,7 @@ def load_qasm_circuit(source):
     return circuit
 
 
-def qasm_cases(args, sources):
+def qasm_cases(args, sources, thread_counts=None):
     repetitions = balanced_trials(args.repetitions, args.kernel_backends)
     for number, (name, source, width) in enumerate(sources, 1):
         for precision in dict.fromkeys(args.precisions or ("f32",)):
@@ -161,7 +161,11 @@ def qasm_cases(args, sources):
                 case.update(id=f"{width}q-{precision}-qasm3-{number}-{seed}", source_name=name, qasm_source=source)
                 if args.max_state_gib is not None:
                     case["max_state_bytes"] = int(args.max_state_gib * (1 << 30))
-                yield case
+                if thread_counts is None:
+                    yield case
+                else:
+                    for workers in dict.fromkeys(thread_counts):
+                        yield dict(case, workers=workers, id=f"{case['id']}-{workers}t")
 
 
 def materialize(case):
@@ -471,6 +475,7 @@ def worker(job_path, result_path):
             else:
                 samples = {name: [] for name in backends}
                 native_samples = {name: [] for name in backends if name != "aer"}
+                compilation = {name: [] for name in native_samples}
                 pairs = {name: [] for name in backends if name != "aer"}
                 metadata, trial_order = {}, []
                 if practitioner:
@@ -496,10 +501,13 @@ def worker(job_path, result_path):
                         for name, executions in native_samples.items():
                             if "execution_seconds" in metadata[name]:
                                 executions.append(metadata[name]["execution_seconds"])
+                            if "compilation_seconds" in metadata[name]:
+                                compilation[name].append(metadata[name]["compilation_seconds"])
                         for name, paired in pairs.items():
                             paired.append(durations["aer"] / durations[name])
                 row.update(status="passed", timings={n: timed_samples(v) for n, v in samples.items()},
                            native_execution_timings={n: timed_samples(v) for n, v in native_samples.items() if v},
+                           native_compilation_timings={n: timed_samples(v) for n, v in compilation.items() if v},
                            aer_over_kernel={name: ratios(paired) for name, paired in pairs.items()},
                            metadata=metadata, trial_order=trial_order,
                            timed_indices=[indices[i] for i in timed_slots], validation_indices=None if full else indices)
@@ -670,7 +678,7 @@ Use --output DIR for a new or empty directory of your choosing."""
     return parser
 
 
-def main(argv=None):
+def main(argv=None, *, monitor=None, qasm_threads=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     command = argv[0] if argv else None
     practitioner_command = command in ("practitioner", "three-minute")
@@ -718,7 +726,7 @@ def main(argv=None):
             except (OSError, ValueError, QiskitError) as exc:
                 parser.error(f"{path}: {exc}")
             sources.append((path.name, source, width))
-        planned = qasm_cases(args, sources)
+        planned = qasm_cases(args, sources, qasm_threads)
     else:
         planned = cases(args)
 
@@ -777,6 +785,8 @@ def main(argv=None):
         outcome = job.with_suffix(".result.json")
         row = case_result(case)
         reason = memory_check(case)
+        if monitor is not None and not reason:
+            reason = monitor.before(case, row) or memory_check(case)
         if reason:
             row.update(status="skipped", reason=reason)
         else:
@@ -792,11 +802,15 @@ def main(argv=None):
                     row.update(status="error", reason=f"worker exited {status}, see {job.with_suffix('.log').name}")
             except subprocess.TimeoutExpired:
                 row.update(status="timeout", reason=f"exceeded {args.timeout:g} seconds")
+            if monitor is not None:
+                monitor.after(row)
         if three_minute:
             row["wall_seconds"] = perf_counter() - started
         atomic_json(outcome, row)
         report["results"].append(row)
         write_report(directory, report)
+        if monitor is not None:
+            monitor.checkpoint(directory, report)
         if practitioner_command:
             status_text = outcome_label(row)
             if row["status"] == "passed":
