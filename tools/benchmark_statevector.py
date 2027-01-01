@@ -332,6 +332,86 @@ def case_result(case):
     return row
 
 
+def probe_indices(case, circuit, aer, rng, ensure_memory):
+    """Select the comparison points before timing, including support of sparse states."""
+    width = case["qubits"]
+    basis = range(1 << width)
+    if width <= 16:
+        return basis
+    if case["family"] == "qasm3":
+        sampled = circuit.copy()
+        sampled.measure_all()
+        ensure_memory()
+        result = aer.run(sampled, shots=16, seed_simulator=case["seed"]).result()
+        if not result.success:
+            raise RuntimeError(f"Aer could not sample OpenQASM circuit: {result.results[0].status}")
+        # measure_all adds the last register, which is printed first in each count key.
+        support = {int(bits.split()[0], 2) for bits in result.get_counts()}
+        candidates = [index for index in rng.sample(basis, 256) if index not in support]
+        return sorted(support.union(candidates[:256 - len(support)]))
+    if case["family"] in PRACTITIONER_FAMILIES:
+        return validation_probes(width, case["family"], case["seed"], 256)
+    return sorted(rng.sample(basis, 256))
+
+
+def validation_checks(case, validation, gold, indices):
+    """Check all engines against the same reference before allowing timed trials."""
+    import numpy as np
+
+    checks = {}
+    complement = None
+    if case["family"] == "maxcut_qaoa":
+        # The circuit and its input preserve global-X symmetry.
+        mask = (1 << case["qubits"]) - 1
+        slots = {index: slot for slot, index in enumerate(indices)}
+        complement = [slots[index ^ mask] for index in indices]
+    for name, (values, _, _) in validation.items():
+        norm = float(np.vdot(values, values).real) if case["qubits"] <= 16 else None
+        check = accuracy(values, gold, case["precision"], norm)
+        if complement is not None:
+            symmetry = accuracy(values, values[complement], case["precision"])
+            check["complement_symmetry"] = symmetry
+            check["passed"] &= symmetry["passed"]
+        checks[name] = check
+    return checks
+
+
+def run_trials(case, backends, execute, query, expected):
+    """Validate warmups and timed probes, keeping equally indexed trials paired."""
+    samples = {name: [] for name in backends}
+    native = [name for name in backends if name != "aer"]
+    execution = {name: [] for name in native}
+    compilation = {name: [] for name in native}
+    metadata, trial_order = {}, []
+    for trial in range(case["warmups"] + case["repetitions"]):
+        order = engine_order(backends, trial, case["id"])
+        measured = trial >= case["warmups"]
+        trial_order.append(dict(order=order, measured=measured))
+        for name in order:
+            actual, seconds, info = execute(backends[name], query)
+            if not accuracy(actual, expected, case["precision"])["passed"]:
+                raise RuntimeError(f"{name} timed amplitude probes failed validation")
+            if not measured:
+                continue
+            samples[name].append(seconds)
+            metadata[name] = info
+            if name in execution and "execution_seconds" in info:
+                execution[name].append(info["execution_seconds"])
+            if name in compilation and "compilation_seconds" in info:
+                compilation[name].append(info["compilation_seconds"])
+
+    def summaries(series):
+        return {name: timed_samples(values) for name, values in series.items() if values}
+
+    pairs = {name: ratios([a / b for a, b in zip(samples["aer"], samples[name])]) for name in native}
+    result = dict(timings=summaries(samples), native_execution_timings=summaries(execution),
+                  native_compilation_timings=summaries(compilation), aer_over_kernel=pairs,
+                  metadata=metadata, trial_order=trial_order)
+    if "rust" in pairs:
+        result["aer_over_rust"] = pairs["rust"]
+    return result
+
+
 def worker(job_path, result_path):
     job = json.loads(job_path.read_text())
     case, width = job["case"], job["case"]["qubits"]
@@ -416,24 +496,7 @@ def worker(job_path, result_path):
     swap_before = psutil.swap_memory()
     native_swap_before = macos_swap_out_bytes()
     try:
-        if full:
-            indices = list(range(size))
-        elif from_qasm:
-            # Sample outside the timer so sparse circuits have nonzero validation probes.
-            sampled = circuit.copy()
-            sampled.measure_all()
-            ensure_memory()
-            result = aer.run(sampled, shots=16, seed_simulator=case["seed"]).result()
-            if not result.success:
-                raise RuntimeError(f"Aer could not sample OpenQASM circuit: {result.results[0].status}")
-            # measure_all adds the last register, which is printed first in each count key.
-            support = {int(bits.split()[0], 2) for bits in result.get_counts()}
-            candidates = [index for index in rng.sample(range(size), 256) if index not in support]
-            indices = sorted(support.union(candidates[:256 - len(support)]))
-        elif practitioner:
-            indices = validation_probes(width, case["family"], case["seed"], 256)
-        else:
-            indices = sorted(rng.sample(range(size), 256))
+        indices = probe_indices(case, circuit, aer, rng, ensure_memory)
         timed_slots = sorted(rng.sample(range(len(indices)), min(16, len(indices))))
         validation_query = query(None if full else indices)
         if case["family"] == "analytic_ring":
@@ -467,16 +530,7 @@ def worker(job_path, result_path):
                 if kernel != "native" and "kernel_backend" not in validation[KERNEL_LABELS[kernel]][2]:
                     raise RuntimeError(f"worker did not report the effective {kernel} kernel")
             gold = validation["aer"][0] if expected is None else expected
-            checks = {name: accuracy(values, gold, precision, float(np.vdot(values, values).real) if full else None)
-                      for name, (values, _, _) in validation.items()}
-            if case["family"] == "maxcut_qaoa":
-                # The circuit and its input preserve global-X symmetry.
-                slot_by_index = {index: slot for slot, index in enumerate(indices)}
-                complement = [slot_by_index[index ^ (size - 1)] for index in indices]
-                for name, (values, _, _) in validation.items():
-                    symmetry = accuracy(values, values[complement], precision)
-                    checks[name]["complement_symmetry"] = symmetry
-                    checks[name]["passed"] &= symmetry["passed"]
+            checks = validation_checks(case, validation, gold, indices)
             row.update(validation_scope=scope, checks=checks,
                        validation_metadata={name: metadata for name, (_, _, metadata) in validation.items()})
             if practitioner and not np.any(gold):
@@ -486,46 +540,16 @@ def worker(job_path, result_path):
             elif not case["repetitions"]:
                 row["status"] = "validated"
             else:
-                samples = {name: [] for name in backends}
-                native_samples = {name: [] for name in backends if name != "aer"}
-                compilation = {name: [] for name in native_samples}
-                pairs = {name: [] for name in backends if name != "aer"}
-                metadata, trial_order = {}, []
                 if practitioner:
                     # Anchor small outputs in checked support on sparse quantum states.
                     brightest = int(np.argmax(np.abs(gold)))
                     if brightest not in timed_slots:
                         timed_slots[-1] = brightest
                         timed_slots.sort()
-                expected_probes = gold[timed_slots]
-                timed_query = query([indices[i] for i in timed_slots])
-                for trial in range(case["warmups"] + case["repetitions"]):
-                    order = engine_order(list(backends), trial, case["id"])
-                    measured = trial >= case["warmups"]
-                    trial_order.append(dict(order=order, measured=measured))
-                    durations = {}
-                    for name in order:
-                        actual, durations[name], metadata[name] = execute(backends[name], timed_query)
-                        if not accuracy(actual, expected_probes, precision)["passed"]:
-                            raise RuntimeError(f"{name} timed amplitude probes failed validation")
-                    if measured:
-                        for name, seconds in durations.items():
-                            samples[name].append(seconds)
-                        for name, executions in native_samples.items():
-                            if "execution_seconds" in metadata[name]:
-                                executions.append(metadata[name]["execution_seconds"])
-                            if "compilation_seconds" in metadata[name]:
-                                compilation[name].append(metadata[name]["compilation_seconds"])
-                        for name, paired in pairs.items():
-                            paired.append(durations["aer"] / durations[name])
-                row.update(status="passed", timings={n: timed_samples(v) for n, v in samples.items()},
-                           native_execution_timings={n: timed_samples(v) for n, v in native_samples.items() if v},
-                           native_compilation_timings={n: timed_samples(v) for n, v in compilation.items() if v},
-                           aer_over_kernel={name: ratios(paired) for name, paired in pairs.items()},
-                           metadata=metadata, trial_order=trial_order,
-                           timed_indices=[indices[i] for i in timed_slots], validation_indices=None if full else indices)
-                if "rust" in pairs:
-                    row["aer_over_rust"] = row["aer_over_kernel"]["rust"]
+                timed_indices = [indices[i] for i in timed_slots]
+                trials = run_trials(case, backends, execute, query(timed_indices), gold[timed_slots])
+                row.update(trials, status="passed", timed_indices=timed_indices,
+                           validation_indices=None if full else indices)
     except MemoryError as exc:
         row.update(status="skipped", reason=str(exc))
 

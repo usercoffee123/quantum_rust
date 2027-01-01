@@ -150,6 +150,31 @@ class PractitionerSuiteTests(unittest.TestCase):
         self.assertEqual({(case["qubits"], case["depth"], case["family"]) for case in cases}, expected)
         self.assertTrue(all("gates" not in case and case["precision"] == "f32" for case in cases))
 
+    def test_trial_statistics_ignore_warmups_and_pair_by_trial(self):
+        case = suite.case_spec(8, "f32", 1, "qasm3", None, 123, 1, 3)
+        times = {"rust": iter([999, 2, 1, 4]), "aer": iter([999, 4, 8, 4])}
+
+        def execute(samples, query):
+            seconds = next(samples)
+            return query, seconds, {"execution_seconds": seconds / 2}
+
+        with mock.patch.object(suite, "accuracy", return_value={"passed": True}) as check:
+            result = suite.run_trials(case, times, execute, "query", "expected")
+        self.assertEqual(check.call_count, 8)
+        self.assertEqual(result["timings"]["rust"]["samples_seconds"], [2, 1, 4])
+        self.assertEqual(result["aer_over_rust"]["samples"], [2, 8, 1])
+        self.assertEqual(result["native_execution_timings"]["rust"]["samples_seconds"], [1, 0.5, 2])
+        self.assertEqual(result["native_compilation_timings"], {})
+        self.assertEqual([trial["measured"] for trial in result["trial_order"]], [False, True, True, True])
+
+    def test_failed_probe_aborts_before_measuring_more_trials(self):
+        case = suite.case_spec(8, "f32", 1, "qasm3", None, 123, 1, 3)
+        execute = mock.Mock(return_value=([0], 1, {}))
+        with mock.patch.object(suite, "accuracy", return_value={"passed": False}), \
+                self.assertRaisesRegex(RuntimeError, "timed amplitude probes failed"):
+            suite.run_trials(case, {"rust": None, "aer": None}, execute, None, [1])
+        execute.assert_called_once()
+
     def test_thread_sweep_preserves_the_workload_and_separates_replay_files(self):
         with mock.patch.object(suite, "memory_check", return_value=None) as admit, redirect_stdout(io.StringIO()):
             suite.main(["practitioner", "--threads", "2", "1", "2", "--circuits", "ising", "--dry-run"])
