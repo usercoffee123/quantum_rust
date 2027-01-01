@@ -8,6 +8,7 @@ mod kraus;
 mod measurement;
 mod noise;
 mod results;
+mod runtime;
 mod shot_branching;
 mod sweep;
 mod trajectory;
@@ -24,11 +25,10 @@ use crate::{
     Amplitude, BlasBackend, CompiledCircuit, Complex16, Complex32, Complex64, CpuPools, Gate,
     KernelBackend, Precision, SimError, TypedStateVector, error,
 };
-use measurement::{Measurement, ReadoutGroup, ShotResults, Sum, TerminalSampling};
-use results::{Budget, Moments, Observable};
+use measurement::{Measurement, ReadoutGroup, Sum};
+use results::Observable;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, time::Instant};
-use trajectory::{Runner, Schedule};
 
 /// The JSON schema version used by the typed program API.
 pub const PROGRAM_SCHEMA_VERSION: u64 = 1;
@@ -303,77 +303,6 @@ struct Snapshot<'a> {
     average: bool,
 }
 
-type SnapshotMeans = BTreeMap<(String, String), (usize, usize)>;
-
-impl Snapshot<'_> {
-    fn record<A: Amplitude>(
-        &self,
-        snapshots: &mut BTreeMap<String, ResultValue>,
-        word: &ClassicalWord,
-        width: usize,
-        state: &TypedStateVector<A>,
-        budget: &mut Budget,
-        means: &mut SnapshotMeans,
-    ) -> Result<(), SimError> {
-        let mut key = self.label.to_owned();
-        let destination = if self.conditional {
-            let mut visible = word.clone();
-            visible.truncate(width);
-            key = visible.hex();
-            if !snapshots.contains_key(self.label) {
-                budget.take(self.label.len().saturating_add(64))?;
-            }
-            let grouped = snapshots
-                .entry(self.label.to_owned())
-                .or_insert_with(|| ResultValue::Conditional(BTreeMap::new()));
-            let ResultValue::Conditional(grouped) = grouped else {
-                return Err(error("snapshot label was used with a different mode"));
-            };
-            grouped
-        } else {
-            snapshots
-        };
-        if self.per_shot {
-            budget.take(key.len().saturating_add(64))?;
-            append_sample(destination, &key, self.query.evaluate(state, budget)?)?;
-        } else {
-            let entry = means
-                .entry((self.label.to_owned(), key.clone()))
-                .or_default();
-            if let Some(value) = destination.get_mut(&key) {
-                let sample = self.query.evaluate(state, &mut Budget::new(entry.1))?;
-                if self.average {
-                    entry.0 += 1;
-                    value.update_mean(sample, entry.0)?;
-                } else {
-                    *value = sample;
-                }
-            } else {
-                budget.take(key.len().saturating_add(64))?;
-                let before = budget.remaining();
-                destination.insert(key, self.query.evaluate(state, budget)?);
-                *entry = (1, before - budget.remaining());
-            }
-        }
-        Ok(())
-    }
-}
-
-fn append_sample(
-    values: &mut BTreeMap<String, ResultValue>,
-    label: &str,
-    value: ResultValue,
-) -> Result<(), SimError> {
-    let samples = values
-        .entry(label.to_owned())
-        .or_insert_with(|| ResultValue::Samples(Vec::new()));
-    let ResultValue::Samples(samples) = samples else {
-        return Err(error("snapshot label was used with a different mode"));
-    };
-    samples.push(value);
-    Ok(())
-}
-
 struct Branch<'a> {
     body: Vec<Step<'a>>,
     phase: f64,
@@ -513,227 +442,6 @@ impl Program {
                 self.run_typed::<Complex16>(plan, phase, seed, compilation_seconds, pools)
             }
         }
-    }
-
-    fn run_typed<A: Amplitude>(
-        &self,
-        plan: &Plan<'_>,
-        phase: f64,
-        seed: u64,
-        compilation_seconds: f64,
-        pools: &mut CpuPools,
-    ) -> Result<ProgramOutput, SimError> {
-        if self.threads == 0 {
-            return Err(error("threads must be positive"));
-        }
-        let mut budget = Budget::new(self.result_limit_bytes);
-        let mut shot_results = ShotResults::new(
-            self.num_clbits,
-            self.memory.then(|| self.shots.unwrap()),
-            &mut budget,
-        )?;
-        let mut state =
-            TypedStateVector::<A>::with_memory_limit(self.num_qubits, self.memory_limit_bytes)?;
-        let terminal = (!plan.terminal.is_empty()).then(|| TerminalSampling {
-            instructions: &plan.terminal,
-            readout: &plan.readout,
-            readout_groups: &plan.readout_groups,
-            shots: self.shots.unwrap(),
-            seed,
-            workspace_bytes: self.workspace_limit_bytes,
-        });
-        let pauli_tail = if self.terminal_pauli_sampling
-            && self.shots.is_some_and(|shots| shots > 1)
-            && self.results.is_empty()
-            && plan.estimate_count() == 0
-            && terminal
-                .as_ref()
-                .is_some_and(TerminalSampling::fits_workspace)
-        {
-            plan.terminal_pauli()
-        } else {
-            None
-        };
-        let branching = if self.shot_branching && pauli_tail.is_none() {
-            shot_branching::Schedule::new(self, plan, state.state_bytes())
-        } else {
-            None
-        };
-        let schedule = (pauli_tail.is_none() && branching.is_none())
-            .then(|| Schedule::new(self, plan, state.state_bytes()));
-        let parallel_gates = match &schedule {
-            Some(schedule) => schedule.workers == 1,
-            None => branching.is_some() || pauli_tail.is_some_and(|(prefix, _)| prefix.is_some()),
-        };
-        let gate_workers = if parallel_gates && state.data.len() >= self.parallel_threshold {
-            self.threads
-        } else {
-            1
-        };
-        let executor = pools
-            .executor(gate_workers)?
-            .with_parallel_threshold(self.parallel_threshold)
-            .with_kernel_backend(self.kernel_backend);
-        let mut snapshots = BTreeMap::new();
-        let mut snapshot_means = SnapshotMeans::new();
-        let mut trajectory = schedule
-            .as_ref()
-            .filter(|_| plan.dynamic)
-            .map(Schedule::metadata);
-        let mut moments = Vec::new();
-        for label in plan.estimate_labels() {
-            budget.take(label.len().saturating_add(128))?;
-            moments.push(Moments::default());
-        }
-        let start = Instant::now();
-        let execution_mode = if pauli_tail.is_some() {
-            "terminal_pauli_sampling"
-        } else if branching.is_some() {
-            "shot_branching"
-        } else if plan.dynamic {
-            "trajectory"
-        } else if plan.counts {
-            "terminal_sampling"
-        } else {
-            "ideal"
-        };
-        if let Some((prefix, noise)) = pauli_tail {
-            self.initial_state.prepare(phase, &mut state);
-            if let Some(prefix) = prefix {
-                executor.run_compiled(&mut state, prefix)?;
-            }
-            // An X or Y permutes the basis outcomes. Z and global phases leave
-            // their probabilities unchanged, so no per-shot state is needed.
-            terminal
-                .as_ref()
-                .unwrap()
-                .sample(&state, &mut shot_results, &mut budget, |rng| {
-                    noise.iter().fold(0, |flips, step| {
-                        let Step::Channel(channel) = step else {
-                            unreachable!("terminal Pauli plan contains only channels")
-                        };
-                        flips ^ channel.terminal_bit_flips(rng)
-                    })
-                })?;
-        } else {
-            let checkpoint = if schedule.as_ref().is_some_and(|schedule| schedule.prefix) {
-                let mut checkpoint =
-                    TypedStateVector::<A>::with_memory_limit(self.num_qubits, state.state_bytes())?;
-                self.initial_state.prepare(phase, &mut checkpoint);
-                let Step::Gates(prefix) = &plan.body[0] else {
-                    unreachable!("checkpoint requires a gate prefix")
-                };
-                executor.run_compiled(&mut checkpoint, prefix)?;
-                Some(checkpoint)
-            } else {
-                None
-            };
-            let runner = Runner {
-                plan,
-                checkpoint: checkpoint.as_ref(),
-                initial: &self.initial_state,
-                phase,
-                seed,
-                joint_tail: plan.dynamic && !plan.terminal.is_empty() && self.results.is_empty(),
-            };
-            let mut accumulate = |shot,
-                                  word: &ClassicalWord,
-                                  observations: &[f64],
-                                  budget: &mut Budget|
-             -> Result<(), SimError> {
-                for (stats, &value) in moments.iter_mut().zip(observations) {
-                    stats.push(value)?;
-                }
-                if plan.dynamic && plan.counts {
-                    if self.num_scratch_bits == 0 {
-                        shot_results.record(shot, word, budget)?;
-                    } else {
-                        let mut visible = word.clone();
-                        visible.truncate(self.num_clbits);
-                        shot_results.record(shot, &visible, budget)?;
-                    }
-                }
-                Ok(())
-            };
-            if let Some(branching) = branching {
-                trajectory = Some(branching.run(
-                    &runner,
-                    &executor,
-                    &mut state,
-                    |shot, word, values| accumulate(shot, word, values, &mut budget),
-                )?);
-            } else if let Some(schedule) = &schedule {
-                if schedule.workers > 1 {
-                    runner.run_parallel(
-                        schedule,
-                        pools,
-                        &executor,
-                        &mut state,
-                        |shot, word, values| accumulate(shot, word, values, &mut budget),
-                    )?;
-                } else {
-                    let mut values = vec![0.; plan.estimate_count()];
-                    for shot in 0..schedule.shots {
-                        let word = runner.run_one(
-                            &executor,
-                            &mut state,
-                            shot,
-                            &mut values,
-                            |snapshot, word, state| {
-                                snapshot.record(
-                                    &mut snapshots,
-                                    word,
-                                    self.num_clbits,
-                                    state,
-                                    &mut budget,
-                                    &mut snapshot_means,
-                                )
-                            },
-                        )?;
-                        accumulate(shot, &word, &values, &mut budget)?;
-                    }
-                }
-            }
-            if !plan.dynamic
-                && let Some(terminal) = &terminal
-            {
-                terminal.sample(&state, &mut shot_results, &mut budget, |_| 0)?;
-            }
-        }
-        let mut results = BTreeMap::new();
-        for result in &self.results {
-            budget.take(result.label.len() + 64)?;
-            results.insert(
-                result.label.clone(),
-                result.query.evaluate(&state, &mut budget)?,
-            );
-        }
-        let (counts, memory) = shot_results.finish_with_count_format(plan.hex_counts);
-        Ok(ProgramOutput {
-            schema_version: PROGRAM_SCHEMA_VERSION,
-            num_qubits: self.num_qubits,
-            num_clbits: self.num_clbits,
-            precision: self.precision,
-            state_bytes: state.state_bytes(),
-            threads: self.threads,
-            execution_mode,
-            kernel_backend: executor.kernel_name(self.precision),
-            qblas_wide_blocks: executor.qblas_wide_blocks(),
-            compilation_seconds,
-            execution_seconds: start.elapsed().as_secs_f64(),
-            shots: self.shots,
-            seed: self.shots.map(|_| seed),
-            counts: plan.counts.then_some(counts),
-            memory,
-            results,
-            snapshots,
-            trajectory,
-            estimates: plan
-                .estimate_labels()
-                .zip(moments)
-                .map(|(label, stats)| (label.to_owned(), stats.finish(self.shots.unwrap())))
-                .collect(),
-        })
     }
 }
 

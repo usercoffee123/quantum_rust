@@ -43,17 +43,22 @@ impl ClassicalWord {
         width.div_ceil(64).saturating_sub(1)
     }
 
-    pub fn truncate(&mut self, width: usize) {
+    /// Exclude scratch bits from user-visible counts and conditional save keys.
+    pub fn visible(&self, width: usize) -> Self {
         let chunks = Self::upper_chunks(width);
-        self.high.truncate(chunks);
+        let mut word = Self {
+            low: self.low,
+            high: self.high[..chunks.min(self.high.len())].to_vec(),
+        };
         if width < 64 {
-            self.low &= (1u64 << width) - 1;
-        } else if width % 64 != 0 && self.high.len() == chunks {
-            self.high[chunks - 1] &= (1u64 << (width % 64)) - 1;
+            word.low &= (1u64 << width) - 1;
+        } else if width % 64 != 0 && word.high.len() == chunks {
+            word.high[chunks - 1] &= (1u64 << (width % 64)) - 1;
         }
-        while self.high.last() == Some(&0) {
-            self.high.pop();
+        while word.high.last() == Some(&0) {
+            word.high.pop();
         }
+        word
     }
 
     pub fn hex(&self) -> String {
@@ -366,4 +371,27 @@ impl ClassicalExpr {
 
 fn truncate(value: u64, width: usize) -> u64 {
     value & (u64::MAX >> (64 - width))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ClassicalWord;
+
+    #[test]
+    fn visible_word_discards_scratch_bits_without_changing_the_register() {
+        let mut word = ClassicalWord::default();
+        for bit in [0, 62, 63, 64, 65, 127, 128, 191] {
+            word.write(bit, true);
+        }
+        let original = word.clone();
+        for width in [0, 1, 63, 64, 65, 66, 127, 128, 129, 192, 256] {
+            let visible = word.visible(width);
+            let mut expected = ClassicalWord::default();
+            for bit in 0..width {
+                expected.write(bit, original.get(bit));
+            }
+            assert_eq!(visible, expected, "width {width}");
+            assert_eq!(word, original);
+        }
+    }
 }
