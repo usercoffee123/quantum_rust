@@ -124,10 +124,7 @@ def cases(args):
             for family in families:
                 for depth in dict.fromkeys(calibrated.get(family, depths)):
                     for seed in dict.fromkeys(seeds):
-                        case = case_spec(width, precision, workers, family, depth, seed, warmups, repetitions)
-                        if args.max_state_gib is not None:
-                            case["max_state_bytes"] = int(args.max_state_gib * (1 << 30))
-                        yield case
+                        yield case_spec(width, precision, workers, family, depth, seed, warmups, repetitions)
 
 
 def case_spec(width, precision, workers, family, depth, seed, warmups, repetitions):
@@ -159,14 +156,17 @@ def qasm_cases(args, sources):
             for seed in dict.fromkeys(args.seeds or SEEDS[:1]):
                 case = case_spec(width, precision, args.workers, "qasm3", None, seed, 1, repetitions)
                 case.update(id=f"{width}q-{precision}-qasm3-{number}-{seed}", source_name=name, qasm_source=source)
-                if args.max_state_gib is not None:
-                    case["max_state_bytes"] = int(args.max_state_gib * (1 << 30))
                 yield case
 
 
-def thread_sweep(planned, counts):
-    """Keep the original job intact and give each worker count its own replay file."""
+def expand_cases(planned, counts, max_state_gib):
+    """Apply the same cap and thread matrix to validation and timed cases."""
+    cap = None if max_state_gib is None else int(max_state_gib * (1 << 30))
     for case in planned:
+        if cap is not None:
+            case = dict(case, max_state_bytes=cap)
+        if not counts:
+            yield case
         for workers in counts:
             yield dict(case, workers=workers, id=f"{case['id']}-{workers}t")
 
@@ -816,8 +816,9 @@ def run_comparison(parser, args, monitor=None):
     else:
         planned = cases(args)
 
-    if len(counts) > 1 or (counts and monitor is not None):
-        planned = thread_sweep(planned, counts)
+    # Preserve single-run replay names for existing non-profile commands.
+    sweep = counts if len(counts) > 1 or monitor is not None else ()
+    planned = expand_cases(planned, sweep, args.max_state_gib)
 
     if practitioner_command:
         engines = [(KERNEL_LABELS[kernel], KERNEL_TITLES[kernel]) for kernel in kernel_backends]

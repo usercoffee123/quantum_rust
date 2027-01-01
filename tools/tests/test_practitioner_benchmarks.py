@@ -175,6 +175,14 @@ class PractitionerSuiteTests(unittest.TestCase):
             suite.run_trials(case, {"rust": None, "aer": None}, execute, None, [1])
         execute.assert_called_once()
 
+    def test_memory_cap_also_applies_to_the_30_qubit_validation_case(self):
+        with mock.patch.object(suite, "memory_check", return_value=None) as admit, redirect_stdout(io.StringIO()):
+            suite.main(["--quick", "--qubits", "30", "--threads", "1", "2", "--max-state-gib", "1",
+                        "--dry-run"])
+        cases = [call.args[0] for call in admit.call_args_list]
+        self.assertEqual([case["workers"] for case in cases if case["family"] == "analytic_ring"], [1, 2])
+        self.assertTrue(all(case["max_state_bytes"] == 1 << 30 for case in cases))
+
     def test_thread_sweep_preserves_the_workload_and_separates_replay_files(self):
         with mock.patch.object(suite, "memory_check", return_value=None) as admit, redirect_stdout(io.StringIO()):
             suite.main(["practitioner", "--threads", "2", "1", "2", "--circuits", "ising", "--dry-run"])

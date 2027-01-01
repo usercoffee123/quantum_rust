@@ -160,6 +160,7 @@ class Monitor:
     def before(self, case, row):
         import psutil
         deadline = time.monotonic() + self.wait
+        last_reason = None
         while True:
             psutil.cpu_percent()
             start = time.monotonic(), cpu_snapshot()
@@ -172,7 +173,9 @@ class Monitor:
                 return None
             if time.monotonic() >= deadline:
                 return reason
-            print(f"    Waiting for capacity ({reason})", flush=True)
+            if reason != last_reason:
+                print(f"    Waiting for capacity ({reason})", flush=True)
+                last_reason = reason
 
     def after(self, row):
         during = sample(self.start)
