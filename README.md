@@ -1,5 +1,14 @@
 # Qiskit Rust simulator
 
+Run quantum circuits on a Rust CPU statevector simulator through Qiskit, a
+Rust library, or a persistent JSON worker.
+
+- [Compare OpenQASM 3 files with Aer](#profile-openqasm-3-files)
+- [Run a Qiskit circuit](#use-as-a-qiskit-backend) or [use the OpenQASM CLI](#openqasm-command-line)
+- [Build from source](#build-and-benchmark-from-the-checkout) and [find the implementation](#code-map)
+- [Choose precision](#choose-precision) and [CPU threads](#choose-cpu-threads)
+- [Use the Rust API](#run-the-rust-code) or [send program requests](#versioned-program-api)
+
 ## Profile OpenQASM 3 files
 
 Run `./compare qasm` to compare native Rust, QBLAS SIMD and Qiskit Aer on
@@ -306,6 +315,30 @@ Z, S, T, and RZ use specialized diagonal paths automatically. Z/S operate direct
 on stored signs and components, including FP16; T updates only target-one amplitudes;
 RZ applies two phase multiplications per pair. `Gate::U` retains the general matrix
 implementation as a reference. See [the diagonal optimization results](DIAGONAL_OPTIMIZATION_REPORT.md).
+
+## Code map
+
+For a Qiskit job, follow the request from Python to Rust in this order.
+
+1. [RustBackend](tools/qiskit_rust_backend.py) validates the circuit batch and
+   chooses a worker. [Options](tools/qiskit_rust_options.py) resolves per-run
+   overrides. [Parameter binding](tools/qiskit_rust_parameters.py) prepares
+   sweeps that can share a plan.
+2. [The adapter](tools/qiskit_rust_adapter.py) lowers circuits into
+   [versioned programs](src/program.rs). [RustRunner](tools/qiskit_rust_runner.py)
+   sends them to the [statevector worker](src/bin/statevector.rs).
+3. [Compaction](src/program/compaction.rs) removes eligible idle wires.
+   [The compiler](src/program/compiler.rs) prepares gates, branches, observations
+   and measurements. [The runtime](src/program/runtime.rs) chooses how to
+   execute shots and collects their results.
+4. [The CPU executor](src/execution.rs) runs gates using the native path or
+   [QBLAS](crates/qblas/README.md). [Result queries](src/program/results.rs)
+   produce the requested outputs.
+
+For benchmark changes, start with [the launcher](compare).
+[The QASM profiler](tools/profile_qasm.py) selects files, checks CPU load and
+writes charts. [The shared benchmark suite](tools/benchmark_statevector.py)
+plans cases, checks memory, validates outputs and times paired trials.
 
 ## Choose precision
 
