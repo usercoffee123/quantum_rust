@@ -150,6 +150,16 @@ class PractitionerSuiteTests(unittest.TestCase):
         self.assertEqual({(case["qubits"], case["depth"], case["family"]) for case in cases}, expected)
         self.assertTrue(all("gates" not in case and case["precision"] == "f32" for case in cases))
 
+    def test_thread_sweep_preserves_the_workload_and_separates_replay_files(self):
+        with mock.patch.object(suite, "memory_check", return_value=None) as admit, redirect_stdout(io.StringIO()):
+            suite.main(["practitioner", "--threads", "2", "1", "2", "--circuits", "ising", "--dry-run"])
+        cases = [call.args[0] for call in admit.call_args_list]
+        self.assertEqual([case["workers"] for case in cases], [1, 2])
+        self.assertNotEqual(cases[0]["id"], cases[1]["id"])
+        for case in cases:
+            suite.materialize(case)
+        self.assertEqual(cases[0]["circuit_sha256"], cases[1]["circuit_sha256"])
+
     def test_practitioner_command_presets_and_overrides(self):
         scenarios = [
             (["practitioner"], (24,), (2,), workloads.FAMILIES, 4, 3),

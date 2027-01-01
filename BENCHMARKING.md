@@ -91,7 +91,10 @@ Run a small check, start the default 24-qubit comparison, or preview a custom sw
 
 Each preset uses all four circuits, FP32, and seed 101. Explicit options
 override the preset. Use `./compare practitioner --help` to see controls for
-threads, trials, precision, seeds, and memory. The original
+threads, trials, precision, seeds, and memory. For example, preview a thread
+sweep with `./compare practitioner --preset smoke --threads 1 2 4 --dry-run`.
+Both `practitioner` and `statevector` run each distinct thread count in ascending
+order and save separate replay files. The original
 `./compare --practitioner-suite` command still defaults to the full sweep.
 
 | Workload | What one layer applies | Why it is useful |
@@ -160,7 +163,7 @@ The default comparison uses FP64, 1, 2 and 4 threads, one warmup, six timed tria
 and a 4 GiB state limit. Add `--all-sizes` for all 12 bundled files through 28 qubits.
 Each backend uses the same requested thread count. Small states may execute serially.
 The chart and CSV compare each engine against its lowest requested thread count
-for the same file and precision. A flagged baseline leaves scaling ratios blank.
+for the same file, precision and seed. A flagged baseline leaves scaling ratios blank.
 Expand a chart row for median Rust compilation, execution and remaining request
 time. The remainder includes allocation, transport and Python work. It is
 computed per trial before taking the median.
@@ -173,7 +176,7 @@ and memory only. Use `--output DIR` for a new or empty results directory.
 Before each case the profiler samples CPU usage for one second. It waits
 up to ten seconds by default if host usage reaches 80%, the visible Linux
 cgroup v2 reports throttling, or the remaining quota cannot fit the requested
-threads. It skips busy cases. During a case, throttling or average host use
+threads. This includes CPU use by other jobs sharing a visible parent quota. It skips busy cases. During a case, throttling or average host use
 of at least 80% marks the result contended. The measurement window includes
 worker startup and validation. These checks cannot detect all interference.
 Rerun any affected files when the machine is quieter. Skipped, contended,

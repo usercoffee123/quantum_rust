@@ -152,7 +152,7 @@ def load_qasm_circuit(source):
     return circuit
 
 
-def qasm_cases(args, sources, thread_counts=None):
+def qasm_cases(args, sources):
     repetitions = balanced_trials(args.repetitions, args.kernel_backends)
     for number, (name, source, width) in enumerate(sources, 1):
         for precision in dict.fromkeys(args.precisions or ("f32",)):
@@ -161,11 +161,14 @@ def qasm_cases(args, sources, thread_counts=None):
                 case.update(id=f"{width}q-{precision}-qasm3-{number}-{seed}", source_name=name, qasm_source=source)
                 if args.max_state_gib is not None:
                     case["max_state_bytes"] = int(args.max_state_gib * (1 << 30))
-                if thread_counts is None:
-                    yield case
-                else:
-                    for workers in dict.fromkeys(thread_counts):
-                        yield dict(case, workers=workers, id=f"{case['id']}-{workers}t")
+                yield case
+
+
+def thread_sweep(planned, counts):
+    """Keep the original job intact and give each worker count its own replay file."""
+    for case in planned:
+        for workers in counts:
+            yield dict(case, workers=workers, id=f"{case['id']}-{workers}t")
 
 
 def materialize(case):
@@ -185,39 +188,52 @@ def state_bytes(case):
     return (8 if case["precision"] == "f32" else 16) << case["qubits"]
 
 
-def cgroup_available():
-    """Visible Linux cgroup memory headroom, if a limit is configured."""
+def cgroup_directories(legacy=False):
+    """Walk the current Linux cgroup up to its visible mount root."""
     if sys.platform != "linux":
-        return None
-    groups = {}
+        return
+    root = Path("/sys/fs/cgroup/memory" if legacy else "/sys/fs/cgroup")
+    directory = root
     try:
         for entry in Path("/proc/self/cgroup").read_text().splitlines():
             _, controllers, group = entry.split(":", 2)
-            if not controllers or "memory" in controllers.split(","):
-                groups[bool(controllers)] = group.strip("/")
+            matches = "memory" in controllers.split(",") if legacy else not controllers
+            if matches and ".." not in Path(group).parts:
+                directory = root / group.lstrip("/")
+                break
     except (OSError, ValueError):
         pass
-    roots = ((Path("/sys/fs/cgroup"), "memory.max", "memory.current", False),
-             (Path("/sys/fs/cgroup/memory"), "memory.limit_in_bytes", "memory.usage_in_bytes", True))
+    while True:
+        yield directory
+        if directory == root:
+            break
+        directory = directory.parent
+
+
+def cgroup_available():
+    """Return the tightest visible memory headroom under Linux cgroups v1 or v2."""
     available = []
-    for root, limit, usage, legacy in roots:
-        group = root / groups.get(legacy, "")
-        for directory in (group, *group.parents):
+    for legacy, limit, usage in ((False, "memory.max", "memory.current"),
+                                 (True, "memory.limit_in_bytes", "memory.usage_in_bytes")):
+        for directory in cgroup_directories(legacy):
             try:
                 limit_bytes = int((directory / limit).read_text())
                 if limit_bytes < 1 << 60:
                     available.append(max(0, limit_bytes - int((directory / usage).read_text())))
             except (OSError, ValueError):
                 pass
-            if directory == root:
-                break
     return min(available, default=None)
 
 
-def memory_check(case):
+def available_memory():
     import psutil
 
-    memory = psutil.virtual_memory()
+    free = psutil.virtual_memory().available
+    limit = cgroup_available()
+    return free if limit is None else min(free, limit)
+
+
+def memory_check(case):
     largest_state = state_bytes(case)
     if case["qubits"] <= 24:
         largest_state = 16 << case["qubits"]
@@ -227,12 +243,9 @@ def memory_check(case):
     # Run one simulation at a time and keep only probe results at large widths.
     practitioner = case["family"] in PRACTITIONER_CASES
     needed = largest_state + (2048 if case["qubits"] == 30 else 512) * MIB
-    available = memory.available
+    available = available_memory()
     if practitioner:
         needed = 2 * largest_state + 512 * MIB
-        limit = cgroup_available()
-        if limit is not None:
-            available = min(available, limit)
     if available < needed:
         return f"requires {needed / 1024**3:.2f} GiB available, sees {available / 1024**3:.2f} GiB"
     return None
@@ -646,8 +659,6 @@ Use --output DIR for a new or empty directory of your choosing."""
         parser.add_argument("--practitioner", action="store_true", help="Run the four scalable application workloads")
         parser.add_argument("--quick", action="store_true", help="Use one seed, depth four, and three timed trials")
 
-    parser.add_argument("--dry-run", action="store_true", help="Show the matrix and live memory admission")
-    parser.add_argument("--output", type=Path, metavar="DIR", help="New or empty results directory")
     circuits = parser.add_argument_group("Circuits")
     circuits.add_argument("--qubits", type=int, nargs="+", metavar="N", help="Sweep these register sizes")
     circuits.add_argument("--layers", type=int, nargs="+", metavar="N", help="Sweep these workload layer counts")
@@ -659,33 +670,40 @@ Use --output DIR for a new or empty directory of your choosing."""
                               help="Choose from maxcut, ising, vqe, and su4")
     else:
         circuits.add_argument("--families", choices=FAMILIES + ("dense_local",) + PRACTITIONER_FAMILIES, nargs="+")
-    circuits.add_argument("--precisions", choices=("f32", "f64"), nargs="+", help="Statevector precision")
-    circuits.add_argument("--seeds", type=int, nargs="+", metavar="N", help="Deterministic circuit seeds")
-
-    timing = parser.add_argument_group("Timing")
-    timing.add_argument("--threads", "--workers", dest="workers", type=int, metavar="N",
-                        help="Use the same CPU thread count for each backend")
-    timing.add_argument("--trials", "--repetitions", dest="repetitions", type=int, metavar="N",
-                        help="Timed trials per case, rounded up to balance three or more backends")
+    timing = add_run_arguments(parser)
     timing.add_argument("--kernel-backends", choices=KERNEL_BACKENDS, nargs="+", metavar="NAME",
                         help="Compare native, qblas_scalar, or qblas_simd with Aer")
-    timing.add_argument("--timeout", type=float, default=600, metavar="SECONDS",
-                        help="Maximum time per case (default: 600)")
-    timing.add_argument("--max-state-gib", type=float, metavar="GIB",
-                        help="Skip cases whose largest state exceeds this cap")
-    timing.add_argument("--binary", type=Path, metavar="PATH", help="Use an existing release statevector binary")
     timing.add_argument("--strict", action="store_true", help="Require every case to pass or validate")
     return parser
 
 
-def main(argv=None, *, monitor=None, qasm_threads=None):
+def add_run_arguments(parser):
+    """Shared command-line options for generated circuits and QASM profiles."""
+    parser.add_argument("--dry-run", action="store_true", help="Show the matrix and live memory admission")
+    parser.add_argument("--output", type=Path, metavar="DIR", help="New or empty results directory")
+    parser.add_argument("--precisions", choices=("f32", "f64"), nargs="+", help="Statevector precision")
+    parser.add_argument("--seeds", type=int, nargs="+", metavar="N", help="Deterministic circuit seeds")
+
+    timing = parser.add_argument_group("Timing")
+    timing.add_argument("--threads", "--workers", dest="workers", type=int, nargs="+", metavar="N",
+                        help="Run each backend at these CPU thread counts")
+    timing.add_argument("--trials", "--repetitions", dest="repetitions", type=int, metavar="N",
+                        help="Timed trials per case, rounded up to balance three or more backends")
+    timing.add_argument("--timeout", type=float, default=600, metavar="SECONDS",
+                        help="Maximum time per case (default: %(default)s)")
+    timing.add_argument("--max-state-gib", type=float, metavar="GIB",
+                        help="Skip cases whose largest state exceeds this cap")
+    timing.add_argument("--binary", type=Path, metavar="PATH", help="Use an existing release statevector binary")
+    return timing
+
+
+def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     command = argv[0] if argv else None
     practitioner_command = command in ("practitioner", "three-minute")
     default_preset = "three-minute" if command == "three-minute" else "quick"
     parser = benchmark_parser(practitioner_command, default_preset)
     args = parser.parse_args(argv[1:] if practitioner_command else argv)
-    three_minute = args.preset == "three-minute"
     if args.qasm and any(value is not None for value in (args.qubits, args.layers, args.families)):
         parser.error("--qasm takes the circuit shape from the file; remove --qubits, --layers, and --circuits")
     if args.preset:
@@ -703,12 +721,56 @@ def main(argv=None, *, monitor=None, qasm_threads=None):
         parser.error("statevector qubit counts must be 4, 8, 16, 22, 24, or 30")
     if args.layers is not None and min(args.layers) < 1:
         parser.error("layer counts must be positive")
+    return run_comparison(parser, args)
+
+
+def run_case(case, case_dir, binary, kernel_backends, args, monitor):
+    """Check resources, isolate a single request and persist its result or failure."""
+    started = perf_counter()
+    job = case_dir / f"{case['id']}.json"
+    outcome = job.with_suffix(".result.json")
+    row = case_result(case)
+    reason = memory_check(case)
+    if monitor is not None and not reason:
+        reason = monitor.before(case, row) or memory_check(case)
+    if reason:
+        row.update(status="skipped", reason=reason)
+    else:
+        try:
+            materialize(case)
+            atomic_json(job, dict(case=case, binary=str(binary), kernel_backends=kernel_backends))
+            with job.with_suffix(".log").open("w") as log:
+                status = run_worker([sys.executable, __file__, "--worker", str(job), str(outcome)],
+                                    log, args.timeout)
+            if status == 0 and outcome.is_file():
+                row = json.loads(outcome.read_text())
+            else:
+                row.update(status="error", reason=f"worker exited {status}, see {job.with_suffix('.log').name}")
+        except subprocess.TimeoutExpired:
+            row.update(status="timeout", reason=f"exceeded {args.timeout:g} seconds")
+        if monitor is not None:
+            monitor.after(row)
+    if args.preset == "three-minute":
+        row["wall_seconds"] = perf_counter() - started
+    atomic_json(outcome, row)
+    return row
+
+
+def run_comparison(parser, args, monitor=None):
+    """Run each case in a fresh worker and checkpoint all completed cases."""
+    practitioner_command = bool(args.preset) or bool(args.qasm)
+    three_minute = args.preset == "three-minute"
+    # Presets supply a single int. Explicit thread lists apply to all families.
+    counts = ()
+    if isinstance(args.workers, list):
+        counts = sorted(set(args.workers))
+        if counts[0] < 1:
+            parser.error("workers must be positive")
+        args.workers = counts[0]
     if args.seeds is not None and any(seed < 0 or seed >= 1 << 32 for seed in args.seeds):
         parser.error("seeds must fit in an unsigned 32-bit integer")
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("timeout must be a positive finite duration")
-    if args.workers is not None and args.workers < 1:
-        parser.error("workers must be positive")
     if args.repetitions is not None and args.repetitions < 1:
         parser.error("repetitions must be positive")
     if args.max_state_gib is not None and (not math.isfinite(args.max_state_gib) or args.max_state_gib <= 0):
@@ -726,15 +788,19 @@ def main(argv=None, *, monitor=None, qasm_threads=None):
             except (OSError, ValueError, QiskitError) as exc:
                 parser.error(f"{path}: {exc}")
             sources.append((path.name, source, width))
-        planned = qasm_cases(args, sources, qasm_threads)
+        planned = qasm_cases(args, sources)
     else:
         planned = cases(args)
+
+    if len(counts) > 1 or (counts and monitor is not None):
+        planned = thread_sweep(planned, counts)
 
     if practitioner_command:
         engines = [(KERNEL_LABELS[kernel], KERNEL_TITLES[kernel]) for kernel in kernel_backends]
         engines.append(("aer", "Aer"))
         engine_list = ", ".join(title for _, title in engines)
-        print(f"Practitioner benchmark ({args.preset} preset) | {engine_list}", flush=True)
+        title = "OpenQASM 3 profile" if monitor else f"Practitioner benchmark ({args.preset} preset)"
+        print(f"{title} | {engine_list}", flush=True)
     if args.dry_run:
         for case in planned:
             reason = memory_check(case)
@@ -746,7 +812,7 @@ def main(argv=None, *, monitor=None, qasm_threads=None):
 
     date = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
     suite = "practitioner" if args.practitioner else "statevector"
-    prefix = "three-minute" if three_minute else suite
+    prefix = "qasm" if monitor else "three-minute" if three_minute else suite
     directory = (args.output or ROOT / "benchmark-results" / f"{prefix}-{date}").resolve()
     if directory.exists() and (not directory.is_dir() or any(directory.iterdir())):
         parser.error("--output requires a new or empty directory")
@@ -780,33 +846,7 @@ def main(argv=None, *, monitor=None, qasm_threads=None):
     for number, case in enumerate(planned, 1):
         if practitioner_command:
             print(f"[{number}] {case_label(case)}", flush=True)
-        started = perf_counter()
-        job = case_dir / f"{case['id']}.json"
-        outcome = job.with_suffix(".result.json")
-        row = case_result(case)
-        reason = memory_check(case)
-        if monitor is not None and not reason:
-            reason = monitor.before(case, row) or memory_check(case)
-        if reason:
-            row.update(status="skipped", reason=reason)
-        else:
-            try:
-                materialize(case)
-                atomic_json(job, dict(case=case, binary=str(binary), kernel_backends=kernel_backends))
-                with job.with_suffix(".log").open("w") as log:
-                    status = run_worker([sys.executable, __file__, "--worker", str(job), str(outcome)],
-                                        log, args.timeout)
-                if status == 0 and outcome.is_file():
-                    row = json.loads(outcome.read_text())
-                else:
-                    row.update(status="error", reason=f"worker exited {status}, see {job.with_suffix('.log').name}")
-            except subprocess.TimeoutExpired:
-                row.update(status="timeout", reason=f"exceeded {args.timeout:g} seconds")
-            if monitor is not None:
-                monitor.after(row)
-        if three_minute:
-            row["wall_seconds"] = perf_counter() - started
-        atomic_json(outcome, row)
+        row = run_case(case, case_dir, binary, kernel_backends, args, monitor)
         report["results"].append(row)
         write_report(directory, report)
         if monitor is not None:

@@ -16,7 +16,7 @@ Commands:
 
 Examples:
   ./compare qasm
-  ./compare qasm --qasm circuits/*.qasm
+  ./compare qasm --qasm circuits/*.qasm --threads 1 2 4
   ./compare three-minute
   ./compare three-minute --help
   ./compare metal
@@ -41,6 +41,10 @@ else
     python_bin=python3
 fi
 
+if ! command -v cargo >/dev/null && [ -x "$HOME/.cargo/bin/cargo" ]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
 prepare_benchmark_python() {
     case "${1:-}" in
         -h|--help) return 0 ;;
@@ -62,9 +66,6 @@ prepare_benchmark_python() {
 case "${1:-}" in
     qasm)
         shift
-        if ! command -v cargo >/dev/null && [ -x "$HOME/.cargo/bin/cargo" ]; then
-            export PATH="$HOME/.cargo/bin:$PATH"
-        fi
         prepare_benchmark_python "$@" || exit $?
         exec "$python_bin" "$project_dir/tools/profile_qasm.py" "$@"
         ;;

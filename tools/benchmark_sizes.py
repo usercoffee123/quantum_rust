@@ -12,7 +12,6 @@ from pathlib import Path
 import platform
 import re
 import signal
-import statistics
 import subprocess
 import sys
 import time
