@@ -157,11 +157,7 @@ fn run<A: Amplitude>(
     }
     if let Some(path) = r.amplitudes_output {
         let mut file = BufWriter::new(std::fs::File::create(&path)?);
-        for a in state.amplitudes() {
-            let c = a.as_complex64();
-            file.write_all(&c.re.to_le_bytes())?;
-            file.write_all(&c.im.to_le_bytes())?;
-        }
+        state.write_complex_f64_le(&mut file)?;
         file.flush()?;
         result["amplitudes_output"] =
             json!({"path":path,"format":"complex-f64-le","bytes":state.amplitudes().len()*16});

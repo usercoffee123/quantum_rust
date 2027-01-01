@@ -1,5 +1,7 @@
 use super::measurement::Sum;
-use crate::{Amplitude, Complex64, SimError, TypedStateVector, error};
+use crate::{
+    Amplitude, COMPLEX_F64_BYTES, Complex64, SimError, TypedStateVector, encode_amplitude, error,
+};
 use base64::{Engine, encoded_len, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -243,18 +245,16 @@ impl Query {
                 let byte_length = state
                     .data
                     .len()
-                    .checked_mul(2 * size_of::<f64>())
+                    .checked_mul(COMPLEX_F64_BYTES)
                     .ok_or_else(|| error("binary statevector size overflows address space"))?;
                 budget.take(byte_length)?;
                 let mut bytes = Vec::new();
                 bytes
                     .try_reserve_exact(byte_length)
                     .map_err(|err| error(format!("cannot allocate binary statevector: {err}")))?;
-                for &amplitude in &state.data {
-                    let z = amplitude.as_complex64();
-                    bytes.extend_from_slice(&z.re.to_le_bytes());
-                    bytes.extend_from_slice(&z.im.to_le_bytes());
-                }
+                state
+                    .write_complex_f64_le(&mut bytes)
+                    .map_err(|err| error(format!("cannot encode binary statevector: {err}")))?;
                 ResultValue::BinaryStatevector {
                     encoding: "complex_f64_le",
                     byte_length,
@@ -265,7 +265,7 @@ impl Query {
                 let byte_length = state
                     .data
                     .len()
-                    .checked_mul(16)
+                    .checked_mul(COMPLEX_F64_BYTES)
                     .ok_or_else(|| error("statevector file size overflows address space"))?;
                 budget.take(byte_length)?;
                 let file = OpenOptions::new()
@@ -280,11 +280,7 @@ impl Query {
                     })?;
                 let written = (|| -> std::io::Result<()> {
                     let mut file = BufWriter::new(file);
-                    for &amplitude in &state.data {
-                        let z = amplitude.as_complex64();
-                        file.write_all(&z.re.to_le_bytes())?;
-                        file.write_all(&z.im.to_le_bytes())?;
-                    }
+                    state.write_complex_f64_le(&mut file)?;
                     file.flush()
                 })();
                 if let Err(err) = written {
@@ -387,12 +383,11 @@ fn packed_statevector<A: Amplitude>(
     state: &TypedStateVector<A>,
     budget: &mut Budget,
 ) -> Result<ResultValue, SimError> {
-    const AMPLITUDE_BYTES: usize = 2 * size_of::<f64>();
     const CHUNK_AMPLITUDES: usize = 192; // A multiple of three avoids intermediate base64 padding.
     let capacity = state
         .data
         .len()
-        .checked_mul(AMPLITUDE_BYTES)
+        .checked_mul(COMPLEX_F64_BYTES)
         .and_then(|bytes| encoded_len(bytes, true))
         .ok_or_else(|| error("packed statevector size overflows address space"))?;
     budget.take(capacity)?;
@@ -400,16 +395,13 @@ fn packed_statevector<A: Amplitude>(
     let mut data = String::new();
     data.try_reserve_exact(capacity)
         .map_err(|err| error(format!("cannot allocate packed statevector: {err}")))?;
-    let mut bytes = [0; CHUNK_AMPLITUDES * AMPLITUDE_BYTES];
+    let mut bytes = [0; CHUNK_AMPLITUDES * COMPLEX_F64_BYTES];
     for chunk in state.data.chunks(CHUNK_AMPLITUDES) {
-        let (slots, _) = bytes.as_chunks_mut::<AMPLITUDE_BYTES>();
+        let (slots, _) = bytes.as_chunks_mut::<COMPLEX_F64_BYTES>();
         for (&amplitude, packed) in chunk.iter().zip(slots) {
-            let z = amplitude.as_complex64();
-            let (real, imaginary) = packed.split_at_mut(size_of::<f64>());
-            real.copy_from_slice(&z.re.to_le_bytes());
-            imaginary.copy_from_slice(&z.im.to_le_bytes());
+            *packed = encode_amplitude(amplitude);
         }
-        STANDARD.encode_string(&bytes[..chunk.len() * AMPLITUDE_BYTES], &mut data);
+        STANDARD.encode_string(&bytes[..chunk.len() * COMPLEX_F64_BYTES], &mut data);
     }
     Ok(ResultValue::PackedStatevector {
         encoding: "complex_f64_le_base64",

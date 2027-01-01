@@ -853,3 +853,48 @@ fn nested_loop_exits_keep_phases_of_only_the_taken_branches() {
     close(amplitude[0].as_f64().unwrap(), 0., 1e-14);
     close(amplitude[1].as_f64().unwrap(), 1., 1e-14);
 }
+
+#[test]
+fn statevector_transports_agree_across_chunk_boundaries() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    for precision in ["f16", "f32", "f64"] {
+        let path = std::env::temp_dir().join(format!(
+            "qiskit-rust-state-{}-{precision}.bin",
+            std::process::id()
+        ));
+        // Both occupied basis states fall in the second base64 encoding chunk.
+        let program: Program = serde_json::from_value(json!({
+            "schema_version": 1, "num_qubits": 8, "precision": precision,
+            "instructions": [gate("x", 7), gate("x", 6), gate("h", 0), gate("s", 0)],
+            "results": [
+                {"label": "pairs", "query": {"kind": "statevector"}},
+                {"label": "packed", "query": {"kind": "packed_statevector"}},
+                {"label": "binary", "query": {"kind": "binary_statevector"}},
+                {"label": "file", "query": {"kind": "statevector_file", "path": path}}
+            ]
+        }))
+        .unwrap();
+        let results = program.run().unwrap().results;
+        let file = std::fs::read(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        let ResultValue::Amplitudes(pairs) = &results["pairs"] else {
+            panic!()
+        };
+        let ResultValue::BinaryStatevector { bytes, .. } = &results["binary"] else {
+            panic!()
+        };
+        let ResultValue::PackedStatevector { data, .. } = &results["packed"] else {
+            panic!()
+        };
+        let expected: Vec<_> = pairs
+            .iter()
+            .flatten()
+            .flat_map(|x| x.to_le_bytes())
+            .collect();
+        assert_eq!(expected.len(), 256 * 16);
+        assert_eq!(file, expected);
+        assert_eq!(bytes, &expected);
+        assert_eq!(STANDARD.decode(data).unwrap(), expected);
+    }
+}

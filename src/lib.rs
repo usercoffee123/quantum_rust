@@ -257,6 +257,17 @@ impl TypedStateVector<Complex32> {
     }
 }
 
+const COMPLEX_F64_BYTES: usize = 2 * size_of::<f64>();
+
+fn encode_amplitude(value: impl Amplitude) -> [u8; COMPLEX_F64_BYTES] {
+    let z = value.as_complex64();
+    let mut bytes = [0; COMPLEX_F64_BYTES];
+    let (real, imaginary) = bytes.split_at_mut(size_of::<f64>());
+    real.copy_from_slice(&z.re.to_le_bytes());
+    imaginary.copy_from_slice(&z.im.to_le_bytes());
+    bytes
+}
+
 impl<A: Amplitude> TypedStateVector<A> {
     pub fn new(n: usize) -> Result<Self, SimError> {
         Self::with_memory_limit(n, DEFAULT_STATE_MEMORY_BYTES)
@@ -296,6 +307,16 @@ impl<A: Amplitude> TypedStateVector<A> {
     pub fn amplitudes(&self) -> &[A] {
         &self.data
     }
+
+    /// Stream amplitudes in basis order as little-endian real and imaginary f64 pairs.
+    /// The caller controls buffering and flushing.
+    pub fn write_complex_f64_le(&self, mut writer: impl std::io::Write) -> std::io::Result<()> {
+        for &value in &self.data {
+            writer.write_all(&encode_amplitude(value))?;
+        }
+        Ok(())
+    }
+
     pub fn probabilities(&self) -> Vec<f64> {
         self.data
             .iter()
