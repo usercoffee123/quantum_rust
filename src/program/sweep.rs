@@ -58,15 +58,10 @@ impl Program {
         mut emit: impl FnMut(Result<ProgramOutput, SimError>) -> Result<(), E>,
     ) -> Result<(), E> {
         let started = Instant::now();
-        let compact = self
-            .compact_terminal()
-            .or_else(|| self.compact_samples_under_pressure());
+        let compact = self.compact_for_execution();
         let program = compact.as_ref().unwrap_or(self);
         let plan = prepare(program, positions);
-        let options = CompileOptions {
-            optimize_cx: self.optimize,
-            fusion: self.fusion,
-        };
+        let options = program.compile_options();
         let mut preparation_seconds = started.elapsed().as_secs_f64();
         let (mut plan, mut blocks) = match plan {
             Ok(plan) => plan,

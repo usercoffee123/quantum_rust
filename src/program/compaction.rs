@@ -3,13 +3,18 @@ use crate::{Gate, Precision};
 use std::collections::BTreeSet;
 
 impl Program {
+    /// Compaction is only safe when no output exposes the full quantum register.
+    pub(super) fn compact_for_execution(&self) -> Option<Self> {
+        if self.shots.is_none() || !self.results.is_empty() || !self.estimates.is_empty() {
+            return None;
+        }
+        self.compact_terminal()
+            .or_else(|| self.compact_samples_under_pressure())
+    }
+
     /// Keep only the wires referenced by an ideal terminal measurement program.
-    pub(super) fn compact_terminal(&self) -> Option<Self> {
-        if self.num_qubits >= usize::BITS as usize
-            || self.shots.is_none()
-            || !self.results.is_empty()
-            || !self.estimates.is_empty()
-        {
+    fn compact_terminal(&self) -> Option<Self> {
+        if self.num_qubits >= usize::BITS as usize {
             return None;
         }
         let basis = match self.initial_state {
@@ -72,10 +77,7 @@ impl Program {
     }
 
     /// Compact count-only programs allocated against a physical device layout.
-    pub(super) fn compact_samples_under_pressure(&self) -> Option<Self> {
-        if self.shots.is_none() || !self.results.is_empty() || !self.estimates.is_empty() {
-            return None;
-        }
+    fn compact_samples_under_pressure(&self) -> Option<Self> {
         let bytes_per_amplitude = match self.precision {
             Precision::F16 => 4,
             Precision::F32 => 8,
