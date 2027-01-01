@@ -825,3 +825,31 @@ fn conditional_else_branch_preserves_its_phase_in_a_single_shot() {
     let z = Complex64::new(state[0].as_f64().unwrap(), state[1].as_f64().unwrap());
     assert!((z - Complex64::new(0., 1.)).norm() < 1e-14);
 }
+
+#[test]
+fn nested_loop_exits_keep_phases_of_only_the_taken_branches() {
+    // The first iteration continues. The second flips the bit and breaks. The
+    // third must never run. Each taken branch and its iteration adds pi/8.
+    let phase = std::f64::consts::FRAC_PI_8;
+    let result = execute(json!({
+        "schema_version": 1, "num_qubits": 1, "num_clbits": 1, "shots": 1,
+        "instructions": [{"op": "for", "iterations": [
+            {"phase": phase, "instructions": [
+                {"op": "if_else", "mask": 1, "value": 0, "then_phase": phase,
+                 "then_instructions": [{"op": "continue"}]},
+                gate("x", 0)
+            ]},
+            {"phase": phase, "instructions": [
+                {"op": "if_expr", "condition": {"kind": "literal", "value": 0},
+                 "then_instructions": [], "else_phase": phase,
+                 "else_instructions": [gate("x", 0), {"op": "break"}]},
+                gate("x", 0)
+            ]},
+            {"instructions": [gate("x", 0)]}
+        ]}],
+        "results": [{"label": "state", "query": {"kind": "statevector"}}]
+    }));
+    let amplitude = &result["results"]["state"][1];
+    close(amplitude[0].as_f64().unwrap(), 0., 1e-14);
+    close(amplitude[1].as_f64().unwrap(), 1., 1e-14);
+}

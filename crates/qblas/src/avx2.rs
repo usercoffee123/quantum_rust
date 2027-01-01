@@ -59,8 +59,9 @@ fn apply_groups<C: Copy, const D: usize>(
     mut apply: impl FnMut(&mut [C; D]),
 ) {
     if layout.offsets == std::array::from_fn(|i| i) {
-        for group in data.chunks_exact_mut(D) {
-            apply(group.try_into().expect("complete amplitude group"));
+        let (groups, _) = data.as_chunks_mut::<D>();
+        for group in groups {
+            apply(group);
         }
     } else {
         for base in layout.bases(data.len()) {

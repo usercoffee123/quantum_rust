@@ -1,5 +1,5 @@
 use super::{Channel, InitialState, Instruction, MAX_CONDITIONAL_DEPTH, Program};
-use crate::{Gate, Precision};
+use crate::Gate;
 use std::collections::BTreeSet;
 
 impl Program {
@@ -78,15 +78,10 @@ impl Program {
 
     /// Compact count-only programs allocated against a physical device layout.
     fn compact_samples_under_pressure(&self) -> Option<Self> {
-        let bytes_per_amplitude = match self.precision {
-            Precision::F16 => 4,
-            Precision::F32 => 8,
-            Precision::F64 => 16,
-        };
         if u32::try_from(self.num_qubits)
             .ok()
             .and_then(|width| 1usize.checked_shl(width))
-            .and_then(|amplitudes| amplitudes.checked_mul(bytes_per_amplitude))
+            .and_then(|amplitudes| amplitudes.checked_mul(self.precision.amplitude_bytes()))
             .is_some_and(|bytes| bytes <= self.memory_limit_bytes && bytes <= isize::MAX as usize)
         {
             return None;

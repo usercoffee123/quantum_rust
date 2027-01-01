@@ -13,6 +13,11 @@ pub use execution::{BlasBackend, CpuExecutor, CpuPools, KernelBackend};
 pub use precision::{Amplitude, Complex16, Complex32, Complex64, Precision};
 use serde::{Deserialize, Serialize};
 
+/// Default limit for the state buffer of a single simulation, in bytes.
+pub const DEFAULT_STATE_MEMORY_BYTES: usize = 256 << 20;
+/// Minimum number of amplitudes for parallel gate execution by default.
+pub const DEFAULT_PARALLEL_THRESHOLD: usize = 1 << 16;
+
 #[derive(Debug, Clone)]
 pub struct SimError(pub String);
 impl std::fmt::Display for SimError {
@@ -104,13 +109,8 @@ fn deserialize_pair_matrix<'de, D: serde::Deserializer<'de>>(
             if STANDARD.decode_slice(encoded, &mut bytes) != Ok(BYTES) {
                 return Err(E::custom("invalid packed two-qubit matrix"));
             }
-            let mut values = bytes.chunks_exact(8).map(|value| {
-                f64::from_le_bytes(
-                    value
-                        .try_into()
-                        .expect("eight bytes per coefficient component"),
-                )
-            });
+            let (components, _) = bytes.as_chunks::<8>();
+            let mut values = components.iter().copied().map(f64::from_le_bytes);
             Ok(Box::new(std::array::from_fn(|_| {
                 std::array::from_fn(|_| {
                     Complex64::new(values.next().unwrap(), values.next().unwrap())
@@ -259,7 +259,7 @@ impl TypedStateVector<Complex32> {
 
 impl<A: Amplitude> TypedStateVector<A> {
     pub fn new(n: usize) -> Result<Self, SimError> {
-        Self::with_memory_limit(n, 256 << 20)
+        Self::with_memory_limit(n, DEFAULT_STATE_MEMORY_BYTES)
     }
     pub fn with_memory_limit(n: usize, limit: usize) -> Result<Self, SimError> {
         if n >= usize::BITS as usize {

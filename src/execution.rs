@@ -42,13 +42,7 @@ impl CpuPools {
         if let Some((count, pool)) = &self.0
             && *count == threads
         {
-            return Ok(CpuExecutor {
-                pool: Some(Arc::clone(pool)),
-                threads,
-                threshold: 65536,
-                qblas: None,
-                qblas_wide_blocks: AtomicUsize::new(0),
-            });
+            return Ok(CpuExecutor::from_pool(threads, Some(Arc::clone(pool))));
         }
         let executor = CpuExecutor::new(threads)?;
         if let Some(pool) = &executor.pool {
@@ -73,14 +67,19 @@ impl CpuExecutor {
                     .map_err(|e| error(e.to_string()))?,
             ))
         };
-        Ok(Self {
+        Ok(Self::from_pool(threads, pool))
+    }
+
+    fn from_pool(threads: usize, pool: Option<Arc<rayon::ThreadPool>>) -> Self {
+        Self {
             pool,
             threads,
-            threshold: 65536,
+            threshold: crate::DEFAULT_PARALLEL_THRESHOLD,
             qblas: None,
             qblas_wide_blocks: AtomicUsize::new(0),
-        })
+        }
     }
+
     pub fn threads(&self) -> usize {
         self.threads
     }
@@ -144,7 +143,7 @@ impl CpuExecutor {
             .map(|kernel| (circuit.qblas_plan(A::PRECISION, kernel), kernel));
         self.execute(state, |state, parallel| {
             if let Some((plan, kernel)) = qblas
-                && plan.apply(&mut state.data, kernel, parallel)
+                && plan.apply(state, kernel, parallel)
             {
                 self.qblas_wide_blocks
                     .fetch_add(plan.wide_blocks(), Ordering::Relaxed);

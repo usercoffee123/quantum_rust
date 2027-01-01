@@ -104,9 +104,9 @@ fn saved_blas_options_keep_native_execution_and_fusion_defaults() {
     assert!(!ok);
     assert_eq!(rows.len(), 6);
     let expected = json!([[0.0, 0.0], [1.0, 0.0]]);
-    for pair in rows[..4].chunks_exact(2) {
-        assert_eq!(pair[0]["amplitudes"], expected);
-        assert_eq!(pair[1]["results"]["state"], expected);
+    for [legacy, program] in rows[..4].as_chunks::<2>().0 {
+        assert_eq!(legacy["amplitudes"], expected);
+        assert_eq!(program["results"]["state"], expected);
     }
     assert!(rows[0]["compilation"].is_object());
     assert!(rows[2].get("compilation").is_none());

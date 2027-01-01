@@ -85,17 +85,8 @@ fn run_gate<const D: usize>(
             |state, kernel| gate64.apply(state, kernel),
             |z| z,
         )?;
-        let targets = targets
-            .iter()
-            .map(usize::to_string)
-            .collect::<Vec<_>>()
-            .join("/");
-        report(
-            config, width, layout, &targets, "f32", selected, f32_result, 5e-6,
-        )?;
-        report(
-            config, width, layout, &targets, "f64", selected, f64_result, 3e-13,
-        )?;
+        report(config, layout, &targets, "f32", selected, f32_result, 5e-6)?;
+        report(config, layout, &targets, "f64", selected, f64_result, 3e-13)?;
     }
     Ok(())
 }
@@ -164,14 +155,14 @@ fn compensated_sum(values: impl Iterator<Item = f64>) -> f64 {
 
 fn report(
     config: &Settings,
-    width: usize,
     layout: &str,
-    targets: &str,
+    targets: &[usize],
     precision: &str,
     selected: Kernel,
     measurement: Measurement,
     tolerance: f64,
 ) -> Result<(), Box<dyn Error>> {
+    let width = targets.len();
     if !measurement.relative_l2.is_finite()
         || measurement.relative_l2 > tolerance
         || measurement
@@ -185,6 +176,11 @@ fn report(
         )
         .into());
     }
+    let targets = targets
+        .iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join("/");
     for (i, (mode, kernel)) in [("scalar", Kernel::scalar()), ("auto", selected)]
         .into_iter()
         .enumerate()

@@ -402,7 +402,8 @@ fn packed_statevector<A: Amplitude>(
         .map_err(|err| error(format!("cannot allocate packed statevector: {err}")))?;
     let mut bytes = [0; CHUNK_AMPLITUDES * AMPLITUDE_BYTES];
     for chunk in state.data.chunks(CHUNK_AMPLITUDES) {
-        for (&amplitude, packed) in chunk.iter().zip(bytes.chunks_exact_mut(AMPLITUDE_BYTES)) {
+        let (slots, _) = bytes.as_chunks_mut::<AMPLITUDE_BYTES>();
+        for (&amplitude, packed) in chunk.iter().zip(slots) {
             let z = amplitude.as_complex64();
             let (real, imaginary) = packed.split_at_mut(size_of::<f64>());
             real.copy_from_slice(&z.re.to_le_bytes());

@@ -1,5 +1,8 @@
 use crate::fusion::{MIN_TILED_AMPLITUDES, Operation, TILE_AMPLITUDES, collect, compose};
-use crate::{Amplitude, CompilationStats, CompiledCircuit, Complex32, Complex64, Gate, Precision};
+use crate::{
+    Amplitude, CompilationStats, CompiledCircuit, Complex32, Complex64, Gate, Precision,
+    TypedStateVector,
+};
 use qblas::{Kernel, PreparedGate32, PreparedGate64};
 use rayon::prelude::*;
 use std::any::Any;
@@ -32,11 +35,13 @@ impl Plan {
 
     pub(crate) fn apply<A: Amplitude>(
         &self,
-        data: &mut Vec<A>,
+        state: &mut TypedStateVector<A>,
         kernel: Kernel,
         parallel: bool,
     ) -> bool {
-        let data = data as &mut dyn Any;
+        // Downcast the owned buffer once. A custom Amplitude may use the same
+        // precision tag with a different layout and must fall back to native.
+        let data = &mut state.data as &mut dyn Any;
         match &self.steps {
             PlanSteps::F32(steps) => data.downcast_mut::<Vec<Complex32>>().is_some_and(|data| {
                 apply_steps(steps, data, kernel, parallel);

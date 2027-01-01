@@ -1,10 +1,7 @@
 use super::classical::ClassicalWord;
 use super::measurement::{Rng, collapse, measure_into, sample_trajectory, valid_norm};
-use super::{Channel, InitialState, Plan, Program, Step};
-use crate::{
-    Amplitude, Complex16, Complex32, Complex64, CpuExecutor, CpuPools, Precision, SimError,
-    TypedStateVector, error,
-};
+use super::{Branch, Channel, InitialState, Plan, Program, Snapshot, Step};
+use crate::{Amplitude, Complex64, CpuExecutor, CpuPools, SimError, TypedStateVector, error};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +35,8 @@ pub struct TrajectoryExecution {
 pub(super) struct Schedule {
     pub prefix: bool,
     pub workers: usize,
+    pub shots: usize,
+    word_width: usize,
     batch_per_worker: usize,
 }
 
@@ -95,6 +94,8 @@ impl Schedule {
         Self {
             prefix,
             workers,
+            shots,
+            word_width: program.num_clbits,
             batch_per_worker,
         }
     }
@@ -118,12 +119,7 @@ fn shots_are_cheaper(
     shots: usize,
     workers: usize,
 ) -> bool {
-    let amplitude_bytes = match program.precision {
-        Precision::F16 => size_of::<Complex16>(),
-        Precision::F32 => size_of::<Complex32>(),
-        Precision::F64 => size_of::<Complex64>(),
-    };
-    if state_bytes / amplitude_bytes < program.parallel_threshold {
+    if state_bytes / program.precision.amplitude_bytes() < program.parallel_threshold {
         return true;
     }
 
@@ -184,62 +180,6 @@ fn state_passes(steps: &[Step<'_>]) -> (usize, usize) {
     })
 }
 
-#[cfg(test)]
-mod schedule_tests {
-    use super::*;
-    use serde_json::json;
-
-    const STATE_BYTES: usize = 64 << 20;
-
-    fn request() -> serde_json::Value {
-        json!({
-            "schema_version": 1, "num_qubits": 22, "num_clbits": 1,
-            "threads": 4, "shots": 24,
-            "instructions": [
-                {"op": "gate", "gate": {"gate": "h", "target": 0}},
-                {"op": "gate", "gate": {"gate": "h", "target": 1}},
-                {"op": "gate", "gate": {"gate": "h", "target": 2}},
-                {"op": "gate", "gate": {"gate": "h", "target": 3}},
-                {"op": "channel", "channel": {
-                    "kind": "amplitude_damping", "target": 0, "gamma": 0.3
-                }},
-                {"op": "measure", "qubit": 0, "bit": 0}
-            ]
-        })
-    }
-
-    #[test]
-    fn auto_can_use_large_states_within_both_budgets() {
-        let mut program: Program = serde_json::from_value(request()).unwrap();
-        let plan = program.plan().unwrap();
-        let schedule = Schedule::new(&program, &plan, STATE_BYTES);
-        assert!(schedule.prefix);
-        assert_eq!(schedule.workers, 3);
-
-        program.memory_limit_bytes = 3 * STATE_BYTES;
-        let plan = program.plan().unwrap();
-        assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 2);
-
-        program.workspace_limit_bytes = size_of::<u64>();
-        let plan = program.plan().unwrap();
-        assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 1);
-    }
-
-    #[test]
-    fn auto_can_keep_gate_workers_on_a_gate_heavy_shot_suffix() {
-        let mut request = request();
-        request["fusion"] = json!(false);
-        request["memory_limit_bytes"] = json!(4 * STATE_BYTES);
-        request["instructions"].as_array_mut().unwrap().splice(
-            5..5,
-            (0..160).map(|_| json!({"op": "gate", "gate": {"gate": "s", "target": 0}})),
-        );
-        let program: Program = serde_json::from_value(request).unwrap();
-        let plan = program.plan().unwrap();
-        assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 1);
-    }
-}
-
 enum ShotWords {
     Narrow(Vec<u64>),
     Wide(Vec<ClassicalWord>),
@@ -278,6 +218,99 @@ enum Flow {
     Continue,
 }
 
+/// Mutable state shared by nested instructions within a single shot.
+struct Shot<'a, A: Amplitude, F> {
+    executor: &'a CpuExecutor,
+    state: &'a mut TypedStateVector<A>,
+    word: ClassicalWord,
+    rng: Rng,
+    observations: &'a mut [f64],
+    save: F,
+}
+
+impl<A: Amplitude, F> Shot<'_, A, F>
+where
+    F: FnMut(&Snapshot<'_>, &ClassicalWord, &TypedStateVector<A>) -> Result<(), SimError>,
+{
+    fn branch(&mut self, plan: &Plan<'_>, branch: &Branch<'_>) -> Result<Flow, SimError> {
+        let flow = self.run_steps(plan, &branch.body)?;
+        // A taken branch contributes its phase even on break or continue.
+        apply_phase(self.state, branch.phase);
+        Ok(flow)
+    }
+
+    fn run_steps(&mut self, plan: &Plan<'_>, body: &[Step<'_>]) -> Result<Flow, SimError> {
+        for step in body {
+            match step {
+                Step::Gates(circuit) => self.executor.run_compiled(self.state, circuit)?,
+                Step::Measure(instruction) => measure_into(
+                    self.executor,
+                    self.state,
+                    *instruction,
+                    &plan.readout,
+                    &mut self.word,
+                    &mut self.rng,
+                )?,
+                Step::Reset(q) => {
+                    collapse(self.executor, self.state, *q, &mut self.rng, true)?;
+                }
+                Step::Store(bits, value, index) => self.word.store(bits, value, *index)?,
+                Step::Initialize(targets, initial) => {
+                    super::initialize::apply(
+                        self.executor,
+                        self.state,
+                        targets,
+                        initial,
+                        &mut self.rng,
+                    )?;
+                }
+                Step::If { condition, yes, no } => {
+                    let branch = if condition.evaluate(&self.word)? {
+                        yes
+                    } else {
+                        no
+                    };
+                    let flow = self.branch(plan, branch)?;
+                    if flow != Flow::Next {
+                        return Ok(flow);
+                    }
+                }
+                Step::While { condition, branch } => {
+                    for iteration in 0.. {
+                        if condition.evaluate(&self.word)? == 0 {
+                            break;
+                        }
+                        if iteration == plan.max_loop_iterations {
+                            return Err(error("while loop exceeds max_loop_iterations"));
+                        }
+                        if self.branch(plan, branch)? == Flow::Break {
+                            break;
+                        }
+                    }
+                }
+                Step::For(iterations) => {
+                    for branch in iterations {
+                        if self.branch(plan, branch)? == Flow::Break {
+                            break;
+                        }
+                    }
+                }
+                Step::Break => return Ok(Flow::Break),
+                Step::Continue => return Ok(Flow::Continue),
+                Step::Save(snapshot) => (self.save)(snapshot, &self.word, self.state)?,
+                Step::Estimate(index, observable) => {
+                    self.observations[*index] =
+                        observable.evaluate(self.state, valid_norm(self.state.norm_sqr())?)?;
+                }
+                Step::Channel(channel) => {
+                    channel.apply(self.executor, self.state, &mut self.rng)?
+                }
+            }
+        }
+        Ok(Flow::Next)
+    }
+}
+
 impl<A: Amplitude> Runner<'_, A> {
     pub fn run_one(
         &self,
@@ -285,11 +318,7 @@ impl<A: Amplitude> Runner<'_, A> {
         state: &mut TypedStateVector<A>,
         shot: usize,
         observations: &mut [f64],
-        mut save: impl FnMut(
-            &super::Snapshot<'_>,
-            &ClassicalWord,
-            &TypedStateVector<A>,
-        ) -> Result<(), SimError>,
+        save: impl FnMut(&Snapshot<'_>, &ClassicalWord, &TypedStateVector<A>) -> Result<(), SimError>,
     ) -> Result<ClassicalWord, SimError> {
         let body = if let Some(checkpoint) = self.checkpoint {
             state.data.copy_from_slice(&checkpoint.data);
@@ -298,18 +327,19 @@ impl<A: Amplitude> Runner<'_, A> {
             self.initial.prepare(self.phase, state);
             &self.plan.body
         };
-        let mut word = ClassicalWord::default();
-        let mut rng = Rng::for_shot(self.seed, shot);
-        let readout = &self.plan.readout;
-        self.run_steps(
-            body,
+        let mut context = Shot {
             executor,
             state,
-            &mut word,
-            &mut rng,
+            word: ClassicalWord::default(),
+            rng: Rng::for_shot(self.seed, shot),
             observations,
-            &mut save,
-        )?;
+            save,
+        };
+        context.run_steps(self.plan, body)?;
+        let Shot {
+            mut word, mut rng, ..
+        } = context;
+        let readout = &self.plan.readout;
         let norm = if self.joint_tail || !self.plan.estimates.is_empty() {
             valid_norm(state.norm_sqr())?
         } else {
@@ -342,110 +372,12 @@ impl<A: Amplitude> Runner<'_, A> {
         Ok(word)
     }
 
-    fn run_steps(
-        &self,
-        body: &[Step<'_>],
-        executor: &CpuExecutor,
-        state: &mut TypedStateVector<A>,
-        word: &mut ClassicalWord,
-        rng: &mut Rng,
-        observations: &mut [f64],
-        save: &mut impl FnMut(
-            &super::Snapshot<'_>,
-            &ClassicalWord,
-            &TypedStateVector<A>,
-        ) -> Result<(), SimError>,
-    ) -> Result<Flow, SimError> {
-        for step in body {
-            match step {
-                Step::Gates(circuit) => executor.run_compiled(state, circuit)?,
-                Step::Measure(instruction) => {
-                    measure_into(executor, state, *instruction, &self.plan.readout, word, rng)?
-                }
-                Step::Reset(q) => {
-                    collapse(executor, state, *q, rng, true)?;
-                }
-                Step::Store(bits, value, index) => word.store(bits, value, *index)?,
-                Step::Initialize(targets, initial) => {
-                    super::initialize::apply(executor, state, targets, initial, rng)?;
-                }
-                Step::If { condition, yes, no } => {
-                    let branch = if condition.evaluate(word)? { yes } else { no };
-                    let flow = self.run_steps(
-                        &branch.body,
-                        executor,
-                        state,
-                        word,
-                        rng,
-                        observations,
-                        save,
-                    )?;
-                    apply_phase(state, branch.phase);
-                    if flow != Flow::Next {
-                        return Ok(flow);
-                    }
-                }
-                Step::While { condition, branch } => {
-                    for iteration in 0.. {
-                        if condition.evaluate(word)? == 0 {
-                            break;
-                        }
-                        if iteration == self.plan.max_loop_iterations {
-                            return Err(error("while loop exceeds max_loop_iterations"));
-                        }
-                        let flow = self.run_steps(
-                            &branch.body,
-                            executor,
-                            state,
-                            word,
-                            rng,
-                            observations,
-                            save,
-                        )?;
-                        apply_phase(state, branch.phase);
-                        if flow == Flow::Break {
-                            break;
-                        }
-                    }
-                }
-                Step::For(iterations) => {
-                    for branch in iterations {
-                        let flow = self.run_steps(
-                            &branch.body,
-                            executor,
-                            state,
-                            word,
-                            rng,
-                            observations,
-                            save,
-                        )?;
-                        apply_phase(state, branch.phase);
-                        if flow == Flow::Break {
-                            break;
-                        }
-                    }
-                }
-                Step::Break => return Ok(Flow::Break),
-                Step::Continue => return Ok(Flow::Continue),
-                Step::Save(snapshot) => save(snapshot, word, state)?,
-                Step::Estimate(index, observable) => {
-                    observations[*index] =
-                        observable.evaluate(state, valid_norm(state.norm_sqr())?)?;
-                }
-                Step::Channel(channel) => channel.apply(executor, state, rng)?,
-            }
-        }
-        Ok(Flow::Next)
-    }
-
     pub fn run_parallel(
         &self,
         schedule: &Schedule,
         pools: &mut CpuPools,
         serial: &CpuExecutor,
         first_state: &mut TypedStateVector<A>,
-        shots: usize,
-        width: usize,
         mut observe: impl FnMut(usize, &ClassicalWord, &[f64]) -> Result<(), SimError>,
     ) -> Result<(), SimError> {
         let mut other_states = (1..schedule.workers)
@@ -464,14 +396,14 @@ impl<A: Amplitude> Runner<'_, A> {
             .map(|state| {
                 (
                     state,
-                    ShotWords::new(width, per_worker),
+                    ShotWords::new(schedule.word_width, per_worker),
                     vec![0.; per_worker * estimates],
                 )
             })
             .collect();
         let mut first = 0;
-        while first < shots {
-            let len = (shots - first).min(schedule.workers * per_worker);
+        while first < schedule.shots {
+            let len = (schedule.shots - first).min(schedule.workers * per_worker);
             pool.install(|| {
                 lanes
                     .par_iter_mut()
@@ -527,5 +459,61 @@ pub(super) fn apply_phase<A: Amplitude>(state: &mut TypedStateVector<A>, phase: 
         for amplitude in &mut state.data {
             *amplitude = A::store(coefficient * amplitude.load());
         }
+    }
+}
+
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+    use serde_json::json;
+
+    const STATE_BYTES: usize = 64 << 20;
+
+    fn request() -> serde_json::Value {
+        json!({
+            "schema_version": 1, "num_qubits": 22, "num_clbits": 1,
+            "threads": 4, "shots": 24,
+            "instructions": [
+                {"op": "gate", "gate": {"gate": "h", "target": 0}},
+                {"op": "gate", "gate": {"gate": "h", "target": 1}},
+                {"op": "gate", "gate": {"gate": "h", "target": 2}},
+                {"op": "gate", "gate": {"gate": "h", "target": 3}},
+                {"op": "channel", "channel": {
+                    "kind": "amplitude_damping", "target": 0, "gamma": 0.3
+                }},
+                {"op": "measure", "qubit": 0, "bit": 0}
+            ]
+        })
+    }
+
+    #[test]
+    fn auto_can_use_large_states_within_both_budgets() {
+        let mut program: Program = serde_json::from_value(request()).unwrap();
+        let plan = program.plan().unwrap();
+        let schedule = Schedule::new(&program, &plan, STATE_BYTES);
+        assert!(schedule.prefix);
+        assert_eq!(schedule.workers, 3);
+
+        program.memory_limit_bytes = 3 * STATE_BYTES;
+        let plan = program.plan().unwrap();
+        assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 2);
+
+        program.workspace_limit_bytes = size_of::<u64>();
+        let plan = program.plan().unwrap();
+        assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 1);
+    }
+
+    #[test]
+    fn auto_can_keep_gate_workers_on_a_gate_heavy_shot_suffix() {
+        let mut request = request();
+        request["fusion"] = json!(false);
+        request["memory_limit_bytes"] = json!(4 * STATE_BYTES);
+        request["instructions"].as_array_mut().unwrap().splice(
+            5..5,
+            (0..160).map(|_| json!({"op": "gate", "gate": {"gate": "s", "target": 0}})),
+        );
+        let program: Program = serde_json::from_value(request).unwrap();
+        let plan = program.plan().unwrap();
+        assert_eq!(Schedule::new(&program, &plan, STATE_BYTES).workers, 1);
     }
 }

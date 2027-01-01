@@ -548,14 +548,16 @@ mod arm {
     }
 
     fn validate(op: &Op, qubits: usize) {
-        let (target, control) = match *op {
-            Op::Matrix { target, .. } | Op::Phase { target, .. } => (target, None),
-            Op::Swap { target, control } => (target, control),
-            Op::ControlledSign { target, control } => (target, Some(control)),
+        let check_target = |target, control: Option<usize>| {
+            assert!(target < qubits && control.is_none_or(|c| c < qubits && c != target));
+        };
+        match *op {
+            Op::Matrix { target, .. } | Op::Phase { target, .. } => check_target(target, None),
+            Op::Swap { target, control } => check_target(target, control),
+            Op::ControlledSign { target, control } => check_target(target, Some(control)),
             Op::Dense { ref wires, .. } => {
                 assert!((1..=2).contains(&wires.len()) && wires.iter().all(|&w| w < qubits));
                 assert!(wires.len() == 1 || wires[0] < wires[1]);
-                return;
             }
             Op::Structured {
                 wires: [lo, hi],
@@ -563,7 +565,6 @@ mod arm {
                 ..
             } => {
                 assert!(lo < hi && hi < qubits && exchange <= 2);
-                return;
             }
             Op::LinearPair {
                 wires: [lo, hi],
@@ -571,7 +572,6 @@ mod arm {
             } => {
                 assert!(lo < hi && hi < qubits);
                 assert!(matches!(order, [2, 1, 3] | [2, 3, 1] | [3, 1, 2]));
-                return;
             }
             Op::ParityPhaseBatch {
                 tile,
@@ -582,13 +582,16 @@ mod arm {
                 let size = 1 << qubits;
                 assert!(tile.is_power_of_two() && tile <= size);
                 assert!(cross_wires.len() <= 4 && tables.len() == tile << cross_wires.len());
-                assert!(cross_wires
-                    .iter()
-                    .all(|&wire| (tile.ilog2() as usize..qubits).contains(&wire)));
-                assert!(high.iter().all(
-                    |term| (tile..size).contains(&term.mask) && term.mask & (tile - 1) == 0
-                ));
-                return;
+                assert!(
+                    cross_wires
+                        .iter()
+                        .all(|&wire| (tile.ilog2() as usize..qubits).contains(&wire))
+                );
+                assert!(
+                    high.iter().all(
+                        |term| (tile..size).contains(&term.mask) && term.mask & (tile - 1) == 0
+                    )
+                );
             }
             Op::PhaseBatch { ref low, ref high } => {
                 let size = 1 << qubits;
@@ -596,7 +599,6 @@ mod arm {
                 assert!(high.iter().all(|w| w.bit.is_power_of_two()
                     && (low.len()..size).contains(&w.bit)
                     && w.cz < w.bit));
-                return;
             }
             Op::Tiled {
                 tile,
@@ -606,10 +608,8 @@ mod arm {
                 for child in operations {
                     validate(child, tile.ilog2() as usize);
                 }
-                return;
             }
-        };
-        assert!(target < qubits && control.is_none_or(|c| c < qubits && c != target));
+        }
     }
 
     fn run<S: State, const SIMD: bool>(r: Request) -> serde_json::Value {

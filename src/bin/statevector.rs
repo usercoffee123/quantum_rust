@@ -19,10 +19,10 @@ fn one() -> usize {
     1
 }
 fn threshold() -> usize {
-    65536
+    qiskit_rust::DEFAULT_PARALLEL_THRESHOLD
 }
 fn budget() -> usize {
-    256 << 20
+    qiskit_rust::DEFAULT_STATE_MEMORY_BYTES
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -37,10 +37,10 @@ fn one() -> usize {
     1
 }
 fn threshold() -> usize {
-    65536
+    crate::DEFAULT_PARALLEL_THRESHOLD
 }
 fn state_budget() -> usize {
-    256 << 20
+    crate::DEFAULT_STATE_MEMORY_BYTES
 }
 fn workspace_budget() -> usize {
     32 << 20
@@ -616,7 +616,6 @@ impl Program {
                     })
                 })?;
         } else {
-            let repeats = if plan.dynamic { self.shots.unwrap() } else { 1 };
             let checkpoint = if schedule.as_ref().is_some_and(|schedule| schedule.prefix) {
                 let mut checkpoint =
                     TypedStateVector::<A>::with_memory_limit(self.num_qubits, state.state_bytes())?;
@@ -670,13 +669,11 @@ impl Program {
                         pools,
                         &executor,
                         &mut state,
-                        repeats,
-                        self.num_clbits,
                         |shot, word, values| accumulate(shot, word, values, &mut budget),
                     )?;
                 } else {
                     let mut values = vec![0.; plan.estimate_count()];
-                    for shot in 0..repeats {
+                    for shot in 0..schedule.shots {
                         let word = runner.run_one(
                             &executor,
                             &mut state,

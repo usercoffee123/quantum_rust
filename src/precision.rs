@@ -14,6 +14,17 @@ pub enum Precision {
     F64,
 }
 
+impl Precision {
+    /// Size of a stored complex amplitude, independent of arithmetic precision.
+    pub(crate) const fn amplitude_bytes(self) -> usize {
+        match self {
+            Self::F16 => size_of::<Complex16>(),
+            Self::F32 => size_of::<Complex32>(),
+            Self::F64 => size_of::<Complex64>(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct Complex16 {
